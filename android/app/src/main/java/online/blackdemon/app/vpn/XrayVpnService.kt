@@ -111,11 +111,13 @@ class XrayVpnService : VpnService() {
             tun = pfd
             // 3. tun2socks
             TProxy.TProxyStartService(tunnelFile(this).absolutePath, pfd.fd)
+            tproxyOn = true
             watchNetwork()
             VpnStatusBus.post("connected")
         } catch (e: Throwable) {
             stopCore()
-            VpnStatusBus.post("error:" + (e.message ?: "не удалось подключиться"))
+            android.util.Log.e("BlackDemon", "VPN start failed", e)
+            VpnStatusBus.post("error:" + humanError(e))
             stopForegroundCompat()
             stopSelf()
         }
@@ -134,9 +136,19 @@ class XrayVpnService : VpnService() {
         runCatching { cm.requestNetwork(req, cb); netCallback = cb }
     }
 
+    private var tproxyOn = false
+
+    /** Пользователю — понятный текст, технические детали — только в логе. */
+    private fun humanError(e: Throwable): String = when (e) {
+        is UnsatisfiedLinkError, is NoClassDefFoundError, is ExceptionInInitializerError ->
+            "Не удалось запустить VPN на этом устройстве. Обновите приложение."
+        is SecurityException -> "Разрешите создание VPN-подключения"
+        else -> "Не удалось подключиться. Попробуйте ещё раз."
+    }
+
     @Synchronized
     private fun stopCore() {
-        runCatching { TProxy.TProxyStopService() }
+        if (tproxyOn) { runCatching { TProxy.TProxyStopService() }; tproxyOn = false }
         runCatching { core?.stopLoop() }
         core = null
         runCatching { tun?.close() }

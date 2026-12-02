@@ -49,7 +49,9 @@ fi
 
 # ── 2. hev-socks5-tunnel под наш пакет ───────────────────────
 say "Сборка hev-socks5-tunnel (tun2socks)"
-git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel "$WORK/jni/hev-socks5-tunnel"
+# Версия закреплена: в новых снимках изменились JNI-сигнатуры (TProxyStartService → boolean)
+HEV_REF="${HEV_REF:-2.9.3}"
+git clone --recursive --depth 1 --branch "$HEV_REF" https://github.com/heiher/hev-socks5-tunnel "$WORK/jni/hev-socks5-tunnel"
 echo 'include $(call all-subdir-makefiles)' > "$WORK/jni/Android.mk"
 cd "$WORK"
 "$ANDROID_NDK_HOME/ndk-build" \

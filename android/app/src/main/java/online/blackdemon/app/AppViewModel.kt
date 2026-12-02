@@ -369,6 +369,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnect() = XrayVpnService.stop(ctx)
 
+    fun dismissError() { error = null; publish() }
+
     private suspend fun restart() {
         disconnect()
         delay(500)

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -61,7 +62,6 @@ import online.blackdemon.app.AppViewModel
 import online.blackdemon.app.UiState
 import online.blackdemon.app.core.groupFlag
 import online.blackdemon.app.core.groupTitle
-import online.blackdemon.app.data.NetKind
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,7 +84,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             s.update?.let { u -> UpdateBanner(u.versionName, u.changelog, s.updateProgress) { vm.installUpdate() } }
-            s.error?.let { Spacer(Modifier.height(8.dp)); Hint(Icons.Outlined.ErrorOutline, it, BDColors.Orange) }
+            s.error?.let { ErrorBanner(it) { vm.dismissError() } }
 
             Spacer(Modifier.height(12.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { PowerButton(s.status) { vm.toggle() } }
@@ -97,7 +97,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             Text(
                 when {
                     s.connected && s.connectedAt != null -> elapsed(now - s.connectedAt)
-                    s.netKind == NetKind.MOBILE -> "Мобильная сеть · режим ускорения"
+                    s.status == "connecting" -> "Подбираем лучший сервер"
                     else -> "Нажмите, чтобы подключиться"
                 },
                 color = BDColors.Text2, modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -110,11 +110,15 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     Text(if (s.selected.isEmpty()) "🌐" else groupFlag(s.selected), fontSize = 28.sp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (s.pinned) "Выбрано вами" else "Выбрано автоматически · лучший пинг", color = BDColors.Text2, fontSize = 12.sp)
-                        Text(if (s.selected.isEmpty()) "Выбираем страну…" else groupTitle(s.selected), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (s.pinned) "Выбрано вами" else "Лучший пинг", color = BDColors.Text2, fontSize = 12.sp, maxLines = 1)
+                        Text(
+                            if (s.selected.isEmpty()) "Выбираем страну…" else groupTitle(s.selected),
+                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                         onlineOf(s, s.selected)?.let { OnlineLine(it) }
                     }
                     PingLive(s.pings[s.selected], measured = s.pings.containsKey(s.selected))
+                    Spacer(Modifier.width(4.dp))
                     Icon(Icons.Rounded.ChevronRight, null, tint = BDColors.Text2)
                 }
             }
@@ -134,6 +138,20 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
             containerColor = BDColors.Card,
         ) { CountriesSheet(s, vm) { showCountries = false } }
+    }
+}
+
+@Composable
+private fun ErrorBanner(text: String, onClose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(BDColors.Orange.copy(alpha = 0.12f)).padding(start = 14.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.ErrorOutline, null, tint = BDColors.Orange, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = BDColors.Orange, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Закрыть", tint = BDColors.Text2, modifier = Modifier.size(18.dp)) }
     }
 }
 
