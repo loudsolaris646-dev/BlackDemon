@@ -14,6 +14,31 @@ object Config {
     const val SUB_HOST = "https://sub.layersync.online"   // базовая ссылка подписки
     const val SHOP_URL = "https://layersync.online"       // кнопка «корзина» открывает этот сайт
     const val USER_AGENT = "v2rayNG/1.10.0"                // Remnawave отдаёт список ссылок для этого UA
+    const val BOT_URL = "https://t.me/BlackDemonkvn_bot"   // оплата / продление ранга
+}
+
+/** Ранги (тарифы). Названия и условия — сверьте с ботом; цены в приложении не показываем, оплата в боте. */
+data class Plan(val name: String, val terms: String, val perks: List<String> = emptyList(),
+                val featured: Boolean = false, val gold: Boolean = false)
+
+val PLANS = listOf(
+    Plan("Imp", "1 месяц · 1 устройство"),
+    Plan("Demon", "3 месяца · 3 устройства", listOf("Все круги", "Без логов", "Обход белых списков"), featured = true),
+    Plan("Archdemon", "12 месяцев · 5 устройств", gold = true),
+)
+
+/** Сколько дней осталось по заголовку subscription-userinfo (expire=unix-время). */
+fun daysLeft(userInfo: String): Int? {
+    val exp = Regex("expire=(\\d+)").find(userInfo)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+    if (exp <= 0L) return null
+    return ((exp * 1000 - System.currentTimeMillis()) / 86_400_000L).toInt().coerceAtLeast(0)
+}
+
+/** Номер «круга» римскими цифрами: 1 → I, 4 → IV. */
+fun roman(n: Int): String {
+    var x = n; val sb = StringBuilder()
+    listOf(10 to "X", 9 to "IX", 5 to "V", 4 to "IV", 1 to "I").forEach { (v, r) -> while (x >= v) { sb.append(r); x -= v } }
+    return sb.toString()
 }
 
 data class Server(val name: String, val host: String, val port: Int, val link: String)
@@ -36,7 +61,16 @@ class Store(ctx: Context) {
     var userInfo: String
         get() = sp.getString("userinfo", "") ?: ""
         set(v) = sp.edit().putString("userinfo", v).apply()
-    fun clear() = sp.edit().clear().apply()
+    /** Сервер выбран вручную — тогда автовыбор по пингу не трогает выбор. */
+    var manual: Boolean
+        get() = sp.getBoolean("manual", false)
+        set(v) = sp.edit().putBoolean("manual", v).apply()
+    /** Пакеты приложений, которые ходят в сеть мимо VPN. */
+    var bypass: Set<String>
+        get() = sp.getStringSet("bypass", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("bypass", v.toSet()).apply()
+    /** Сбрасывает подписку, но сохраняет список исключений. */
+    fun clear() { val keep = bypass; sp.edit().clear().apply(); bypass = keep }
 }
 
 object SubscriptionRepo {

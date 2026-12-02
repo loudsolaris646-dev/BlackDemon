@@ -1,16 +1,22 @@
 package online.layersync.blackdemon.vpn
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
+import online.layersync.blackdemon.data.Store
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
 
 enum class Status { OFF, CONNECTING, ON }
-object VpnState { val status = MutableStateFlow(Status.OFF) }
+object VpnState {
+    val status = MutableStateFlow(Status.OFF)
+    /** Момент подключения (System.currentTimeMillis), 0 — не подключено. */
+    val since = MutableStateFlow(0L)
+}
 
 class BlackDemonVpnService : VpnService() {
     companion object { const val ACTION_STOP = "online.layersync.blackdemon.STOP" }
@@ -40,9 +46,13 @@ class BlackDemonVpnService : VpnService() {
                 .addAddress("fd00:7::1", 126).addRoute("::", 0)
                 .addDnsServer("1.1.1.1").addDnsServer("8.8.8.8")
             b.addDisallowedApplication(packageName)          // трафик самого ядра идёт мимо туннеля
+            Store(this).bypass.forEach { pkg ->                  // «Мимо демона»: выбранные приложения без VPN
+                try { b.addDisallowedApplication(pkg) } catch (_: PackageManager.NameNotFoundException) {}
+            }
             iface = b.establish() ?: error("VPN permission denied")
             Libv2ray.initCoreEnv(filesDir.absolutePath, "")
             core = Libv2ray.newCoreController(handler).also { it.startLoop(XrayConfig.build(link), iface!!.fd) }
+            VpnState.since.value = System.currentTimeMillis()
             VpnState.status.value = Status.ON
         } catch (e: Throwable) {
             Log.e("BlackDemon", "start failed", e)
@@ -56,6 +66,7 @@ class BlackDemonVpnService : VpnService() {
         stopCore()
         try { iface?.close() } catch (_: Throwable) {}
         iface = null
+        VpnState.since.value = 0L
         VpnState.status.value = Status.OFF
         stopSelf()
     }
