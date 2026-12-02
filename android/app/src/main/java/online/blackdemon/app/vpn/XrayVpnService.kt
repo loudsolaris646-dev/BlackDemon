@@ -42,6 +42,33 @@ class XrayVpnService : VpnService() {
         fun configFile(ctx: Context) = File(ctx.filesDir, "xray.json")
         private fun tunnelFile(ctx: Context) = File(ctx.filesDir, "tunnel.yaml")
 
+        /**
+         * geoip.dat / geosite.dat (российские списки) из APK → папка ядра Xray.
+         * Копируем один раз на каждую версию приложения. true — файлы на месте.
+         */
+        @Synchronized
+        fun ensureGeo(ctx: Context): Boolean = runCatching {
+            val p = ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE)
+            val names = listOf("geoip.dat", "geosite.dat")
+            val fresh = p.getInt("geo_ver", 0) == online.blackdemon.app.BuildConfig.VERSION_CODE &&
+                names.all { File(ctx.filesDir, it).length() > 0 }
+            if (!fresh) {
+                val inApk = ctx.assets.list("geo")?.toSet().orEmpty()
+                if (!inApk.containsAll(names)) return@runCatching false
+                names.forEach { n ->
+                    val tmp = File(ctx.filesDir, "$n.tmp")
+                    ctx.assets.open("geo/$n").use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                    tmp.renameTo(File(ctx.filesDir, n))
+                }
+                p.edit().putInt("geo_ver", online.blackdemon.app.BuildConfig.VERSION_CODE).apply()
+            }
+            true
+        }.getOrDefault(false)
+
+        /** Приложения в обход VPN (применяются при следующем запуске туннеля). */
+        fun setBypassApps(ctx: Context, apps: Set<String>) =
+            ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).edit().putStringSet("bypass", apps).apply()
+
         fun start(ctx: Context, config: String?, tunnel: String? = null, mtu: Int = 1500) {
             val i = Intent(ctx, XrayVpnService::class.java).setAction(ACTION_START)
             if (config != null) i.putExtra(EXTRA_CONFIG, config).putExtra(EXTRA_TUNNEL, tunnel).putExtra(EXTRA_MTU, mtu)
@@ -96,6 +123,7 @@ class XrayVpnService : VpnService() {
                 Libv2ray.initCoreEnv(filesDir.absolutePath, "")
                 envReady = true
             }
+            ensureGeo(this)
             // 1. Ядро Xray
             val c = Libv2ray.newCoreController(object : CoreCallbackHandler {
                 override fun startup(): Long = 0
@@ -114,6 +142,9 @@ class XrayVpnService : VpnService() {
                 .addRoute("::", 0)            // IPv6 тоже в туннель — без утечек
                 .addDnsServer("1.1.1.1")
                 .addDisallowedApplication(packageName)
+            getSharedPreferences("vpn", MODE_PRIVATE).getStringSet("bypass", emptySet()).orEmpty()
+                .filter { it != packageName }
+                .forEach { runCatching { b.addDisallowedApplication(it) } } // удалённые приложения пропускаем
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) b.setMetered(false)
             val pfd = b.establish() ?: error("не удалось создать туннель")
             tun = pfd

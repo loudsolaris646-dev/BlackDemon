@@ -29,6 +29,8 @@ import online.blackdemon.app.data.DeviceInfo
 import online.blackdemon.app.data.KeyRevokedException
 import online.blackdemon.app.data.Latency
 import online.blackdemon.app.data.NetKind
+import online.blackdemon.app.core.RouteMode
+import online.blackdemon.app.core.Routing
 import online.blackdemon.app.data.NetworkMonitor
 import online.blackdemon.app.data.Notice
 import online.blackdemon.app.data.Notices
@@ -71,6 +73,7 @@ data class UiState(
     val mobileBoost: Boolean = true,
     val netKind: NetKind = NetKind.OTHER,
     val myHwid: String = "",
+    val routing: Routing = Routing(),
 ) {
     val connected get() = status == "connected"
 }
@@ -107,6 +110,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var whitelistMode = false
     private var autoConnect = prefs.bool("auto_connect", true)
     private var mobileBoost = prefs.bool("mobile_boost", true)
+    private var routing = Routing(
+        mode = RouteMode.of(prefs.str("route_mode")),
+        directDomains = prefs.str("route_direct").orEmpty().split('\n').filter { it.isNotBlank() },
+        proxyDomains = prefs.str("route_proxy").orEmpty().split('\n').filter { it.isNotBlank() },
+        bypassApps = prefs.str("route_apps").orEmpty().split(',').filter { it.isNotBlank() }.toSet(),
+    )
     private var uv = prefs.int("sync_uv")
     private var gv = prefs.int("sync_gv")
     private var deadStrikes = 0
@@ -127,7 +136,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val groups get() = builder().groupTags()
 
     private val mobileMode get() = mobileBoost && net.isMobile
-    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode)
+    @Volatile private var geoReady = false
+    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode, routing, geoReady)
 
     private fun publish() {
         _ui.value = UiState(
@@ -137,11 +147,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             subUpdatedAt = sub.updatedAt, notices = notices.items, unread = notices.unread, update = update,
             updateProgress = updateProgress, connectedAt = connectedAt, whitelistMode = whitelistMode,
             autoConnect = autoConnect, mobileBoost = mobileBoost, netKind = net.kind.value, myHwid = hwid,
+            routing = routing,
         )
     }
 
     init {
         publish()
+        XrayVpnService.setBypassApps(ctx, routing.bypassApps)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { geoReady = XrayVpnService.ensureGeo(ctx) }
         viewModelScope.launch { VpnStatusBus.status.collect { onStatus(it) } }
         viewModelScope.launch { VpnStatusBus.errors.collect { error = it; publish() } }
         viewModelScope.launch { net.kind.drop(1).collect { onNetChange() } }
@@ -359,6 +372,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (selected !in groups) selected = groups.firstOrNull() ?: return
         prefs.putStr("selected", selected)
+        if (!geoReady) geoReady = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayVpnService.ensureGeo(ctx) }
         val b = builder()
         val mtu = TUN_MTU
         XrayVpnService.start(ctx, b.build(), b.tunnelYaml(mtu), mtu)
@@ -406,6 +420,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         publish()
         if (connected) restart() // Xray: новая страна = перезапуск ядра (около секунды)
     }
+
+    // ── маршрутизация ────────────────────────────────────────
+    private var routeJob: Job? = null
+
+    private fun applyRouting(r: Routing) {
+        routing = r
+        prefs.putStr("route_mode", r.mode.name)
+        prefs.putStr("route_direct", r.directDomains.joinToString("\n"))
+        prefs.putStr("route_proxy", r.proxyDomains.joinToString("\n"))
+        prefs.putStr("route_apps", r.bypassApps.joinToString(","))
+        XrayVpnService.setBypassApps(ctx, r.bypassApps)
+        publish()
+        // несколько быстрых изменений подряд — один перезапуск
+        routeJob?.cancel()
+        routeJob = viewModelScope.launch { delay(800); if (connected) restart() }
+    }
+
+    fun setRouteMode(m: RouteMode) = applyRouting(routing.copy(mode = m))
+    fun setDirectDomains(text: String) = applyRouting(routing.copy(directDomains = Routing.parseDomains(text)))
+    fun setProxyDomains(text: String) = applyRouting(routing.copy(proxyDomains = Routing.parseDomains(text)))
+    fun setBypassApp(pkg: String, on: Boolean) =
+        applyRouting(routing.copy(bypassApps = if (on) routing.bypassApps + pkg else routing.bypassApps - pkg))
+    fun setBypassApps(pkgs: Set<String>) = applyRouting(routing.copy(bypassApps = pkgs))
 
     fun setAutoConnect(v: Boolean) { autoConnect = v; prefs.putBool("auto_connect", v); publish() }
 

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
@@ -83,6 +84,12 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                         if (s.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         else IconButton(onClick = { vm.refreshNow() }) { Icon(Icons.Rounded.Sync, "Обновить") }
                     }, colors = colors,
+                )
+                ListItem(
+                    leadingContent = { Icon(Icons.Outlined.AltRoute, null) },
+                    headlineContent = { Text("Маршрутизация") },
+                    supportingContent = { Text(s.routing.mode.title + if (s.routing.bypassApps.isNotEmpty()) " · приложений без VPN: ${s.routing.bypassApps.size}" else "") },
+                    modifier = Modifier.clickable { open(Screen.ROUTING) }, colors = colors,
                 )
                 NavRow("Подписка и устройства", Icons.Outlined.WorkspacePremium) { open(Screen.ACCOUNT) }
                 NavRow("Поддержка", Icons.Outlined.SupportAgent) { uri.openUri(BD.SUPPORT_URL) }

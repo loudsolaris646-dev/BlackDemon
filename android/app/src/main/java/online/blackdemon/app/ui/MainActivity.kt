@@ -32,7 +32,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import online.blackdemon.app.AppViewModel
 
-enum class Screen { HOME, ACCOUNT, NOTICES, SETTINGS }
+enum class Screen { HOME, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS }
+
+/** Куда ведёт «Назад» с каждого экрана. */
+private fun Screen.parent() = when (this) {
+    Screen.APPS -> Screen.ROUTING
+    Screen.ROUTING -> Screen.SETTINGS
+    else -> Screen.HOME
+}
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -79,7 +86,7 @@ fun AppRoot(vm: AppViewModel) {
     LaunchedEffect(Unit) { vm.toast.collect { snack.showSnackbar(it) } }
     BackHandler(enabled = screen != Screen.HOME) {
         if (screen == Screen.NOTICES) vm.markNoticesRead()
-        screen = Screen.HOME
+        screen = screen.parent()
     }
     Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = BDColors.Bg) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
@@ -92,6 +99,8 @@ fun AppRoot(vm: AppViewModel) {
                         Screen.ACCOUNT -> AccountScreen(s, vm, back = { screen = Screen.HOME })
                         Screen.NOTICES -> NotificationsScreen(s, vm, back = { vm.markNoticesRead(); screen = Screen.HOME })
                         Screen.SETTINGS -> SettingsScreen(s, vm, open = { screen = it }, back = { screen = Screen.HOME })
+                        Screen.ROUTING -> RoutingScreen(s, vm, open = { screen = it }, back = { screen = Screen.SETTINGS })
+                        Screen.APPS -> AppsScreen(s, vm, back = { screen = Screen.ROUTING })
                     }
                 }
             }

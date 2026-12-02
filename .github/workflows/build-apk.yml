@@ -43,6 +43,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/build_xray_libs.sh
 
+      - name: Российские списки маршрутизации (geoip/geosite)
+        run: bash scripts/build_geo.sh || echo "::warning::Не удалось обновить списки — используются файлы из репозитория"
+
       - name: Имя бота и поддержки
         env:
           SUB_PATH_PREFIX: ${{ vars.SUB_PATH_PREFIX }}

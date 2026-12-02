@@ -16,9 +16,27 @@ class ConfigBuilder(
     private val nodes: List<Node>,
     private val selected: String,
     private val mobile: Boolean,
+    private val routing: Routing = Routing(mode = RouteMode.ALL),
+    /** Файлы geoip.dat/geosite.dat на месте (иначе — только правила по доменным зонам). */
+    private val geo: Boolean = false,
 ) {
     companion object {
         const val SOCKS_PORT = 10808
+        private const val RU_DNS = "77.88.8.8" // Яндекс DNS
+        /** Российские доменные зоны (кириллические — в punycode). */
+        private val RU_ZONES = listOf("ru", "su", "xn--p1ai", "xn--d1acj3b", "xn--80adxhks", "xn--80asehdb",
+            "xn--c1avg", "moscow", "tatar", "yandex")
+        /** Без geosite: основные заблокированные сервисы. */
+        private val BLOCKED_FALLBACK = listOf(
+            "youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "ggpht.com", "youtube-nocookie.com",
+            "instagram.com", "cdninstagram.com", "facebook.com", "fbcdn.net", "fb.com", "messenger.com",
+            "whatsapp.com", "whatsapp.net", "twitter.com", "x.com", "twimg.com", "t.co",
+            "telegram.org", "t.me", "telegram.me", "telesco.pe", "tdesktop.com",
+            "discord.com", "discord.gg", "discordapp.com", "discordapp.net", "discord.media",
+            "openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com", "claude.ai", "anthropic.com",
+            "linkedin.com", "licdn.com", "medium.com", "soundcloud.com", "spotify.com", "scdn.co",
+            "netflix.com", "nflxvideo.net", "patreon.com", "torproject.org", "rutracker.org", "proton.me",
+        )
         private val PRIVATE = listOf(
             "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
             "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10", "::1/128",
@@ -48,9 +66,7 @@ class ConfigBuilder(
 
         val config = JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
-            .put("dns", JSONObject()
-                .put("servers", JSONArray().put("https://1.1.1.1/dns-query").put("https://8.8.8.8/dns-query"))
-                .put("queryStrategy", "UseIPv4"))
+            .put("dns", dns())
             .put("inbounds", JSONArray().put(JSONObject()
                 .put("tag", "socks-in").put("listen", "127.0.0.1").put("port", SOCKS_PORT).put("protocol", "socks")
                 .put("settings", JSONObject().put("auth", "noauth").put("udp", true))
@@ -63,22 +79,13 @@ class ConfigBuilder(
                 .put("probeInterval", if (mobile) "30s" else "1m")
                 .put("enableConcurrency", true))
             .put("routing", JSONObject()
-                .put("domainStrategy", "AsIs")
+                // IPIfNonMatch: если домен не попал ни в одно правило — проверяем IP по geoip:ru
+                .put("domainStrategy", if (routing.mode == RouteMode.ALL) "AsIs" else "IPIfNonMatch")
                 .put("balancers", JSONArray().put(JSONObject()
                     .put("tag", "best").put("selector", JSONArray().put("out-"))
                     .put("strategy", JSONObject().put("type", "leastPing"))
                     .put("fallbackTag", "out-0")))
-                .put("rules", JSONArray().apply {
-                    // DNS-запросы из туннеля → встроенный DNS Xray (через прокси, DoH с переиспользованием соединения)
-                    put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("socks-in"))
-                        .put("port", "53").put("network", "udp").put("outboundTag", "dns-out"))
-                    put(JSONObject().put("type", "field").put("ip", JSONArray(PRIVATE)).put("outboundTag", "direct"))
-                    // Мобильная сеть: QUIC (UDP 443) поверх туннеля на потерях работает хуже TCP —
-                    // блокируем, браузеры и YouTube мгновенно переходят на TCP/TLS.
-                    if (mobile) put(JSONObject().put("type", "field").put("network", "udp").put("port", "443")
-                        .put("outboundTag", "block"))
-                    put(JSONObject().put("type", "field").put("network", "tcp,udp").put("balancerTag", "best"))
-                }))
+                .put("rules", rules()))
             .put("policy", JSONObject()
                 .put("levels", JSONObject().put("0", JSONObject()
                     // слабый сигнал: даём рукопожатию больше времени; простой держим 10 мин (пуш-уведомления)
@@ -86,6 +93,75 @@ class ConfigBuilder(
                     .put("uplinkOnly", if (mobile) 2 else 1).put("downlinkOnly", if (mobile) 5 else 1)))
                 .put("system", JSONObject().put("statsOutboundUplink", false).put("statsOutboundDownlink", false)))
         return config.toString()
+    }
+
+    private fun rule(vararg kv: Pair<String, Any>) = JSONObject().put("type", "field").apply { kv.forEach { (k, v) -> put(k, v) } }
+    private fun arr(items: Iterable<String>) = JSONArray().apply { items.forEach { put(it) } }
+    private fun arr(vararg items: String) = arr(items.asList())
+
+    /** Российские домены: зоны .ru/.su/.рф и др. + списки сервисов из geosite. */
+    private val ruDomains: List<String>
+        get() = RU_ZONES.map { "regexp:\\.$it$" } + if (geo) listOf(
+            "geosite:category-ru", "geosite:tld-ru", "geosite:category-gov-ru", "geosite:category-bank-ru",
+            "geosite:yandex", "geosite:vk", "geosite:mailru", "geosite:tbank-ru", "geosite:mts-ru",
+        ) else emptyList()
+
+    /** Заблокированное и замедленное в РФ — всегда через VPN. */
+    private val blockedDomains: List<String>
+        get() = if (geo) listOf(
+            "geosite:ru-blocked", "geosite:youtube", "geosite:telegram", "geosite:whatsapp", "geosite:meta",
+            "geosite:instagram", "geosite:facebook", "geosite:twitter", "geosite:discord", "geosite:openai",
+        ) else BLOCKED_FALLBACK.map { "domain:$it" }
+
+    private fun dns(): JSONObject {
+        val servers = JSONArray()
+        // Российские сайты резолвим российским DNS напрямую — получаем ближайшие серверы CDN
+        if (routing.mode != RouteMode.ALL) servers.put(JSONObject()
+            .put("address", RU_DNS).put("port", 53)
+            .put("domains", arr(ruDomains + routing.directDomains.map { "domain:$it" } +
+                if (geo) listOf("geosite:ru-available-only-inside") else emptyList()))
+            .put("skipFallback", true))
+        servers.put("https://1.1.1.1/dns-query").put("https://8.8.8.8/dns-query")
+        return JSONObject().put("servers", servers).put("queryStrategy", "UseIPv4")
+    }
+
+    private fun rules(): JSONArray = JSONArray().apply {
+        // DNS-запросы из туннеля → встроенный DNS Xray
+        put(rule("inboundTag" to arr("socks-in"), "port" to "53", "network" to "udp", "outboundTag" to "dns-out"))
+        put(rule("ip" to JSONArray(PRIVATE), "outboundTag" to "direct"))
+        val mode = routing.mode
+        if (mode != RouteMode.ALL) {
+            put(rule("ip" to arr(RU_DNS), "outboundTag" to "direct"))
+            // зарубежный DoH — только через VPN
+            put(rule("ip" to arr("1.1.1.1", "8.8.8.8"), "balancerTag" to "best"))
+        }
+        // свои правила пользователя — важнее всего остального
+        if (routing.proxyDomains.isNotEmpty())
+            put(rule("domain" to arr(routing.proxyDomains.map { "domain:$it" }), "balancerTag" to "best"))
+        if (routing.directDomains.isNotEmpty())
+            put(rule("domain" to arr(routing.directDomains.map { "domain:$it" }), "outboundTag" to "direct"))
+
+        when (mode) {
+            RouteMode.ALL -> Unit
+            RouteMode.RU_DIRECT -> {
+                // Госуслуги, банки и т.п. открываются только с российского IP
+                if (geo) put(rule("domain" to arr("geosite:ru-available-only-inside"), "outboundTag" to "direct"))
+                put(rule("domain" to arr(ruDomains), "outboundTag" to "direct"))
+                if (geo) put(rule("ip" to arr("geoip:ru"), "outboundTag" to "direct"))
+            }
+            RouteMode.BLOCKED_ONLY -> {
+                put(rule("domain" to arr(blockedDomains), "balancerTag" to "best"))
+                if (geo) put(rule("ip" to arr("geoip:ru-blocked", "geoip:telegram", "geoip:facebook", "geoip:twitter"),
+                    "balancerTag" to "best"))
+            }
+        }
+        // Мобильная сеть: QUIC (UDP 443) через туннель на потерях работает хуже TCP —
+        // блокируем, браузеры и YouTube мгновенно переходят на TCP/TLS. Прямой трафик не трогаем.
+        if (mobile && mode != RouteMode.BLOCKED_ONLY)
+            put(rule("network" to "udp", "port" to "443", "outboundTag" to "block"))
+        // всё остальное
+        if (mode == RouteMode.BLOCKED_ONLY) put(rule("network" to "tcp,udp", "outboundTag" to "direct"))
+        else put(rule("network" to "tcp,udp", "balancerTag" to "best"))
     }
 
     /**
