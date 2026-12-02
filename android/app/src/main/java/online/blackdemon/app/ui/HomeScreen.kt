@@ -81,8 +81,6 @@ import online.blackdemon.app.core.groupFlag
 import online.blackdemon.app.core.groupTitle
 
 @OptIn(ExperimentalMaterial3Api::class)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     var showCountries by remember { mutableStateOf(false) }
