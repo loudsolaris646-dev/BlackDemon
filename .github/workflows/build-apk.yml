@@ -56,7 +56,12 @@ jobs:
           KP: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > android/release.jks
+            KP=$(printf '%s' "$KP" | tr -d '\r\n')   # пароль, введённый в Windows, может прийти с \r
+            printf '%s' "$KS" | tr -d ' \r\n' | base64 -d > android/release.jks
+            if ! keytool -list -keystore android/release.jks -storepass "$KP" -alias blackdemon >/dev/null 2>&1; then
+              echo "::error::Пароль KEYSTORE_PASSWORD не подходит к ключу из KEYSTORE_BASE64 (или alias не blackdemon). Задайте секрет заново."
+              exit 1
+            fi
             printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=blackdemon\nkeyPassword=%s\n' \
               "$GITHUB_WORKSPACE/android/release.jks" "$KP" "$KP" > android/keystore.properties
             echo "Подпись: ваш ключ"
