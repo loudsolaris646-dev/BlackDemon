@@ -84,6 +84,7 @@ data class UiState(
     val speedUp: Long = 0,
     val downHistory: List<Long> = emptyList(),
     val upHistory: List<Long> = emptyList(),
+    val notifyStatus: Boolean = true,
 ) {
     val connected get() = status == "connected"
 }
@@ -127,6 +128,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var whitelistMode = false
     private var autoConnect = prefs.bool("auto_connect", true)
     private var mobileBoost = prefs.bool("mobile_boost", true)
+    private var notifyStatus = prefs.bool("notify_status", true)
     private var routing = Routing(
         mode = RouteMode.of(prefs.str("route_mode")),
         directDomains = prefs.str("route_direct").orEmpty().split('\n').filter { it.isNotBlank() },
@@ -163,7 +165,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (probing || sub.nodes.isEmpty()) return
         probing = true
         viewModelScope.launch {
-            try { optimizer.probe(sub.nodes, mobileMode, net.kind.value.name, force) } finally { probing = false }
+            try {
+                optimizer.probe(sub.nodes, mobileMode, net.kind.value.name, force)
+                checkTransportChange()
+            } finally { probing = false }
         }
     }
 
@@ -178,7 +183,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             routing = routing, updateChecking = updateChecking, latestVersion = latestVersion,
             plans = plans.ifEmpty { account?.plans.orEmpty() },
             speedDown = downHist.lastOrNull() ?: 0, speedUp = upHist.lastOrNull() ?: 0,
-            downHistory = downHist.toList(), upHistory = upHist.toList(),
+            downHistory = downHist.toList(), upHistory = upHist.toList(), notifyStatus = notifyStatus,
         )
     }
 
@@ -187,7 +192,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         XrayVpnService.setBypassApps(ctx, routing.bypassApps)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { geoReady = XrayVpnService.ensureGeo(ctx) }
         viewModelScope.launch { VpnStatusBus.status.collect { onStatus(it) } }
-        viewModelScope.launch { VpnStatusBus.errors.collect { error = it; publish() } }
+        viewModelScope.launch {
+            VpnStatusBus.errors.collect {
+                error = it; publish()
+                Notifier.status(ctx, "fail", "Сбой подключения", it, minGapMs = 60_000)
+            }
+        }
         viewModelScope.launch { net.kind.drop(1).collect { onNetChange() } }
         viewModelScope.launch { startup() }
         // живой пинг — каждые 6 с
@@ -532,6 +542,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         applyRouting(routing.copy(bypassApps = if (on) routing.bypassApps + pkg else routing.bypassApps - pkg))
     fun setBypassApps(pkgs: Set<String>) = applyRouting(routing.copy(bypassApps = pkgs))
 
+    fun setNotifyStatus(v: Boolean) { prefs.putBool("notify_status", v); notifyStatus = v; publish() }
+
     fun setAutoConnect(v: Boolean) { autoConnect = v; prefs.putBool("auto_connect", v); publish() }
 
     fun setMobileBoost(v: Boolean) = viewModelScope.launch {
@@ -548,11 +560,87 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         measureLock.withLock {
             val p = Latency.tcpProbe(sub.nodes).toMutableMap()
             // при VPN — для текущей страны показываем реальную задержку через туннель
-            if (connected && selected in groups) Latency.realDelay()?.let { p[selected] = it }
+            if (connected && selected in groups) {
+                val rd = Latency.realDelay()
+                if (rd != null) p[selected] = rd
+                onHealth(rd != null)
+            }
             pings = p
+            monitorCountries()
             autoSelect()
             publish()
         }
+    }
+
+    // ── мониторинг: транспорт, страны, сбои ───────────────────
+    private val bestTransport = HashMap<String, String>()        // страна → отпечаток лучшего транспорта
+    private val countryUp = HashMap<String, Boolean>()            // последнее подтверждённое состояние
+    private val countryStrikes = HashMap<String, Int>()
+    private var healthFails = 0
+    private var lastHealRestart = 0L
+    private var healNotified = false
+
+    /** Понятное имя транспорта: reality-tcp → «Reality», tls-xhttp → «XHTTP» … */
+    private fun transportName(kind: String): String {
+        val (sec, net) = kind.substringBefore('-') to kind.substringAfter('-')
+        val n = when (net) { "tcp", "raw" -> "TCP"; "xhttp" -> "XHTTP"; "grpc" -> "gRPC"; "ws" -> "WebSocket"; "httpupgrade" -> "HTTPUpgrade"; else -> net }
+        return when (sec) { "reality" -> if (n == "TCP") "Reality" else "Reality $n"; "tls" -> "$n + TLS"; else -> n }
+    }
+
+    /** Лучший транспорт страны сменился (по реальным проверкам) — сообщаем. */
+    private fun checkTransportChange() {
+        val rank = optimizer.rank
+        sub.nodes.groupBy { it.group }.forEach { (g, ns) ->
+            val best = ns.filter { rank[ConfigBuilder.fp(it)] != null }.minByOrNull { rank[ConfigBuilder.fp(it)]!! } ?: return@forEach
+            val fp = ConfigBuilder.fp(best)
+            val prev = bestTransport.put(g, fp)
+            if (prev != null && prev != fp && g == selected) {
+                val old = ns.firstOrNull { ConfigBuilder.fp(it) == prev }?.transport?.let(::transportName) ?: "прежний"
+                val now = transportName(best.transport)
+                if (old != now) Notifier.status(
+                    ctx, "transport-$g", "Транспорт: $now",
+                    "${groupTitle(g)}: $old сейчас работает хуже — используем $now (${rank[fp]} мс).",
+                )
+                if (connected) viewModelScope.launch { restart() } // сразу на лучший транспорт
+            }
+        }
+    }
+
+    /** Мониторинг стран: недоступна / снова доступна (подтверждаем двумя замерами подряд). */
+    private fun monitorCountries() {
+        for (g in groups) {
+            if (!pings.containsKey(g)) continue
+            val up = isAvailable(g) && pings[g] != null
+            val known = countryUp[g]
+            if (known == null) { countryUp[g] = up; continue }
+            if (up == known) { countryStrikes[g] = 0; continue }
+            val n = (countryStrikes[g] ?: 0) + 1
+            countryStrikes[g] = n
+            if (n < 2) continue
+            countryUp[g] = up; countryStrikes[g] = 0
+            val name = groupTitle(g)
+            if (up) Notifier.status(ctx, "country-$g", "$name снова доступна", "Серверы отвечают${pings[g]?.let { ", пинг $it мс" } ?: ""}.")
+            else Notifier.status(
+                ctx, "country-$g", "$name недоступна",
+                if (g == selected && connected) "Ищем другую страну для подключения…" else "Серверы не отвечают — приложение не будет её выбирать.",
+            )
+        }
+    }
+
+    /** Связь через VPN: 3 неудачных проверки подряд (~20 с) — уведомляем и переподключаемся. */
+    private fun onHealth(ok: Boolean) {
+        if (ok) {
+            if (healNotified) Notifier.status(ctx, "health", "Соединение восстановлено", "VPN снова работает${selected.takeIf { it.isNotEmpty() }?.let { " · " + groupTitle(it) } ?: ""}.", minGapMs = 0)
+            healthFails = 0; healNotified = false
+            return
+        }
+        if (++healthFails < 3) return
+        healthFails = 0
+        if (System.currentTimeMillis() - lastHealRestart < 120_000) return
+        lastHealRestart = System.currentTimeMillis()
+        healNotified = true
+        Notifier.status(ctx, "health", "Нет связи через VPN", "Переподключаемся к лучшему серверу…", minGapMs = 0)
+        viewModelScope.launch { optimizer.invalidate(); restart(); probeTransports(force = true) }
     }
 
     /** Доступна ли страна: отвечает на пинг и её ноды в панели онлайн. */
@@ -584,7 +672,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (++deadStrikes >= 2) {
                 val from = groupTitle(selected)
                 applySelected(best)
-                if (connected) Notifier.show(ctx, "$from недоступна", "Переключились на ${groupTitle(best)}")
+                if (connected) Notifier.status(ctx, "switch", "$from недоступна", "Переключились на ${groupTitle(best)}")
             }
             return
         }

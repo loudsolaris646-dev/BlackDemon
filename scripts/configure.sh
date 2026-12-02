@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BOT="${1:?Укажите username бота без @}"; BOT="${BOT#@}"
 SUPPORT="${2:-}"
 STATE="$ROOT/.configured"
-OLD_BOT=$({ grep -s '^BOT=' "$STATE" || true; } | cut -d= -f2-); OLD_BOT=${OLD_BOT:-BlackDemonVPN_bot}
+OLD_BOT=$({ grep -s '^BOT=' "$STATE" || true; } | cut -d= -f2-); OLD_BOT=${OLD_BOT:-BlackDemonkvn_bot}
 OLD_SUP=$({ grep -s '^SUPPORT=' "$STATE" || true; } | cut -d= -f2-); OLD_SUP=${OLD_SUP:-https://t.me/BlackDemonSupport}
 FILES=("$ROOT/android/app/src/main/java/online/blackdemon/app/core/Constants.kt" "$ROOT/site/blackdemon.online/index.html"
        "$ROOT/site/app.blackdemon.online/index.html" "$ROOT/backend/app/config.py")

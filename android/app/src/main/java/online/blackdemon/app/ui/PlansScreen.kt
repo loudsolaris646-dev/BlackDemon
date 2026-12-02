@@ -72,7 +72,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                 Column(
                     Modifier.fillMaxWidth().padding(bottom = 10.dp).glass(shape, strong = best)
                         .then(if (best) Modifier.border(1.5.dp, Brush.linearGradient(listOf(BDColors.Red, BDColors.Orange)), shape) else Modifier)
-                        .clickable { uri.openUri(p.url.ifEmpty { BD.BOT_URL + "?start=buy_${p.code}" }) }
+                        .clickable { uri.openUri(BD.BOT_URL + "?start=buy_${p.code}") } // всегда наш бот
                         .padding(18.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

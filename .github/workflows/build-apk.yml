@@ -51,7 +51,7 @@ jobs:
           SUB_PATH_PREFIX: ${{ vars.SUB_PATH_PREFIX }}
         run: |
           [ -z "$SUB_PATH_PREFIX" ] && unset SUB_PATH_PREFIX
-          bash scripts/configure.sh "${{ vars.BOT_USERNAME || 'BlackDemonVPN_bot' }}" "${{ vars.SUPPORT_URL || 'https://t.me/BlackDemonSupport' }}"
+          bash scripts/configure.sh "${{ vars.BOT_USERNAME || 'BlackDemonkvn_bot' }}" "${{ vars.SUPPORT_URL || 'https://t.me/BlackDemonSupport' }}"
 
       - name: Ключ подписи
         env:

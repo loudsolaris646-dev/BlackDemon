@@ -64,6 +64,11 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                     trailingContent = { Switch(s.autoConnect, { vm.setAutoConnect(it) }, colors = sw) }, colors = colors,
                 )
                 ListItem(
+                    headlineContent = { Text("Уведомления о соединении") },
+                    supportingContent = { Text("Смена транспорта, доступность стран, сбои подключения") },
+                    trailingContent = { Switch(s.notifyStatus, { vm.setNotifyStatus(it) }, colors = sw) }, colors = colors,
+                )
+                ListItem(
                     headlineContent = { Text("Ускорение мобильной сети") },
                     supportingContent = { Text("Быстрее открываются страницы и видео, стабильнее при слабом сигнале") },
                     trailingContent = { Switch(s.mobileBoost, { vm.setMobileBoost(it) }, colors = sw) }, colors = colors,
