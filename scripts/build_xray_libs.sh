@@ -23,7 +23,8 @@ if [[ -s "$LIBS/libv2ray.aar" && -z "${FORCE:-}" ]]; then
   say "libv2ray.aar уже есть (FORCE=1 — пересобрать)"
 elif [[ -z "${XRAY_FROM_SOURCE:-}" ]]; then
   say "Скачивание libv2ray.aar (последний релиз AndroidLibXrayLite)"
-  URL=$(curl -fsSL https://api.github.com/repos/2dust/AndroidLibXrayLite/releases/latest \
+  AUTH=(); [[ -n "${GH_TOKEN:-}" ]] && AUTH=(-H "Authorization: Bearer $GH_TOKEN")
+  URL=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/2dust/AndroidLibXrayLite/releases/latest \
         | grep -o '"browser_download_url": *"[^"]*libv2ray\.aar"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/' || true)
   if [[ -n "$URL" ]] && curl -fL --retry 3 -o "$LIBS/libv2ray.aar" "$URL"; then
     say "Скачано: $URL"
