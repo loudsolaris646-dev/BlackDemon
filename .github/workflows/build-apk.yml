@@ -16,6 +16,10 @@ on:
 permissions:
   contents: write   # публикация APK в Releases
 
+# Видимая версия приложения. versionCode по-прежнему = номер сборки, поэтому обновления ставятся поверх 1.0.x.
+env:
+  APP_VERSION: "0.7"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -79,12 +83,13 @@ jobs:
       - name: Сборка APK
         env:
           BD_VERSION_CODE: ${{ github.run_number }}
+          BD_VERSION_NAME: ${{ env.APP_VERSION }}
         run: gradle -p android --no-daemon assembleRelease
 
       - name: Имя файла
         id: name
         run: |
-          V="1.0.${{ github.run_number }}"
+          V="${APP_VERSION}.${{ github.run_number }}"
           cp android/app/build/outputs/apk/release/app-release.apk "BlackDemon-$V.apk"
           sha256sum "BlackDemon-$V.apk"
           echo "file=BlackDemon-$V.apk" >> "$GITHUB_OUTPUT"
@@ -131,7 +136,7 @@ jobs:
           msg = os.environ.get("MSG", "").splitlines()[0] if os.environ.get("MSG") else ""
           json.dump({
             "versionCode": int(os.environ["CODE"]),
-            "versionName": "1.0." + os.environ["CODE"],
+            "versionName": os.environ["APP_VERSION"],
             "sha256": "$SHA", "size": $SIZE, "cert": "$CERT",
             "mandatory": os.environ["MANDATORY"] == "true",
             "changelog": msg,
@@ -148,6 +153,6 @@ jobs:
           # сначала APK, потом манифест — клиенты не увидят версию раньше файла
           gh release upload "$TAG" BlackDemon.apk --clobber
           gh release upload "$TAG" latest.json --clobber
-          gh release edit "$TAG" --target "$GITHUB_SHA" --notes "Версия 1.0.$CODE · ${GITHUB_SHA::7}
+          gh release edit "$TAG" --target "$GITHUB_SHA" --notes "Версия $APP_VERSION (сборка $CODE) · ${GITHUB_SHA::7}
           SHA-256: $SHA
           Сертификат: $CERT"

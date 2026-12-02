@@ -44,21 +44,19 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = f
         }
         .border(1.dp, GlassEdge, shape)
 
-/** Фон: глубокий чёрный и мягкие пятна света (статичные — не тратят батарею). */
+/** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
 @Composable
 fun GlassBackground(content: @Composable () -> Unit) {
-    val a = 0.15f
-    Box(Modifier.fillMaxSize().background(Color(0xFF060607))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF050505))) {
         Canvas(Modifier.fillMaxSize()) {
             fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
                 Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * 0.35f), Color.Transparent), center = Offset(cx, cy), radius = r),
                 radius = r, center = Offset(cx, cy),
             )
             val w = size.width; val h = size.height
-            val k = (a * 2 * Math.PI).toFloat()
-            blob(w * (0.20f + 0.08f * sin(k)), h * (0.18f + 0.04f * cos(k)), w * 0.75f, Color(0x59FFB21A))
-            blob(w * (0.90f - 0.06f * cos(k)), h * (0.42f + 0.05f * sin(k)), w * 0.70f, Color(0x4DC8102E))
-            blob(w * (0.35f + 0.07f * cos(k)), h * (0.88f - 0.03f * sin(k)), w * 0.80f, Color(0x40FF7A00))
+            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x66500B04))   // жар за кнопкой
+            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x26FF3B1E))
+            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x219E1A0A))
         }
         content()
     }

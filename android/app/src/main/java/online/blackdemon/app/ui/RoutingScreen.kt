@@ -173,7 +173,7 @@ fun AppsScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
     val sel = s.routing.bypassApps
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Приложения без VPN", back) {
+        TopBar("Мимо демона", back) {
             if (sel.isNotEmpty()) TextButton(onClick = { vm.setBypassApps(emptySet()) }) { Text("Сбросить", color = BDColors.Text2) }
         }
         Column(Modifier.padding(horizontal = 16.dp)) {

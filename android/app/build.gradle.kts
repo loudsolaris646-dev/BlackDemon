@@ -22,9 +22,10 @@ android {
         targetSdk = 35
         // Версия: в CI versionCode = номер сборки (BD_VERSION_CODE), локально — 1.
         // Автообновление ставит сборку, только если её versionCode больше установленного.
+        // Видимая версия — BD_VERSION_NAME (в CI задаётся в build-apk.yml, сейчас 0.7).
         val code = (System.getenv("BD_VERSION_CODE") ?: "1").toInt()
         versionCode = code
-        versionName = "1.0.$code"
+        versionName = System.getenv("BD_VERSION_NAME") ?: "0.7"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 

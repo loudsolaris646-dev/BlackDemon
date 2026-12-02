@@ -44,7 +44,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
     val uri = LocalUriHandler.current
     LaunchedEffect(Unit) { vm.loadPlansNow() }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Тарифы", back)
+        TopBar("Ранги", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             s.account?.let { a ->
                 Text(

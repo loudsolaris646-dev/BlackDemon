@@ -43,73 +43,81 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Кнопка подключения: неоновое кольцо. Выкл — тусклое, подключение — бегущая дуга, вкл — горит и пульсирует. */
+/**
+ * Кнопка подключения v0.7: «раскалённое ядро» в стеклянном кольце.
+ * Выкл — тёмное ядро и холодное стекло; подключение — пульс и бегущая огненная дуга; вкл — ядро горит, вокруг жар.
+ */
 @Composable
 fun PowerButton(status: String, onClick: () -> Unit) {
     val on = status == "connected"
     val busy = status == "connecting"
     val t = rememberInfiniteTransition(label = "pulse")
-    val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse), label = "p")
+    val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse), label = "p")
     val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "s")
-    val neon = BDColors.Neon
-    val orange = BDColors.Orange
-    Box(
-        Modifier.size(250.dp).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+    val ember = BDColors.Red
+    val heat = when { on -> 0.85f + 0.15f * pulse; busy -> 0.35f + 0.45f * pulse; else -> 0.10f }
+    Box(Modifier.size(250.dp), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.size(250.dp)) {
             val c = center
-            val ring = size.minDimension * 0.36f
-            val glowA = when { on -> 0.50f + 0.25f * pulse; busy -> 0.35f; else -> 0.10f }
-            // ореол
+            val outer = size.minDimension / 2
+            val glassR = outer * 0.79f
+            val coreR = outer * 0.54f
+            // жар вокруг
             drawCircle(
                 androidx.compose.ui.graphics.Brush.radialGradient(
-                    listOf(neon.copy(alpha = glowA), neon.copy(alpha = glowA * 0.25f), Color.Transparent),
-                    center = c, radius = size.minDimension / 2,
-                ), radius = size.minDimension / 2, center = c,
+                    listOf(ember.copy(alpha = 0.34f * heat), ember.copy(alpha = 0.08f * heat), Color.Transparent),
+                    center = c, radius = outer,
+                ), radius = outer, center = c,
             )
-            // внутренний диск — «жидкое стекло»: светлая заливка и блик сверху
-            drawCircle(Color(0xCC0B0B0E), radius = ring - 6.dp.toPx(), center = c)
+            drawCircle(ember.copy(alpha = 0.06f + 0.22f * heat), radius = outer - 1.dp.toPx(), center = c,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            // стеклянное кольцо
             drawCircle(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF), Color(0x08FFFFFF)),
-                    startY = c.y - ring, endY = c.y + ring,
-                ), radius = ring - 6.dp.toPx(), center = c,
+                    listOf(Color(0x24FFFFFF), Color(0x0DFFFFFF), Color(0x08FFFFFF)),
+                    startY = c.y - glassR, endY = c.y + glassR,
+                ), radius = glassR, center = c,
             )
             drawCircle(
-                androidx.compose.ui.graphics.Brush.radialGradient(
-                    listOf(neon.copy(alpha = if (on) 0.30f else 0.08f), Color.Transparent), center = c, radius = ring,
-                ), radius = ring - 6.dp.toPx(), center = c,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0x66FFFFFF), Color(0x14FFFFFF), Color(0x33FFFFFF)),
+                    start = androidx.compose.ui.geometry.Offset(c.x - glassR, c.y - glassR),
+                    end = androidx.compose.ui.geometry.Offset(c.x + glassR, c.y + glassR),
+                ), radius = glassR, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
             )
-            val sweep = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(neon, orange, neon), center = c)
-            // мягкое свечение кольца (несколько проходов)
-            for (k in 3 downTo 1) drawCircle(
-                neon.copy(alpha = (if (on) 0.16f else 0.0f) / k), radius = ring,
-                center = c, style = androidx.compose.ui.graphics.drawscope.Stroke((10 + k * 8).dp.toPx()),
+            if (busy) drawArc(
+                androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Transparent, ember, BDColors.Orange, Color.Transparent), center = c),
+                startAngle = spin, sweepAngle = 140f, useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(c.x - glassR, c.y - glassR),
+                size = androidx.compose.ui.geometry.Size(glassR * 2, glassR * 2),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
             )
-            if (busy) {
-                drawCircle(neon.copy(alpha = 0.25f), radius = ring, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx()))
-                drawArc(
-                    sweep, startAngle = spin, sweepAngle = 110f, useCenter = false,
-                    topLeft = androidx.compose.ui.geometry.Offset(c.x - ring, c.y - ring),
-                    size = androidx.compose.ui.geometry.Size(ring * 2, ring * 2),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
-                )
-            } else {
-                drawCircle(
-                    if (on) sweep else androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0x99FFFFFF), Color(0x26FFFFFF), Color(0x66FFFFFF)),
-                        start = androidx.compose.ui.geometry.Offset(c.x - ring, c.y - ring),
-                        end = androidx.compose.ui.geometry.Offset(c.x + ring, c.y + ring),
-                    ),
-                    radius = ring, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx()),
-                )
-            }
+            // ядро
+            drawCircle(
+                if (on || busy) androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(Color(0xFFFF8A5C), ember, BDColors.GoldDeep),
+                    center = androidx.compose.ui.geometry.Offset(c.x - coreR * 0.3f, c.y - coreR * 0.35f), radius = coreR * 1.5f,
+                ) else androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(Color(0xFF3A3434), Color(0xFF1A1616)), center = c, radius = coreR,
+                ),
+                radius = coreR, center = c, alpha = if (busy) 0.55f + 0.45f * pulse else 1f,
+            )
+            // блик сверху ядра
+            drawCircle(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0x59FFFFFF), Color.Transparent), startY = c.y - coreR, endY = c.y,
+                ), radius = coreR, center = c,
+            )
         }
-        Icon(
-            Icons.Rounded.PowerSettingsNew, if (on) "Отключить" else "Подключить", Modifier.size(64.dp),
-            tint = if (on) BDColors.Gold else Color(0xFFF2F2F6),
-        )
+        Box(
+            Modifier.size(140.dp).clip(CircleShape).clickable(onClickLabel = if (on) "Отключить" else "Подключить", onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.PowerSettingsNew, if (on) "Отключить" else "Подключить", Modifier.size(54.dp),
+                tint = if (on || busy) Color.White else Color(0xFFB9B1AB),
+            )
+        }
     }
 }
 
@@ -129,9 +137,23 @@ fun Wordmark(small: Boolean = false) {
                 Modifier.size(if (small) 92.dp else 132.dp),
             )
         }
-        Text("BlackDemon", fontSize = if (small) 26.sp else 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, color = Color.White)
-        Text("VPN", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp, color = BDColors.Gold)
+        Text(BrandName, fontSize = if (small) 26.sp else 34.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = Color.White)
+        Text("Ты невидим.", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = BDColors.EmberSoft)
     }
+}
+
+/** BLACKDEMON: «DEMON» горит огнём. */
+val BrandName: androidx.compose.ui.text.AnnotatedString
+    get() = androidx.compose.ui.text.buildAnnotatedString {
+        append("BLACK")
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = BDColors.Red)); append("DEMON"); pop()
+    }
+
+/** Номер «круга» римскими цифрами: 1 → I, 4 → IV. */
+fun roman(n: Int): String {
+    var x = n; val sb = StringBuilder()
+    listOf(10 to "X", 9 to "IX", 5 to "V", 4 to "IV", 1 to "I").forEach { (v, r) -> while (x >= v) { sb.append(r); x -= v } }
+    return sb.toString()
 }
 
 /** Пинг в реальном времени: пульсирующая точка, плавная смена значения, полоски качества. */
