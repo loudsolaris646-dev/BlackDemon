@@ -12,7 +12,8 @@ object Net {
         .followRedirects(false)
         .followSslRedirects(false)
         .addInterceptor { chain ->
-            chain.proceed(chain.request().newBuilder().header("User-Agent", BD.USER_AGENT).build())
+            val r = chain.request()
+            chain.proceed(if (r.header("User-Agent") == null) r.newBuilder().header("User-Agent", BD.USER_AGENT).build() else r)
         }
         .build()
 }

@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import okhttp3.Request
+import online.blackdemon.app.core.BD
 import online.blackdemon.app.core.Node
 import online.blackdemon.app.core.NodeParser
 import online.blackdemon.app.core.SubLink
@@ -65,31 +66,63 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
     /** true — список серверов изменился. */
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
         val l = link ?: throw SubscriptionException("Нет ключа")
-        val req = Request.Builder().url(l.url)
-            .header("x-hwid", DeviceInfo.hwid(ctx))
-            .header("x-device-os", "Android")
-            .header("x-ver-os", DeviceInfo.osVersion)
-            .header("x-device-model", DeviceInfo.model)
-            .header("accept", "text/plain")
-            .build()
-        val (code, body, headers) = try {
-            Net.http.newCall(req).execute().use { Triple(it.code, it.body?.string().orEmpty(), it.headers) }
-        } catch (e: IOException) {
-            throw SubscriptionException("Нет соединения с сервером подписки")
+        // 1) основной адрес с нашим User-Agent (правило панели ^BlackDemon → XRAY_BASE64);
+        // 2) если панель отдала страницу/пусто — явный формат Xray JSON (Remnawave: /<id>/v2ray-json, /<id>/json);
+        // 3) User-Agent клиента на Xray — панель отдаёт ему подписку по умолчанию.
+        val attempts = listOf(
+            l.url to BD.USER_AGENT,
+            "${l.url}/v2ray-json" to BD.USER_AGENT,
+            "${l.url}/json" to BD.USER_AGENT,
+            l.url to "v2rayNG/1.10.16",
+        )
+        var firstCode = 0
+        var sawHtml = false
+        var parsed: List<Node> = emptyList()
+        var headers: Headers? = null
+        for ((url, ua) in attempts) {
+            val res = fetch(url, ua) ?: continue
+            if (firstCode == 0) firstCode = res.first
+            if (res.first == 404 && url == l.url) throw SubscriptionException("Ключ не найден. Получите новый в боте.")
+            if (res.first != 200) continue
+            if (NodeParser.isHtml(res.second)) { sawHtml = true; continue }
+            val nodes = NodeParser.parseBody(res.second)
+            if (headers == null || nodes.isNotEmpty()) headers = res.third
+            if (nodes.isNotEmpty()) { parsed = nodes; break }
         }
-        if (code == 404) throw SubscriptionException("Ключ не найден. Получите новый в боте.")
-        if (code != 200) throw SubscriptionException("Сервер подписки недоступен ($code)")
-        val parsed = NodeParser.parseBody(body)
-        if (parsed.isEmpty()) throw SubscriptionException("Подписка неактивна или превышен лимит устройств. Проверьте в боте.")
+        if (parsed.isEmpty()) {
+            throw SubscriptionException(when {
+                firstCode == 0 -> "Нет соединения с сервером подписки"
+                firstCode != 200 && firstCode != 404 -> "Сервер подписки недоступен ($firstCode)"
+                sawHtml -> "Панель вернула страницу вместо подписки. Администратору: правило ^BlackDemon → XRAY_BASE64 в Response rules."
+                else -> "В подписке нет доступных серверов: она неактивна, истекла или превышен лимит устройств. Проверьте в боте."
+            })
+        }
         val newJson = Node.listToJson(parsed)
         val changed = newJson != Node.listToJson(nodes)
         nodes = parsed
-        info = parseInfo(headers)
+        headers?.let { info = parseInfo(it) }
         updatedAt = System.currentTimeMillis()
         prefs.putStr("sub_nodes", newJson)
         prefs.putStr("sub_info", info.toJson())
         prefs.putLong("sub_updated", updatedAt)
         changed
+    }
+
+    /** (код, тело, заголовки) или null при сетевой ошибке. */
+    private fun fetch(url: String, ua: String): Triple<Int, String, Headers>? {
+        val req = Request.Builder().url(url)
+            .header("User-Agent", ua)
+            .header("x-hwid", DeviceInfo.hwid(ctx))
+            .header("x-device-os", "Android")
+            .header("x-ver-os", DeviceInfo.osVersion)
+            .header("x-device-model", DeviceInfo.model)
+            .header("accept", "*/*")
+            .build()
+        return try {
+            Net.http.newCall(req).execute().use { Triple(it.code, it.body?.string().orEmpty(), it.headers) }
+        } catch (e: IOException) {
+            null
+        }
     }
 
     private fun parseInfo(h: Headers): SubInfo {

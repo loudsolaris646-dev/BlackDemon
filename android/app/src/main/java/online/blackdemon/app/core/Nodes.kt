@@ -42,12 +42,57 @@ data class Node(
  */
 object NodeParser {
 
+    /**
+     * Любой ответ Remnawave:
+     *  • XRAY_BASE64 / plain — ссылки vless:// vmess:// trojan:// ss://
+     *  • XRAY_JSON — массив полных конфигов Xray (по одному на хост) или один конфиг
+     */
     fun parseBody(body: String): List<Node> {
-        var text = body.trim()
+        var text = body.trim().removePrefix("\uFEFF")
+        if (text.startsWith("[") || text.startsWith("{")) return parseXrayJson(text)
         if (!text.contains("://")) {
             text = decodeB64(text.replace(Regex("\\s"), "")) ?: return emptyList()
+            if (text.trimStart().startsWith("[") || text.trimStart().startsWith("{")) return parseXrayJson(text.trim())
         }
         return text.lines().mapNotNull { parseLink(it.trim()) }
+    }
+
+    /** Ответ похож на HTML-страницу (панель отдала страницу подписки вместо конфигов). */
+    fun isHtml(body: String): Boolean = body.trimStart().let { it.startsWith("<") || it.contains("<html", ignoreCase = true) }
+
+    private val PROXY_PROTOCOLS = setOf("vless", "vmess", "trojan", "shadowsocks")
+
+    /** XRAY_JSON Remnawave: [{ "remarks": "🇩🇪 Германия", "outbounds": [{ "tag": "proxy", "protocol": "vless", … }] }, …] */
+    fun parseXrayJson(text: String): List<Node> = runCatching {
+        val configs: List<JSONObject> = if (text.startsWith("[")) {
+            val a = JSONArray(text); (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+        } else listOf(JSONObject(text))
+        configs.flatMap { cfg ->
+            val remark = cfg.optString("remarks").ifEmpty { cfg.optString("remark") }
+            val outs = cfg.optJSONArray("outbounds") ?: return@flatMap emptyList<Node>()
+            val proxies = (0 until outs.length()).mapNotNull { outs.optJSONObject(it) }
+                .filter { it.optString("protocol") in PROXY_PROTOCOLS }
+            // в конфиге хоста обычно один outbound "proxy"; если их несколько — берём все
+            proxies.mapNotNull { ob -> runCatching { fromXrayOutbound(ob, remark) }.getOrNull() }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun fromXrayOutbound(src: JSONObject, remark: String): Node? {
+        val ob = JSONObject(src.toString())
+        ob.remove("tag"); ob.remove("mux")
+        val settings = ob.optJSONObject("settings") ?: return null
+        val server = settings.optJSONArray("vnext")?.optJSONObject(0)
+            ?: settings.optJSONArray("servers")?.optJSONObject(0) ?: return null
+        val host = server.optString("address").ifEmpty { return null }
+        val port = server.optInt("port")
+        if (port <= 0) return null
+        val st = ob.optJSONObject("streamSettings")
+        val net = st?.optString("network").orEmpty().ifEmpty { "tcp" }.let { if (it == "raw") "tcp" else it }
+        val sec = st?.optString("security").orEmpty().ifEmpty { "none" }
+        if (net !in setOf("tcp", "ws", "grpc", "xhttp", "splithttp", "httpupgrade")) return null
+        val kind = "${if (sec == "none") "plain" else sec}-${if (net == "splithttp") "xhttp" else net}"
+        val r = remark.ifEmpty { host }
+        return Node(countryOf(r), kind, isWl(r, host), host, port, ob)
     }
 
     fun parseLink(link: String): Node? = runCatching {
