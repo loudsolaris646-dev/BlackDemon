@@ -1,0 +1,491 @@
+package online.blackdemon.app
+
+import android.app.Application
+import android.content.Intent
+import android.net.VpnService
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import online.blackdemon.app.core.ConfigBuilder
+import online.blackdemon.app.core.SubLink
+import online.blackdemon.app.core.groupTitle
+import online.blackdemon.app.data.Account
+import online.blackdemon.app.data.AppUpdate
+import online.blackdemon.app.data.CountryStat
+import online.blackdemon.app.data.DeviceInfo
+import online.blackdemon.app.data.KeyRevokedException
+import online.blackdemon.app.data.Latency
+import online.blackdemon.app.data.NetKind
+import online.blackdemon.app.data.NetworkMonitor
+import online.blackdemon.app.data.Notice
+import online.blackdemon.app.data.Notices
+import online.blackdemon.app.data.PanelApi
+import online.blackdemon.app.data.Prefs
+import online.blackdemon.app.data.SubInfo
+import online.blackdemon.app.data.Subscription
+import online.blackdemon.app.data.SubscriptionException
+import online.blackdemon.app.data.Updater
+import online.blackdemon.app.vpn.XrayVpnService
+import online.blackdemon.app.vpn.VpnStatusBus
+
+/** Всё, что видит интерфейс. Адреса серверов, протоколы и ключ — не сюда. */
+data class UiState(
+    val ready: Boolean = false,
+    val hasKey: Boolean = false,
+    val maskedKey: String = "",
+    val status: String = "stopped",      // stopped | connecting | connected
+    val error: String? = null,
+    val busy: Boolean = false,
+    val groups: List<String> = emptyList(),
+    val selected: String = "",
+    val pinned: Boolean = false,
+    val best: String? = null,
+    val pings: Map<String, Int?> = emptyMap(),
+    val nodeStats: Map<String, CountryStat> = emptyMap(),
+    val account: Account? = null,
+    val subInfo: SubInfo = SubInfo(),
+    val subUpdatedAt: Long = 0,
+    val notices: List<Notice> = emptyList(),
+    val unread: Int = 0,
+    val update: AppUpdate? = null,
+    val updateProgress: Float? = null,
+    val connectedAt: Long? = null,
+    val whitelistMode: Boolean = false,
+    val autoConnect: Boolean = true,
+    val mobileBoost: Boolean = true,
+    val netKind: NetKind = NetKind.OTHER,
+    val myHwid: String = "",
+) {
+    val connected get() = status == "connected"
+}
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val ctx = app.applicationContext
+    private val prefs = Prefs(ctx)
+    private val sub = Subscription(ctx, prefs)
+    private val notices = Notices(prefs)
+    private val net = NetworkMonitor(ctx)
+
+    private val _ui = MutableStateFlow(UiState())
+    val ui: StateFlow<UiState> = _ui
+
+    /** Запрос системного разрешения VPN — выполняет Activity. */
+    private val _vpnPermission = MutableSharedFlow<Intent>(extraBufferCapacity = 1)
+    val vpnPermission: SharedFlow<Intent> = _vpnPermission
+
+    private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val toast: SharedFlow<String> = _toast
+
+    // ── состояние ────────────────────────────────────────────
+    private var status = VpnStatusBus.status.value
+    private var error: String? = null
+    private var busy = false
+    private var selected = prefs.str("selected") ?: ""
+    private var pinned = prefs.bool("pinned", false)
+    private var pings: Map<String, Int?> = emptyMap()
+    private var nodeStats: Map<String, CountryStat> = emptyMap()
+    private var account: Account? = prefs.str("account")?.let { runCatching { PanelApi.parseAccount(it) }.getOrNull() }
+    private var update: AppUpdate? = null
+    private var updateProgress: Float? = null
+    private var connectedAt: Long? = null
+    private var whitelistMode = false
+    private var autoConnect = prefs.bool("auto_connect", true)
+    private var mobileBoost = prefs.bool("mobile_boost", true)
+    private var uv = prefs.int("sync_uv")
+    private var gv = prefs.int("sync_gv")
+    private var deadStrikes = 0
+    private var betterStrikes = 0
+    private val measureLock = Mutex()
+    private val syncLock = Mutex()
+    private var connectAfterPermission = false
+    private val hwid = DeviceInfo.hwid(ctx)
+
+    private val statusText = mapOf(
+        "DISABLED" to "Подписка отключена. Напишите в поддержку через бота.",
+        "LIMITED" to "Доступ ограничен. Напишите в поддержку через бота.",
+        "EXPIRED" to "Подписка закончилась. Продлите её в боте — всё заработает сразу.",
+    )
+
+    private val connected get() = status == "connected"
+    private val foreground get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    private val groups get() = builder().groupTags()
+
+    private val mobileMode get() = mobileBoost && net.isMobile
+    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode)
+
+    private fun publish() {
+        _ui.value = UiState(
+            ready = true, hasKey = sub.link != null, maskedKey = sub.link?.masked ?: "",
+            status = status, error = error, busy = busy, groups = groups, selected = selected, pinned = pinned,
+            best = bestGroup(), pings = pings, nodeStats = nodeStats, account = account, subInfo = sub.info,
+            subUpdatedAt = sub.updatedAt, notices = notices.items, unread = notices.unread, update = update,
+            updateProgress = updateProgress, connectedAt = connectedAt, whitelistMode = whitelistMode,
+            autoConnect = autoConnect, mobileBoost = mobileBoost, netKind = net.kind.value, myHwid = hwid,
+        )
+    }
+
+    init {
+        publish()
+        viewModelScope.launch { VpnStatusBus.status.collect { onStatus(it) } }
+        viewModelScope.launch { VpnStatusBus.errors.collect { error = it; publish() } }
+        viewModelScope.launch { net.kind.drop(1).collect { onNetChange() } }
+        viewModelScope.launch { startup() }
+        // живой пинг — каждые 6 с
+        loop(6_000) { if (foreground || connected) measureNow() }
+        // ноды из панели — каждые 15 с
+        loop(15_000) { if (foreground) nodesNow() }
+        // версии панели — каждые 60 с
+        loop(60_000) { if (foreground) syncNow() }
+        // подписка и уведомления — каждые 10 мин
+        loop(600_000) { periodic() }
+    }
+
+    private fun loop(periodMs: Long, block: suspend () -> Unit): Job = viewModelScope.launch {
+        delay(periodMs)
+        while (true) { runCatching { block() }; delay(periodMs) }
+    }
+
+    private suspend fun startup() {
+        viewModelScope.launch { update = Updater.check(); publish() }
+        if (sub.link == null) return
+        refreshSub(silent = true) // автообновление подписки при каждом запуске
+        pullNotices()
+        nodesNow()
+        syncNow()
+        if (autoConnect && !connected && sub.nodes.isNotEmpty()) connect() else measureNow()
+    }
+
+    /** Возврат в приложение: обновить всё сразу. */
+    fun onResume() = viewModelScope.launch {
+        if (sub.link == null) return@launch
+        if (sub.needsRefresh) refreshSub(silent = true)
+        syncNow()
+        nodesNow()
+        measureNow()
+    }
+
+    private fun onStatus(s: String) {
+        status = s
+        when (s) {
+            "connected" -> {
+                if (connectedAt == null) connectedAt = System.currentTimeMillis()
+                error = null
+                viewModelScope.launch { delay(3000); measureNow() } // сразу живой пинг через ядро
+            }
+            "stopped" -> connectedAt = null
+        }
+        publish()
+    }
+
+    // ── синхронизация с панелью ──────────────────────────────
+
+    /** Если в панели что-то изменилось (продление, сброс, серверы, отключение) — сразу обновляем. */
+    fun syncWithPanel(force: Boolean = false) = viewModelScope.launch { syncNow(force) }
+
+    private suspend fun syncNow(force: Boolean = false) {
+        val link = sub.link ?: return
+        if (syncLock.isLocked) return
+        syncLock.withLock {
+            try {
+                val st = PanelApi.poll(link.shortId, uv, gv) ?: return@withLock
+                if (st.refresh || force) {
+                    refreshSub(silent = true)
+                    uv = st.userVersion; gv = st.globalVersion
+                    prefs.putInt("sync_uv", uv); prefs.putInt("sync_gv", gv)
+                    fetchAccount()
+                } else if (account == null) fetchAccount()
+                if (st.lastNoticeId > notices.lastId) pullNotices()
+                val msg = statusText[st.status]
+                if (msg != null) {
+                    error = msg
+                    if (status != "stopped") disconnect()
+                } else if (error in statusText.values) error = null
+                publish()
+            } catch (e: KeyRevokedException) {
+                disconnect()
+                sub.clear(); resetAccount()
+                error = "Ключ сброшен или удалён. Откройте новый ключ из бота."
+                publish()
+            }
+        }
+    }
+
+    private suspend fun fetchAccount() {
+        val link = sub.link ?: return
+        val res = PanelApi.account(link.shortId) ?: return
+        account = res.first
+        prefs.putStr("account", res.second)
+    }
+
+    fun refreshAccount() = viewModelScope.launch {
+        try { fetchAccount() } catch (e: KeyRevokedException) { syncNow(force = true) }
+        publish()
+    }
+
+    private fun resetAccount() {
+        account = null; uv = 0; gv = 0
+        prefs.remove("account", "sync_uv", "sync_gv")
+    }
+
+    /** Ноды из панели: онлайн и доступность. Изменился состав — сразу перекачиваем подписку. */
+    fun refreshNodes() = viewModelScope.launch { nodesNow() }
+
+    private suspend fun nodesNow() {
+        val link = sub.link ?: return
+        val res = PanelApi.nodes(link.shortId) ?: return
+        nodeStats = res.first
+        if (res.second != gv) syncNow(force = true)
+        autoSelect()
+        publish()
+    }
+
+    fun deleteDevice(hwid: String) = viewModelScope.launch {
+        val link = sub.link ?: return@launch
+        val ok = PanelApi.deleteDevice(link.shortId, hwid)
+        _toast.tryEmit(if (ok) "Устройство отвязано" else "Не удалось отвязать")
+        if (ok) refreshAccount()
+    }
+
+    // ── подписка ─────────────────────────────────────────────
+    /** null — успех, иначе текст ошибки. */
+    suspend fun importKey(raw: String?): String? {
+        val link = SubLink.parse(raw) ?: return "Это не ключ BlackDemon. Получите ключ в нашем Telegram-боте."
+        busy = true; publish()
+        return try {
+            sub.setLink(link)
+            resetAccount()
+            error = null
+            pinned = false; selected = ""
+            syncNow(force = true)
+            pullNotices()
+            nodesNow()
+            if (autoConnect && !connected) connect() else measureNow()
+            null
+        } catch (e: SubscriptionException) {
+            e.message
+        } finally {
+            busy = false; publish()
+        }
+    }
+
+    /** Ключ из deep link (бот / сайт) — результат показывается всплывающим сообщением. */
+    fun importFromLink(raw: String) = viewModelScope.launch {
+        _toast.tryEmit(importKey(raw) ?: "Ключ добавлен ✔")
+    }
+
+    fun logout() = viewModelScope.launch {
+        disconnect()
+        sub.clear(); notices.clear(); resetAccount()
+        selected = ""; pinned = false
+        prefs.remove("selected", "pinned")
+        publish()
+    }
+
+    private suspend fun refreshSub(silent: Boolean = false) {
+        try {
+            val changed = sub.refresh()
+            if (selected !in groups) { pinned = false; selected = ""; autoSelect() }
+            if (changed && connected) restart() // новые серверы применяются сразу
+        } catch (e: SubscriptionException) {
+            if (!silent || sub.nodes.isEmpty()) error = e.message
+        }
+        publish()
+    }
+
+    fun refreshNow() = viewModelScope.launch {
+        busy = true; publish()
+        refreshSub()
+        syncNow(force = true)
+        measureNow()
+        busy = false; publish()
+    }
+
+    private suspend fun pullNotices() {
+        val fresh = notices.fetch(sub.link?.shortId)
+        fresh.take(3).forEach { Notifier.show(ctx, it.title, it.body) }
+        if (fresh.isNotEmpty()) publish()
+    }
+
+    private suspend fun periodic() {
+        if (sub.link == null) return
+        if (sub.needsRefresh) refreshSub(silent = true)
+        pullNotices()
+    }
+
+    // ── подключение ──────────────────────────────────────────
+    fun toggle() = viewModelScope.launch { if (status == "stopped") connect() else disconnect() }
+
+    suspend fun connect() {
+        if (sub.nodes.isEmpty()) {
+            refreshSub()
+            if (sub.nodes.isEmpty()) return
+        }
+        val acc = account
+        if (acc != null && !acc.active && statusText.containsKey(acc.status)) {
+            error = statusText[acc.status]; publish(); return
+        }
+        if (sub.info.expired) {
+            error = "Подписка закончилась. Продлите её в боте."; publish(); return
+        }
+        VpnService.prepare(ctx)?.let { intent ->
+            connectAfterPermission = true
+            _vpnPermission.tryEmit(intent)
+            return
+        }
+        status = "connecting"; error = null; publish()
+        if (pings.isEmpty()) measureNow()
+        // На мобильном интернете проверяем белые списки: при них стартуем через WL-мост
+        whitelistMode = net.isMobile && sub.nodes.any { it.isWl } && net.detectWhitelist()
+        selected = when {
+            whitelistMode && isAvailable("wl") -> "wl"
+            !pinned || !isAvailable(selected) -> bestGroup() ?: selected
+            else -> selected
+        }
+        if (selected !in groups) selected = groups.firstOrNull() ?: return
+        prefs.putStr("selected", selected)
+        val b = builder()
+        val mtu = if (mobileMode) 1400 else 1500
+        XrayVpnService.start(ctx, b.build(), b.tunnelYaml(mtu), mtu)
+        publish()
+    }
+
+    /** Ответ на системный запрос разрешения VPN. */
+    fun onVpnPermission(granted: Boolean) = viewModelScope.launch {
+        if (granted && connectAfterPermission) connect()
+        else if (!granted) { error = "Разрешите создание VPN-подключения"; publish() }
+        connectAfterPermission = false
+    }
+
+    fun disconnect() = XrayVpnService.stop(ctx)
+
+    private suspend fun restart() {
+        disconnect()
+        delay(500)
+        connect()
+    }
+
+    /** Пользователь сам выбрал страну — закрепляем. */
+    fun chooseCountry(g: String) = viewModelScope.launch {
+        pinned = true
+        applySelected(g)
+        if (status == "stopped" && sub.link != null) connect() // выбрал — сразу подключились
+    }
+
+    /** Вернуть автоматический выбор лучшей страны. */
+    fun unpin() = viewModelScope.launch {
+        pinned = false
+        prefs.putBool("pinned", false)
+        autoSelect(force = true)
+        publish()
+    }
+
+    private suspend fun applySelected(g: String) {
+        selected = g
+        deadStrikes = 0; betterStrikes = 0
+        prefs.putStr("selected", g); prefs.putBool("pinned", pinned)
+        publish()
+        if (connected) restart() // Xray: новая страна = перезапуск ядра (около секунды)
+    }
+
+    fun setAutoConnect(v: Boolean) { autoConnect = v; prefs.putBool("auto_connect", v); publish() }
+
+    fun setMobileBoost(v: Boolean) = viewModelScope.launch {
+        mobileBoost = v; prefs.putBool("mobile_boost", v); publish()
+        if (connected && net.isMobile) restart()
+    }
+
+    // ── пинг и автоматический выбор страны ───────────────────
+    /** Живой замер: при VPN — URL-тест через ядро, без VPN — TCP до серверов. */
+    fun measure() = viewModelScope.launch { measureNow() }
+
+    private suspend fun measureNow() {
+        if (sub.nodes.isEmpty() || measureLock.isLocked) return
+        measureLock.withLock {
+            val p = Latency.tcpProbe(sub.nodes).toMutableMap()
+            // при VPN — для текущей страны показываем реальную задержку через туннель
+            if (connected && selected in groups) Latency.realDelay()?.let { p[selected] = it }
+            pings = p
+            autoSelect()
+            publish()
+        }
+    }
+
+    /** Доступна ли страна: отвечает на пинг и её ноды в панели онлайн. */
+    fun isAvailable(g: String): Boolean {
+        if (g.isEmpty() || g !in groups) return false
+        val stat = nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]
+        if (stat != null && !stat.available) return false
+        return !pings.containsKey(g) || pings[g] != null
+    }
+
+    /** Лучшая страна: доступная, с минимальным пингом. Мост — только если страны недоступны. */
+    private fun bestGroup(): String? {
+        val gs = groups
+        val best = gs.filter { it != "wl" && isAvailable(it) && pings[it] != null }.minByOrNull { pings[it]!! }
+        if (best != null) return best
+        if (isAvailable("wl") && pings["wl"] != null) return "wl"
+        return gs.firstOrNull { isAvailable(it) } ?: gs.firstOrNull()
+    }
+
+    /**
+     * • выбранная страна недоступна 2 замера подряд → лучшая (даже если закреплена);
+     * • не закреплена и другая стабильно быстрее (на 30% и 40 мс, 3 замера) → тихий переход.
+     */
+    private suspend fun autoSelect(force: Boolean = false) {
+        val best = bestGroup() ?: return
+        if (selected.isEmpty() || selected !in groups || (force && !pinned)) { applySelected(best); return }
+        if (best == selected) { deadStrikes = 0; betterStrikes = 0; return }
+        if (!isAvailable(selected)) {
+            if (++deadStrikes >= 2) {
+                val from = groupTitle(selected)
+                applySelected(best)
+                if (connected) Notifier.show(ctx, "$from недоступна", "Переключились на ${groupTitle(best)}")
+            }
+            return
+        }
+        deadStrikes = 0
+        if (pinned) return
+        if (!connected) { applySelected(best); return } // без VPN просто показываем лучшую
+        val cur = pings[selected]; val b = pings[best]
+        if (cur != null && b != null && b < cur * 0.7 && cur - b >= 40) {
+            if (++betterStrikes >= 5) applySelected(best) // ~30 с стабильно лучше — переходим
+        } else betterStrikes = 0
+    }
+
+    private suspend fun onNetChange() {
+        publish()
+        // смена Wi-Fi ↔ мобильная: на мобильной сети — более лёгкий MTU и частые пробы, перезапуск ядра
+        if (connected && mobileBoost) restart()
+        measureNow()
+    }
+
+    // ── уведомления ─────────────────────────────────────────
+    fun markNoticesRead() { notices.markAllRead(); publish() }
+    fun removeNotice(id: Int) { notices.remove(id); publish() }
+    fun clearNotices() { notices.clear(); publish() }
+
+    // ── обновление приложения ───────────────────────────────
+    fun installUpdate() = viewModelScope.launch {
+        val u = update ?: return@launch
+        updateProgress = 0f; publish()
+        try {
+            val file = Updater.download(ctx, u) { p -> updateProgress = p; publish() }
+            Updater.install(ctx, file)
+        } catch (e: Exception) {
+            error = e.message
+        }
+        updateProgress = null; publish()
+    }
+
+}

@@ -1,0 +1,183 @@
+package online.blackdemon.app.vpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import libv2ray.CoreCallbackHandler
+import libv2ray.CoreController
+import libv2ray.Libv2ray
+import online.blackdemon.app.R
+import online.blackdemon.app.ui.MainActivity
+import java.io.File
+
+/**
+ * VPN на ядре Xray-core (AndroidLibXrayLite, libv2ray.aar) + hev-socks5-tunnel.
+ *
+ * Схема: приложения → TUN → hev-socks5-tunnel → SOCKS 127.0.0.1:10808 → Xray → сервер.
+ * Само приложение исключено из VPN (addDisallowedApplication) — поэтому соединения
+ * Xray к серверам и замеры пинга идут напрямую, без петли через туннель.
+ */
+class XrayVpnService : VpnService() {
+
+    companion object {
+        const val ACTION_START = "online.blackdemon.app.START"
+        const val ACTION_STOP = "online.blackdemon.app.STOP"
+        const val EXTRA_CONFIG = "config"
+        const val EXTRA_TUNNEL = "tunnel"
+        const val EXTRA_MTU = "mtu"
+        private const val CHANNEL = "vpn"
+        private const val NOTIF_ID = 1
+
+        fun configFile(ctx: Context) = File(ctx.filesDir, "xray.json")
+        private fun tunnelFile(ctx: Context) = File(ctx.filesDir, "tunnel.yaml")
+
+        fun start(ctx: Context, config: String?, tunnel: String? = null, mtu: Int = 1500) {
+            val i = Intent(ctx, XrayVpnService::class.java).setAction(ACTION_START)
+            if (config != null) i.putExtra(EXTRA_CONFIG, config).putExtra(EXTRA_TUNNEL, tunnel).putExtra(EXTRA_MTU, mtu)
+            ctx.startForegroundService(i)
+        }
+
+        fun stop(ctx: Context) {
+            ctx.startService(Intent(ctx, XrayVpnService::class.java).setAction(ACTION_STOP))
+        }
+
+        /** Реальная задержка через запущенное ядро (мс) или null. */
+        fun measureDelay(url: String): Int? = runCatching {
+            core?.takeIf { it.isRunning }?.measureDelay(url)?.toInt()?.takeIf { it > 0 }
+        }.getOrNull()
+
+        @Volatile private var core: CoreController? = null
+        @Volatile private var envReady = false
+    }
+
+    private var tun: ParcelFileDescriptor? = null
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private val cm by lazy { getSystemService(ConnectivityManager::class.java) }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) { stopAll(); return START_NOT_STICKY }
+        val prefs = getSharedPreferences("vpn", MODE_PRIVATE)
+        val config = intent?.getStringExtra(EXTRA_CONFIG)?.also { configFile(this).writeText(it) }
+            ?: configFile(this).takeIf { it.exists() }?.readText()
+        intent?.getStringExtra(EXTRA_TUNNEL)?.let { tunnelFile(this).writeText(it) }
+        val mtu = intent?.getIntExtra(EXTRA_MTU, 0)?.takeIf { it > 0 }?.also { prefs.edit().putInt("mtu", it).apply() }
+            ?: prefs.getInt("mtu", 1500)
+        if (config == null || !tunnelFile(this).exists()) { stopSelf(); return START_NOT_STICKY }
+        startForegroundCompat()
+        Thread { startCore(config, mtu) }.start()
+        return START_STICKY
+    }
+
+    @Synchronized
+    private fun startCore(config: String, mtu: Int) {
+        VpnStatusBus.post("connecting")
+        try {
+            stopCore()
+            if (!envReady) {
+                Libv2ray.initCoreEnv(filesDir.absolutePath, "")
+                envReady = true
+            }
+            // 1. Ядро Xray
+            val c = Libv2ray.newCoreController(object : CoreCallbackHandler {
+                override fun startup(): Long = 0
+                override fun shutdown(): Long = 0
+                override fun onEmitStatus(code: Long, msg: String?): Long = 0
+            })
+            c.startLoop(config)
+            core = c
+            // 2. TUN-интерфейс
+            val b = Builder()
+                .setSession("BlackDemon")
+                .setMtu(mtu)
+                .addAddress("10.10.14.1", 30)
+                .addAddress("fd66:6c65:7663::1", 126)
+                .addRoute("0.0.0.0", 0)
+                .addRoute("::", 0)            // IPv6 тоже в туннель — без утечек
+                .addDnsServer("1.1.1.1")
+                .addDisallowedApplication(packageName)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) b.setMetered(false)
+            val pfd = b.establish() ?: error("не удалось создать туннель")
+            tun = pfd
+            // 3. tun2socks
+            TProxy.TProxyStartService(tunnelFile(this).absolutePath, pfd.fd)
+            watchNetwork()
+            VpnStatusBus.post("connected")
+        } catch (e: Throwable) {
+            stopCore()
+            VpnStatusBus.post("error:" + (e.message ?: "не удалось подключиться"))
+            stopForegroundCompat()
+            stopSelf()
+        }
+    }
+
+    /** Смена Wi-Fi ↔ мобильная: сообщаем системе нижележащую сеть (корректный значок и метрика). */
+    private fun watchNetwork() {
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { setUnderlyingNetworks(arrayOf(network)) }
+            override fun onLost(network: Network) { setUnderlyingNetworks(null) }
+        }
+        val req = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        runCatching { cm.requestNetwork(req, cb); netCallback = cb }
+    }
+
+    @Synchronized
+    private fun stopCore() {
+        runCatching { TProxy.TProxyStopService() }
+        runCatching { core?.stopLoop() }
+        core = null
+        runCatching { tun?.close() }
+        tun = null
+        netCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
+        netCallback = null
+    }
+
+    private fun stopAll() {
+        Thread { stopCore(); VpnStatusBus.post("stopped") }.start()
+        stopForegroundCompat()
+        stopSelf()
+    }
+
+    override fun onRevoke() = stopAll() // VPN отключили в настройках или запустили другой VPN
+
+    override fun onDestroy() {
+        stopCore()
+        VpnStatusBus.post("stopped")
+        super.onDestroy()
+    }
+
+    private fun startForegroundCompat() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "VPN", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, XrayVpnService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val n: Notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_tile)
+            .setContentTitle("BlackDemon")
+            .setContentText("Защищённое соединение активно")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "Отключить", stop).build())
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(NOTIF_ID, n)
+    }
+
+    private fun stopForegroundCompat() = stopForeground(STOP_FOREGROUND_REMOVE)
+}
+
+/** Проверка ядра: версия Xray (для экрана «О приложении»). */
+fun xrayVersion(): String = runCatching { Libv2ray.checkVersionX() }.getOrDefault("—")

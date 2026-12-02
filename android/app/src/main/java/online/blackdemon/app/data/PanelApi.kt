@@ -1,0 +1,119 @@
+package online.blackdemon.app.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import online.blackdemon.app.core.BD
+import org.json.JSONObject
+
+data class Device(val hwid: String, val model: String, val platform: String, val osVersion: String, val addedAt: String?)
+data class Plan(val code: String, val title: String, val days: Int, val stars: Int, val url: String)
+
+/** Аккаунт из панели Remnawave (через api.layersync.online). */
+data class Account(
+    val status: String,          // ACTIVE | DISABLED | LIMITED | EXPIRED
+    val expireAt: String?,
+    val daysLeft: Int?,
+    val usedBytes: Long,
+    val limitBytes: Long,        // 0 = безлимит
+    val deviceLimit: Int,
+    val devices: List<Device>,
+    val plans: List<Plan>,
+    val renewUrl: String,
+) {
+    val active get() = status == "ACTIVE"
+}
+
+data class SyncState(val status: String, val userVersion: Int, val globalVersion: Int, val refresh: Boolean, val lastNoticeId: Int)
+
+/** Состояние страны по данным панели. */
+data class CountryStat(val country: String, val online: Int, val available: Boolean, val nodes: Int)
+
+data class Notice(val id: Int, val title: String, val body: String, val level: String, val atMs: Long, var read: Boolean = false)
+
+/** Ключ сброшен или пользователь удалён в панели. */
+class KeyRevokedException : Exception()
+
+/** API приложения: синхронизация с панелью, аккаунт, ноды, устройства, уведомления. */
+object PanelApi {
+
+    private suspend fun get(path: String, sub: String?): Pair<Int, String> = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(BD.API_BASE + path)
+        if (sub != null) b.header("X-Sub-Id", sub)
+        runCatching { Net.http.newCall(b.build()).execute().use { it.code to it.body?.string().orEmpty() } }
+            .getOrElse { 0 to "" }
+    }
+
+    /** null — API недоступно (работаем по кэшу). */
+    suspend fun poll(sub: String, uv: Int, gv: Int): SyncState? {
+        val (code, body) = get("/v1/sync?uv=$uv&gv=$gv", sub)
+        if (code == 410) throw KeyRevokedException()
+        if (code != 200) return null
+        val j = JSONObject(body)
+        return SyncState(
+            j.optString("status", "ACTIVE"), j.optInt("user_version"), j.optInt("global_version"),
+            j.optBoolean("refresh_subscription"), j.optInt("last_notice_id"),
+        )
+    }
+
+    suspend fun account(sub: String): Pair<Account, String>? {
+        val (code, body) = get("/v1/account", sub)
+        if (code == 410) throw KeyRevokedException()
+        if (code != 200) return null
+        return parseAccount(body) to body
+    }
+
+    fun parseAccount(body: String): Account {
+        val j = JSONObject(body)
+        val devs = j.optJSONArray("devices")
+        val plans = j.optJSONArray("plans")
+        return Account(
+            status = j.optString("status", "ACTIVE"),
+            expireAt = j.optString("expire_at").takeIf { it.isNotEmpty() && it != "null" },
+            daysLeft = if (j.isNull("days_left")) null else j.optInt("days_left"),
+            usedBytes = j.optLong("used_bytes"),
+            limitBytes = j.optLong("limit_bytes"),
+            deviceLimit = j.optInt("device_limit", 3),
+            devices = (0 until (devs?.length() ?: 0)).map {
+                val d = devs!!.getJSONObject(it)
+                Device(d.optString("hwid"), d.optString("model"), d.optString("platform"), d.optString("os_version"),
+                    d.optString("added_at").takeIf { s -> s.isNotEmpty() && s != "null" })
+            },
+            plans = (0 until (plans?.length() ?: 0)).map {
+                val p = plans!!.getJSONObject(it)
+                Plan(p.optString("code"), p.optString("title"), p.optInt("days"), p.optInt("stars"), p.optString("url"))
+            },
+            renewUrl = j.optString("renew_url", BD.BOT_URL),
+        )
+    }
+
+    /** (страны, global_version) или null. */
+    suspend fun nodes(sub: String): Pair<Map<String, CountryStat>, Int>? {
+        val (code, body) = get("/v1/nodes", sub)
+        if (code != 200) return null
+        val j = JSONObject(body)
+        val arr = j.optJSONArray("countries") ?: return null
+        val map = (0 until arr.length()).associate {
+            val c = arr.getJSONObject(it)
+            val code2 = c.optString("country")
+            code2 to CountryStat(code2, c.optInt("online"), c.optBoolean("available"), c.optInt("nodes", 1))
+        }
+        return map to j.optInt("global_version")
+    }
+
+    suspend fun notifications(sub: String?, sinceId: Int): List<Notice> {
+        val (code, body) = get("/v1/notifications?since_id=$sinceId", sub)
+        if (code != 200) return emptyList()
+        val arr = JSONObject(body).optJSONArray("items") ?: return emptyList()
+        return (0 until arr.length()).map {
+            val n = arr.getJSONObject(it)
+            Notice(n.getInt("id"), n.optString("title"), n.optString("body"), n.optString("level", "info"), n.optLong("created_at") * 1000)
+        }
+    }
+
+    suspend fun deleteDevice(sub: String, hwid: String): Boolean = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("${BD.API_BASE}/v1/devices/${java.net.URLEncoder.encode(hwid, "UTF-8")}")
+            .header("X-Sub-Id", sub).delete().build()
+        runCatching { Net.http.newCall(req).execute().use { it.code == 200 } }.getOrDefault(false)
+    }
+}

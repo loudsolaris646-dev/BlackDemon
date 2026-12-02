@@ -1,0 +1,21 @@
+package online.blackdemon.app.core
+
+/** Все домены проекта. Подписка принимается ТОЛЬКО с [SUB_HOST]. */
+object BD {
+    const val SUB_HOST = "sub.layersync.online"
+
+    /** Префикс пути подписки, если ссылки вида https://sub.layersync.online/<prefix>/<id>. Пусто — без префикса. */
+    const val SUB_PATH_PREFIX = ""
+
+    const val API_BASE = "https://api.layersync.online"
+    const val APP_HOST = "app.blackdemon.online"
+    const val APP_SITE = "https://app.blackdemon.online"
+    const val SITE = "https://blackdemon.online"
+    const val WL_HOST = "bs.blackdemon.online"
+    const val UPDATE_MANIFEST = "$APP_SITE/update/latest.json"
+    const val BOT_URL = "https://t.me/BlackDemonVPN_bot"
+    const val SUPPORT_URL = "https://t.me/BlackDemonSupport"
+    const val URL_TEST = "https://www.gstatic.com/generate_204"
+    const val USER_AGENT = "BlackDemon/1.0 (Android)"
+    const val CLASH_PORT = 9090
+}

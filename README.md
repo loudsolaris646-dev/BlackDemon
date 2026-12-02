@@ -1,20 +1,22 @@
-# BlackDemon — Android VPN клиент (Kotlin + Jetpack Compose)
+# BlackDemon — Android-клиент на ядре Xray
 
-## Как собрать
-1. Установите Android Studio (Koala или новее, JDK 17 идёт в комплекте).
-2. Скачайте ядро Xray для Android — файл `libv2ray.aar`:
-   релизы https://github.com/2dust/AndroidLibXrayLite/releases (либо возьмите из сборки v2rayNG).
-   Положите в `app/libs/libv2ray.aar`.
-3. File → Open → папка `BlackDemon`, дождитесь Gradle Sync.
-4. Debug-APK: Build → Build APK(s) → `app/build/outputs/apk/debug/app-debug.apk`
-5. Релиз: Build → Generate Signed Bundle / APK → APK → создайте keystore → release.
-6. Установите APK на телефон (разрешите установку из неизвестных источников).
+Kotlin + Jetpack Compose, ядро **Xray-core** (AndroidLibXrayLite) + tun2socks (hev-socks5-tunnel).
+Подписка — только с `sub.layersync.online`; автовыбор страны по пингу и доступности, живой пинг,
+онлайн на нодах, синхронизация с панелью Remnawave, уведомления, автообновление, плитка в шторке.
 
-## Подписка
-Базовый адрес: `Config.SUB_HOST` в `data/Data.kt` (https://sub.layersync.online).
-Добавляется тремя способами: вставить ссылку/токен на вкладке «Подписка»; скопировать ссылку
-(приложение подхватит из буфера при открытии); открыть `blackdemon://import/<url-encoded ссылка>`.
-Кнопка «корзина» открывает `Config.SHOP_URL`.
+## Готовый APK
+**Actions → Build APK → последний запуск → Artifacts → BlackDemon-apk.**
+Сборка запускается сама при каждом push и вручную (Run workflow).
 
-## Картинки
-Все в `app/src/main/res/drawable` (векторные): ic_demon (логотип), ic_launcher_*, иконки меню.
+Настройки: Settings → Secrets and variables → Actions
+- Variables: `BOT_USERNAME` (без @), `SUPPORT_URL`, `SUB_PATH_PREFIX` (если ссылки подписки с префиксом)
+- Secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` — ключ подписи. Без них APK подписан временным ключом:
+  подходит для проверки, но обновления поверх такой сборки не установятся.
+
+## Android Studio
+1. Ядро: `bash scripts/build_xray_libs.sh` (нужен `ANDROID_NDK_HOME`) — или положите свой `libv2ray.aar`
+   в `android/app/libs/` и запустите скрипт (соберёт только tun2socks).
+2. File → Open → папка `android` → ▶ Run.
+
+## Docker
+`bash scripts/build_apk_docker.sh <username_бота>` → `BlackDemon-<версия>.apk`.
