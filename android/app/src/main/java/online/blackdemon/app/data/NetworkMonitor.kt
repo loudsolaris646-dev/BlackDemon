@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -39,12 +40,17 @@ class NetworkMonitor(ctx: Context) {
     }
 
     /** Белые списки: «разрешённый» сайт открывается, а зарубежные адреса — нет. Только при выключенном VPN. */
+    /** Белые списки оператора: российский сайт доступен, а зарубежные — нет. Проверки параллельно (≤1,8 с). */
     suspend fun detectWhitelist(): Boolean = withContext(Dispatchers.IO) {
         if (!isMobile) return@withContext false
-        if (!reach("ya.ru", 443)) return@withContext false
-        !(reach("www.gstatic.com", 443) || reach("1.1.1.1", 443))
+        kotlinx.coroutines.coroutineScope {
+            val ru = async { reach("ya.ru", 443) }
+            val g = async { reach("www.gstatic.com", 443) }
+            val cf = async { reach("1.1.1.1", 443) }
+            ru.await() && !g.await() && !cf.await()
+        }
     }
 
     private fun reach(host: String, port: Int) =
-        runCatching { Socket().use { it.connect(InetSocketAddress(host, port), 2500) }; true }.getOrDefault(false)
+        runCatching { Socket().use { it.connect(InetSocketAddress(host, port), 1800) }; true }.getOrDefault(false)
 }

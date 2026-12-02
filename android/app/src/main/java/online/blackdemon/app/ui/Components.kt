@@ -194,7 +194,7 @@ fun GradientButton(text: String, modifier: Modifier = Modifier, onClick: () -> U
     Box(
         modifier.clip(RoundedCornerShape(16.dp)).background(BDColors.Glow).clickable(onClick = onClick).padding(16.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+    ) { Text(text, color = BDColors.OnGold, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) }
 }
 
 fun fmtBytes(b: Long): String = when {

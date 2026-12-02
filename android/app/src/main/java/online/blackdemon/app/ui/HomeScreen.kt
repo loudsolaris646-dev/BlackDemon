@@ -79,7 +79,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
         // ── верхняя панель: уведомления слева, статус подписки (PRO) справа
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { open(Screen.NOTICES) }) {
-                BadgedBox(badge = { if (s.unread > 0) Badge(containerColor = BDColors.Red) { Text("${s.unread}") } }) {
+                BadgedBox(badge = { if (s.unread > 0) Badge(containerColor = BDColors.Gold, contentColor = BDColors.OnGold) { Text("${s.unread}") } }) {
                     Icon(Icons.Outlined.NotificationsNone, "Уведомления")
                 }
             }
@@ -114,8 +114,8 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             BDCard(Modifier.fillMaxWidth(), onClick = { vm.measure(); vm.refreshNodes(); showCountries = true }) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(BDColors.Neon.copy(alpha = 0.12f))
-                            .border(1.dp, BDColors.Neon.copy(alpha = 0.6f), CircleShape),
+                        Modifier.size(48.dp).clip(HexShape).background(BDColors.Neon.copy(alpha = 0.12f))
+                            .border(1.4.dp, BDColors.Neon.copy(alpha = 0.8f), HexShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (s.selected.isEmpty()) Icon(Icons.Outlined.Language, null, tint = BDColors.Neon)
@@ -163,12 +163,12 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
 private fun ErrorBanner(text: String, onClose: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
-            .background(BDColors.Orange.copy(alpha = 0.12f)).padding(start = 14.dp, top = 6.dp, bottom = 6.dp),
+            .background(BDColors.Danger.copy(alpha = 0.14f)).padding(start = 14.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.ErrorOutline, null, tint = BDColors.Orange, modifier = Modifier.size(20.dp))
+        Icon(Icons.Outlined.ErrorOutline, null, tint = BDColors.Danger, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text(text, color = BDColors.Orange, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(text, color = BDColors.Danger, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Закрыть", tint = BDColors.Text2, modifier = Modifier.size(18.dp)) }
     }
 }
@@ -286,17 +286,17 @@ private fun UpdateBanner(version: String, changelog: String, progress: Float?, o
         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(BDColors.Glow).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.SystemUpdate, null, tint = Color.White)
+        Icon(Icons.Outlined.SystemUpdate, null, tint = BDColors.OnGold)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Доступна версия $version", fontWeight = FontWeight.Bold, color = Color.White)
-            if (changelog.isNotEmpty()) Text(changelog, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
+            Text("Доступна версия $version", fontWeight = FontWeight.Bold, color = BDColors.OnGold)
+            if (changelog.isNotEmpty()) Text(changelog, maxLines = 2, overflow = TextOverflow.Ellipsis, color = BDColors.OnGold)
             progress?.let {
                 Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(progress = { it }, color = Color.White, trackColor = Color.White.copy(alpha = 0.3f), modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = { it }, color = BDColors.OnGold, trackColor = BDColors.OnGold.copy(alpha = 0.25f), modifier = Modifier.fillMaxWidth())
             }
         }
-        if (progress == null) TextButton(onClick = onUpdate) { Text("Обновить", color = Color.White) }
+        if (progress == null) TextButton(onClick = onUpdate) { Text("Обновить", color = BDColors.OnGold) }
     }
 }
 

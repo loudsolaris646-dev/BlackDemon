@@ -19,9 +19,25 @@ class ConfigBuilder(
     private val routing: Routing = Routing(mode = RouteMode.ALL),
     /** Файлы geoip.dat/geosite.dat на месте (иначе — только правила по доменным зонам). */
     private val geo: Boolean = false,
+    /** Результаты проверки транспортов: отпечаток сервера → задержка (мс), null — не работает. */
+    private val rank: Map<String, Int?> = emptyMap(),
+    /** Заранее найденные IP серверов (домен → IPv4): без DNS-запроса на каждое соединение. */
+    private val resolved: Map<String, String> = emptyMap(),
 ) {
     companion object {
         const val SOCKS_PORT = 10808
+
+        /** Отпечаток сервера+транспорта для кэша проверок. */
+        fun fp(n: Node): String = "${n.host}:${n.port}:${n.transport}:${n.outbound.toString().hashCode()}"
+
+        /** Конфиг для проверки одного транспорта (Libv2ray.measureOutboundDelay). */
+        fun probeConfig(n: Node, mobile: Boolean, resolved: Map<String, String>): String {
+            val b = ConfigBuilder(listOf(n), n.group, mobile, resolved = resolved)
+            return JSONObject()
+                .put("log", JSONObject().put("loglevel", "none"))
+                .put("outbounds", JSONArray().put(b.tune(JSONObject(n.outbound.toString())).put("tag", "proxy")))
+                .toString()
+        }
         private const val RU_DNS = "77.88.8.8" // Яндекс DNS
         /** Российские доменные зоны (кириллические — в punycode). */
         private val RU_ZONES = listOf("ru", "su", "xn--p1ai", "xn--d1acj3b", "xn--80adxhks", "xn--80asehdb",
@@ -52,8 +68,16 @@ class ConfigBuilder(
     fun build(): String {
         val tags = groupTags()
         val group = if (selected in tags) selected else tags.first()
-        // На мобильной сети первым ставим TCP (Reality/Vision): быстрее всего поднимается
-        val members = nodes.filter { it.group == group }.sortedBy { if (mobile && !it.transport.endsWith("tcp")) 1 else 0 }
+        // Автовыбор транспорта: первым — самый быстрый из реально проверенных (он же запасной для балансировщика,
+        // поэтому соединение работает сразу, до первых замеров ядра); неработающие — в конец.
+        // Без данных проверок на мобильной сети первым ставим TCP (Reality/Vision) — быстрее всего поднимается.
+        val members = nodes.filter { it.group == group }.sortedWith(
+            compareBy<Node>(
+                { val f = fp(it); when { !rank.containsKey(f) -> 1; rank[f] == null -> 2; else -> 0 } },
+                { rank[fp(it)] ?: Int.MAX_VALUE },
+                { if (mobile && !it.transport.endsWith("tcp")) 1 else 0 },
+            )
+        )
 
         val outbounds = JSONArray()
         members.forEachIndexed { i, n ->
@@ -171,8 +195,9 @@ class ConfigBuilder(
      *    без нового TCP+TLS рукопожатия (минус 1–2 RTT, на 4G это 100–300 мс на каждое соединение).
      *    Vision (Reality) и XHTTP/gRPC мультиплексируют сами — им mux не нужен.
      */
-    private fun tune(ob: JSONObject): JSONObject {
+    internal fun tune(ob: JSONObject): JSONObject {
         val st = ob.optJSONObject("streamSettings") ?: JSONObject().also { ob.put("streamSettings", it) }
+        preResolve(ob, st)
         val so = st.optJSONObject("sockopt") ?: JSONObject()
         so.put("tcpKeepAliveIdle", if (mobile) 20 else 30)
             .put("tcpKeepAliveInterval", if (mobile) 10 else 15)
@@ -191,6 +216,34 @@ class ConfigBuilder(
         if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 4)
             .put("xudpConcurrency", 8).put("xudpProxyUDP443", "reject"))
         return ob
+    }
+
+    /**
+     * Домен сервера → IP, если это безопасно: имя для TLS/Reality (serverName) и Host для HTTP-транспортов
+     * заданы явно, поэтому замена адреса на IP ничего не ломает, а каждое новое соединение не ждёт DNS.
+     */
+    private fun preResolve(ob: JSONObject, st: JSONObject) {
+        val settings = ob.optJSONObject("settings") ?: return
+        val srv = settings.optJSONArray("vnext")?.optJSONObject(0) ?: settings.optJSONArray("servers")?.optJSONObject(0) ?: return
+        val host = srv.optString("address")
+        val ip = resolved[host] ?: return
+        val sec = st.optString("security").ifEmpty { "none" }
+        val sni = when (sec) {
+            "tls" -> st.optJSONObject("tlsSettings")?.optString("serverName").orEmpty()
+            "reality" -> st.optJSONObject("realitySettings")?.optString("serverName").orEmpty()
+            else -> ""
+        }
+        if (sec != "none" && sni.isEmpty()) return
+        val net = st.optString("network").ifEmpty { "raw" }
+        val hostHeader = when (net) {
+            "ws" -> st.optJSONObject("wsSettings")?.optString("host").orEmpty()
+            "httpupgrade" -> st.optJSONObject("httpupgradeSettings")?.optString("host").orEmpty()
+            "xhttp", "splithttp" -> (st.optJSONObject("xhttpSettings") ?: st.optJSONObject("splithttpSettings"))?.optString("host").orEmpty()
+            "grpc" -> if (sec == "none") st.optJSONObject("grpcSettings")?.optString("authority").orEmpty() else "-"
+            else -> "-"
+        }
+        if (hostHeader.isEmpty()) return
+        srv.put("address", ip)
     }
 
     /**

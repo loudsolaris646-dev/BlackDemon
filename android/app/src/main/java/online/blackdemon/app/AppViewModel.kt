@@ -8,6 +8,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import online.blackdemon.app.data.Optimizer
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -152,7 +154,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val mobileMode get() = mobileBoost && net.isMobile
     @Volatile private var geoReady = false
-    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode, routing, geoReady)
+    private val optimizer = Optimizer(ctx, prefs)
+    private var probing = false
+    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode, routing, geoReady, optimizer.rank, optimizer.resolved)
+
+    /** Автовыбор транспорта: проверка всех серверов/транспортов в фоне (раз в 10 мин и при смене сети). */
+    private fun probeTransports(force: Boolean = false) {
+        if (probing || sub.nodes.isEmpty()) return
+        probing = true
+        viewModelScope.launch {
+            try { optimizer.probe(sub.nodes, mobileMode, net.kind.value.name, force) } finally { probing = false }
+        }
+    }
 
     private fun publish() {
         _ui.value = UiState(
@@ -194,6 +207,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // обновления приложения — каждые 10 минут
         loop(600_000) { checkUpdates(manual = false) }
+        loop(600_000) { if (foreground) probeTransports() }
     }
 
     private fun loop(periodMs: Long, block: suspend () -> Unit): Job = viewModelScope.launch {
@@ -205,12 +219,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { checkUpdates(manual = false) }
         viewModelScope.launch { loadPlans() }
         if (sub.link == null) return
-        refreshSub(silent = true) // автообновление подписки при каждом запуске
-        pullNotices()
-        nodesNow()
-        syncNow()
-        if (autoConnect && !connected && sub.nodes.isNotEmpty()) { connectJob = viewModelScope.launch { connect() } }
-        else measureNow()
+        // Быстрый запуск: подключаемся сразу по сохранённым серверам, а подписку, ноды и замеры
+        // обновляем параллельно (если серверы изменятся — ядро перезапустится само).
+        val canQuickStart = autoConnect && !connected && sub.nodes.isNotEmpty() && !sub.info.expired
+        if (canQuickStart) connectJob = viewModelScope.launch { connect() }
+        viewModelScope.launch { refreshSub(silent = true) } // автообновление подписки при каждом запуске
+        viewModelScope.launch { pullNotices() }
+        viewModelScope.launch { nodesNow(); syncNow() }
+        if (!canQuickStart) {
+            if (autoConnect && !connected) { refreshSub(silent = true); if (sub.nodes.isNotEmpty()) connectJob = viewModelScope.launch { connect() } }
+            else measureNow()
+        }
+        viewModelScope.launch { delay(5_000); probeTransports() }
     }
 
     /** Возврат в приложение: обновить всё сразу. */
@@ -413,10 +433,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var wlCheckedAt = 0L
+    private var wlCheckedNet = ""
+
     private suspend fun connectInner() {
-        if (pings.isEmpty()) measureNow()
-        // На мобильном интернете проверяем белые списки: при них стартуем через WL-мост
-        whitelistMode = net.isMobile && sub.nodes.any { it.isWl } && net.detectWhitelist()
+        // Быстрое подключение: если страна уже известна — не ждём замеров, они идут параллельно
+        if (selected !in groups || pings.isEmpty() && !pinned && selected.isEmpty()) measureNow()
+        else viewModelScope.launch { measureNow() }
+        // IP серверов — параллельно с проверкой белых списков (обе задачи — до 2,5 с)
+        val resolving = viewModelScope.async { optimizer.resolve(sub.nodes) }
+        // На мобильном интернете проверяем белые списки (результат помним 5 мин для этой сети)
+        val netKey = net.kind.value.name
+        if (net.isMobile && sub.nodes.any { it.isWl } &&
+            (System.currentTimeMillis() - wlCheckedAt > 5 * 60_000 || wlCheckedNet != netKey)
+        ) {
+            whitelistMode = net.detectWhitelist(); wlCheckedAt = System.currentTimeMillis(); wlCheckedNet = netKey
+        } else if (!net.isMobile) whitelistMode = false
+        resolving.await()
         selected = when {
             whitelistMode && isAvailable("wl") -> "wl"
             !pinned || !isAvailable(selected) -> bestGroup() ?: selected
@@ -577,8 +610,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         netJob = viewModelScope.launch {
             delay(1_500)
             if (net.kind.value == NetKind.NONE) return@launch
+            optimizer.invalidate(); wlCheckedAt = 0
             if (connected) restart()
             measureNow()
+            probeTransports(force = true)
         }
     }
 

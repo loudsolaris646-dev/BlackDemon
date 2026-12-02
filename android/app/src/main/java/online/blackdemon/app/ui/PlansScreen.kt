@@ -82,7 +82,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel) {
                                 if (p.discount > 0) {
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "−${p.discount}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                        "−${p.discount}%", color = BDColors.OnGold, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                         modifier = Modifier.background(BDColors.Glow, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
                                     )
                                 }

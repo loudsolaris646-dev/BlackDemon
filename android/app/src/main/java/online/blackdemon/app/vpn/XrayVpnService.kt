@@ -124,9 +124,9 @@ class XrayVpnService : VpnService() {
         VpnStatusBus.post("connecting")
         try {
             stopCore()
-            if (!envReady) {
+            if (!envReady && !online.blackdemon.app.data.Optimizer.envReady) {
                 Libv2ray.initCoreEnv(filesDir.absolutePath, "")
-                envReady = true
+                envReady = true; online.blackdemon.app.data.Optimizer.envReady = true
             }
             ensureGeo(this)
             // 1. Ядро Xray

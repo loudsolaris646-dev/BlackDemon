@@ -52,7 +52,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
     val uri = LocalUriHandler.current
     var confirm by remember { mutableStateOf(false) }
     val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    val sw = SwitchDefaults.colors(checkedTrackColor = BDColors.Red)
+    val sw = SwitchDefaults.colors(checkedTrackColor = BDColors.Gold, checkedThumbColor = BDColors.OnGold)
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Настройки", back)
@@ -122,8 +122,8 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                     }, colors = colors,
                 )
                 ListItem(
-                    leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = BDColors.Red) },
-                    headlineContent = { Text("Выйти и удалить ключ", color = BDColors.Red) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = BDColors.Danger) },
+                    headlineContent = { Text("Выйти и удалить ключ", color = BDColors.Danger) },
                     modifier = Modifier.clickableRow { confirm = true }, colors = colors,
                 )
             }

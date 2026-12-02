@@ -12,13 +12,18 @@ object BDColors {
     val Card = Color(0x17FFFFFF)
     val CardHi = Color(0x29FFFFFF)
     val Sheet = Color(0xF2141419)   // нижние листы и диалоги — почти непрозрачные
-    val Red = Color(0xFFE5193C)
-    val Neon = Color(0xFFFF2A4D)
-    val Orange = Color(0xFFFF5A36)
+    // Золотой неон (основной акцент). Имя Red оставлено для совместимости с экранами.
+    val Red = Color(0xFFFFC21A)
+    val Neon = Color(0xFFFFD43B)
+    val Gold = Color(0xFFFFC21A)
+    val GoldDeep = Color(0xFFE08A00)
+    val Danger = Color(0xFFFF453A)
+    val OnGold = Color(0xFF130E00)
+    val Orange = Color(0xFFFF9F0A)
     val Green = Color(0xFF22D37A)
     val Yellow = Color(0xFFFFC542)
     val Text2 = Color(0xFF8C8C9A)
-    val Glow = Brush.linearGradient(listOf(Red, Orange))
+    val Glow = Brush.linearGradient(listOf(Color(0xFFFFE066), Color(0xFFFFC21A), Color(0xFFFF9F0A)))
 }
 
 fun pingColor(ms: Int?): Color = when {
@@ -34,7 +39,7 @@ fun BlackDemonTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = BDColors.Red,
-            onPrimary = Color.White,
+            onPrimary = BDColors.OnGold,
             secondary = BDColors.Orange,
             background = BDColors.Bg,
             surface = BDColors.Bg,
