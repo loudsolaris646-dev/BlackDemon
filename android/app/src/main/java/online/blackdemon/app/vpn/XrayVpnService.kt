@@ -94,7 +94,7 @@ class XrayVpnService : VpnService() {
                 override fun shutdown(): Long = 0
                 override fun onEmitStatus(code: Long, msg: String?): Long = 0
             })
-            c.startLoop(config)
+            c.startLoop(config, 0) // 0 — TUN обслуживает hev-socks5-tunnel, а не встроенный tun Xray
             core = c
             // 2. TUN-интерфейс
             val b = Builder()
