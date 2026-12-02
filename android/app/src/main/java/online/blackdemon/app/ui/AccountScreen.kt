@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,21 +39,21 @@ import online.blackdemon.app.UiState
 
 /** Подписка, трафик, устройства и тарифы — данные напрямую из панели. */
 @Composable
-fun AccountScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
+fun AccountScreen(s: UiState, vm: AppViewModel, openPlans: () -> Unit) {
     LaunchedEffect(Unit) { vm.refreshAccount() }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Подписка", back)
+        TopBar("Кабинет", null)
         val a = s.account
         if (a == null) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(80.dp)); CircularProgressIndicator(color = BDColors.Red)
             }
-        } else AccountContent(s, vm, a)
+        } else AccountContent(s, vm, a, openPlans)
     }
 }
 
 @Composable
-private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.app.data.Account) {
+private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.app.data.Account, openPlans: () -> Unit) {
     val uri = LocalUriHandler.current
     run {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -73,7 +74,7 @@ private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.ap
                     Text(a.daysLeft?.let { "$it дн." } ?: "—", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
                     if (a.expireAt != null) Text("до ${fmtDate(a.expireAt)}", color = BDColors.Text2)
                     Spacer(Modifier.height(16.dp))
-                    GradientButton("Продлить подписку", Modifier.fillMaxWidth()) { uri.openUri(a.renewUrl) }
+                    GradientButton(if (a.active) "Продлить подписку" else "Выбрать тариф", Modifier.fillMaxWidth()) { openPlans() }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -115,21 +116,26 @@ private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.ap
             }
             if (a.devices.isEmpty()) Text("Пока нет подключённых устройств", color = BDColors.Text2, modifier = Modifier.padding(12.dp))
 
-            Section("Продлить", "оплата звёздами в Telegram")
-            a.plans.forEach { p ->
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(BDColors.Card)
-                        .clickable { uri.openUri(p.url) }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(p.title, fontWeight = FontWeight.SemiBold)
-                        Text("${p.days} дней", color = BDColors.Text2, fontSize = 12.sp)
-                    }
-                    Text("${p.stars} ⭐", fontWeight = FontWeight.Bold, color = Color.White)
+            Section("Аккаунт", s.maskedKey)
+            BDCard(Modifier.fillMaxWidth()) {
+                Column {
+                    AccountLink("Открыть бота", "оплата, ключи, пробный период") { uri.openUri(online.blackdemon.app.core.BD.BOT_URL) }
+                    AccountLink("Поддержка", "ответим в Telegram") { uri.openUri(online.blackdemon.app.core.BD.SUPPORT_URL) }
                 }
             }
+            Spacer(Modifier.height(16.dp))
         }
+    }
+}
+
+@Composable
+private fun AccountLink(title: String, sub: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = BDColors.Text2, fontSize = 12.sp)
+        }
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = BDColors.Text2, modifier = Modifier.size(18.dp))
     }
 }
 

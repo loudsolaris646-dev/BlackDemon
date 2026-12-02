@@ -8,8 +8,10 @@ import androidx.compose.ui.graphics.Color
 
 object BDColors {
     val Bg = Color(0xFF09090C)
-    val Card = Color(0xFF14141A)
-    val CardHi = Color(0xFF1C1C24)
+    // стекло: полупрозрачные поверхности (Liquid Glass)
+    val Card = Color(0x17FFFFFF)
+    val CardHi = Color(0x29FFFFFF)
+    val Sheet = Color(0xF2141419)   // нижние листы и диалоги — почти непрозрачные
     val Red = Color(0xFFE5193C)
     val Orange = Color(0xFFFF5A36)
     val Green = Color(0xFF22D37A)
@@ -35,9 +37,9 @@ fun BlackDemonTheme(content: @Composable () -> Unit) {
             secondary = BDColors.Orange,
             background = BDColors.Bg,
             surface = BDColors.Bg,
-            surfaceContainer = BDColors.Card,
-            surfaceContainerHigh = BDColors.CardHi,
-            surfaceContainerLow = BDColors.Card,
+            surfaceContainer = BDColors.Sheet,
+            surfaceContainerHigh = BDColors.Sheet,
+            surfaceContainerLow = BDColors.Sheet,
             onSurface = Color.White,
             onSurfaceVariant = BDColors.Text2,
         ),

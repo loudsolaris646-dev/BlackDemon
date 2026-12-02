@@ -99,7 +99,7 @@ fun PingLive(ping: Int?, measured: Boolean = true, bars: Boolean = false) {
 @Composable
 fun BDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(20.dp)).background(BDColors.Card)
+        modifier.glass(RoundedCornerShape(22.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) { content() }
 }
@@ -107,7 +107,7 @@ fun BDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content
 @Composable
 fun Hint(icon: ImageVector, text: String, color: Color = BDColors.Text2) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BDColors.Card).padding(14.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = color)

@@ -101,7 +101,12 @@ class XrayVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val prefs = getSharedPreferences("vpn", MODE_PRIVATE)
-        if (intent?.action == ACTION_STOP) { prefs.edit().putBoolean("on", false).apply(); stopAll(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) {
+            prefs.edit().putBoolean("on", false).apply()
+            VpnStatusBus.post("stopped") // интерфейс реагирует сразу, остановка ядра — в фоне
+            stopAll()
+            return START_NOT_STICKY
+        }
         val config = intent?.getStringExtra(EXTRA_CONFIG)?.also { configFile(this).writeText(it) }
             ?: configFile(this).takeIf { it.exists() }?.readText()
         intent?.getStringExtra(EXTRA_TUNNEL)?.let { tunnelFile(this).writeText(it) }

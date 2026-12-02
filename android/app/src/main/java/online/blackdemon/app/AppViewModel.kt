@@ -8,6 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +75,9 @@ data class UiState(
     val netKind: NetKind = NetKind.OTHER,
     val myHwid: String = "",
     val routing: Routing = Routing(),
+    val updateChecking: Boolean = false,
+    val latestVersion: String? = null,
+    val plans: List<online.blackdemon.app.data.Plan> = emptyList(),
 ) {
     val connected get() = status == "connected"
 }
@@ -105,6 +109,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var nodeStats: Map<String, CountryStat> = emptyMap()
     private var account: Account? = prefs.str("account")?.let { runCatching { PanelApi.parseAccount(it) }.getOrNull() }
     private var update: AppUpdate? = null
+    private var updateChecking = false
+    private var latestVersion: String? = null
+    private var plans: List<online.blackdemon.app.data.Plan> = emptyList()
     private var updateProgress: Float? = null
     private var connectedAt: Long? = null
     private var whitelistMode = false
@@ -147,7 +154,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             subUpdatedAt = sub.updatedAt, notices = notices.items, unread = notices.unread, update = update,
             updateProgress = updateProgress, connectedAt = connectedAt, whitelistMode = whitelistMode,
             autoConnect = autoConnect, mobileBoost = mobileBoost, netKind = net.kind.value, myHwid = hwid,
-            routing = routing,
+            routing = routing, updateChecking = updateChecking, latestVersion = latestVersion,
+            plans = plans.ifEmpty { account?.plans.orEmpty() },
         )
     }
 
@@ -167,6 +175,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loop(60_000) { if (foreground) syncNow() }
         // подписка и уведомления — каждые 10 мин
         loop(600_000) { periodic() }
+        // обновления приложения — каждые 10 минут
+        loop(600_000) { checkUpdates(manual = false) }
     }
 
     private fun loop(periodMs: Long, block: suspend () -> Unit): Job = viewModelScope.launch {
@@ -175,19 +185,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun startup() {
-        viewModelScope.launch { update = Updater.check(); publish() }
+        viewModelScope.launch { checkUpdates(manual = false) }
+        viewModelScope.launch { loadPlans() }
         if (sub.link == null) return
         refreshSub(silent = true) // автообновление подписки при каждом запуске
         pullNotices()
         nodesNow()
         syncNow()
-        if (autoConnect && !connected && sub.nodes.isNotEmpty()) connect() else measureNow()
+        if (autoConnect && !connected && sub.nodes.isNotEmpty()) { connectJob = viewModelScope.launch { connect() } }
+        else measureNow()
     }
 
     /** Возврат в приложение: обновить всё сразу. */
     fun onResume() = viewModelScope.launch {
         if (sub.link == null) return@launch
-        if (sub.needsRefresh) refreshSub(silent = true)
+        // подписка: при каждом возвращении, если не обновлялась 10 мин
+        if (sub.needsRefresh || System.currentTimeMillis() - sub.updatedAt > 600_000) refreshSub(silent = true)
         syncNow()
         nodesNow()
         measureNow()
@@ -342,7 +355,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ── подключение ──────────────────────────────────────────
-    fun toggle() = viewModelScope.launch { if (status == "stopped") connect() else disconnect() }
+    private var connectJob: Job? = null
+
+    /** Кнопка питания: подключить / остановить. Остановка срабатывает в любом состоянии, даже во время подключения. */
+    fun toggle() {
+        if (status == "stopped" && connectJob?.isActive != true) {
+            connectJob = viewModelScope.launch { connect() }
+        } else {
+            connectJob?.cancel(); netJob?.cancel(); routeJob?.cancel()
+            connectAfterPermission = false
+            disconnect()
+            status = "stopped"; connectedAt = null; publish()
+        }
+    }
 
     suspend fun connect() {
         if (sub.nodes.isEmpty()) {
@@ -362,6 +387,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         status = "connecting"; error = null; publish()
+        try {
+            connectInner()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            status = "stopped"; error = "Не удалось подключиться. Попробуйте ещё раз."; publish()
+        }
+    }
+
+    private suspend fun connectInner() {
         if (pings.isEmpty()) measureNow()
         // На мобильном интернете проверяем белые списки: при них стартуем через WL-мост
         whitelistMode = net.isMobile && sub.nodes.any { it.isWl } && net.detectWhitelist()
@@ -370,18 +405,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             !pinned || !isAvailable(selected) -> bestGroup() ?: selected
             else -> selected
         }
-        if (selected !in groups) selected = groups.firstOrNull() ?: return
+        if (selected !in groups) selected = groups.firstOrNull() ?: run {
+            status = "stopped"; error = "В подписке нет доступных серверов"; publish(); return
+        }
         prefs.putStr("selected", selected)
         if (!geoReady) geoReady = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayVpnService.ensureGeo(ctx) }
         val b = builder()
         val mtu = TUN_MTU
+        kotlinx.coroutines.currentCoroutineContext().ensureActive() // пользователь успел нажать «стоп»
         XrayVpnService.start(ctx, b.build(), b.tunnelYaml(mtu), mtu)
         publish()
     }
 
     /** Ответ на системный запрос разрешения VPN. */
     fun onVpnPermission(granted: Boolean) = viewModelScope.launch {
-        if (granted && connectAfterPermission) connect()
+        if (granted && connectAfterPermission) { connectJob = viewModelScope.launch { connect() } }
         else if (!granted) { error = "Разрешите создание VPN-подключения"; publish() }
         connectAfterPermission = false
     }
@@ -533,6 +571,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearNotices() { notices.clear(); publish() }
 
     // ── обновление приложения ───────────────────────────────
+    /**
+     * Проверка обновлений (GitHub + зеркало app.blackdemon.online).
+     * Автоматически: нашли версию → фоновая загрузка и установка (на Wi-Fi сразу, на мобильной — по уведомлению).
+     * Вручную (кнопка «Проверить»): сразу качаем и ставим, с прогрессом на экране.
+     */
+    fun checkUpdatesNow() = viewModelScope.launch { checkUpdates(manual = true) }
+
+    private suspend fun checkUpdates(manual: Boolean) {
+        if (updateChecking || updateProgress != null) return
+        updateChecking = true; publish()
+        val u = runCatching { Updater.check() }.getOrNull()
+        updateChecking = false
+        update = u
+        latestVersion = u?.versionName ?: online.blackdemon.app.BuildConfig.VERSION_NAME
+        publish()
+        when {
+            u != null && manual -> installUpdate()
+            u != null -> online.blackdemon.app.update.UpdateWorker.now(ctx, force = false)
+            manual -> _toast.tryEmit("У вас последняя версия ${online.blackdemon.app.BuildConfig.VERSION_NAME}")
+        }
+    }
+
+    // ── тарифы ───────────────────────────────────────────────
+    fun loadPlansNow() = viewModelScope.launch { loadPlans() }
+
+    private suspend fun loadPlans() {
+        PanelApi.plans()?.let { plans = it; publish() }
+    }
     fun installUpdate() = viewModelScope.launch {
         val u = update ?: return@launch
         updateProgress = 0f; publish()

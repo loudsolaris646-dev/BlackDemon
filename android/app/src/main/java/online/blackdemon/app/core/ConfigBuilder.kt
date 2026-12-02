@@ -167,7 +167,6 @@ class ConfigBuilder(
     /**
      * Настройки сокетов и мультиплекса для каждого сервера.
      *  - keepalive чаще на мобильной сети: операторский NAT рвёт «тихие» соединения через 30–60 с;
-     *  - адрес сервера резолвим только в IPv4: у мобильных операторов IPv6 часто сломан — без задержек на нём;
      *  - mux на мобильной сети для ws/httpupgrade/tcp без Vision: новые вкладки и запросы открываются
      *    без нового TCP+TLS рукопожатия (минус 1–2 RTT, на 4G это 100–300 мс на каждое соединение).
      *    Vision (Reality) и XHTTP/gRPC мультиплексируют сами — им mux не нужен.
@@ -177,7 +176,9 @@ class ConfigBuilder(
         val so = st.optJSONObject("sockopt") ?: JSONObject()
         so.put("tcpKeepAliveIdle", if (mobile) 20 else 30)
             .put("tcpKeepAliveInterval", if (mobile) 10 else 15)
-            .put("domainStrategy", "UseIPv4")
+        // ВАЖНО: без sockopt.domainStrategy — иначе адрес сервера резолвится встроенным DNS Xray,
+        // а тот ходит через этот же сервер → замкнутый круг, соединение не поднимается.
+        so.remove("domainStrategy")
         st.put("sockopt", so)
 
         val proto = ob.optString("protocol")

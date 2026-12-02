@@ -79,7 +79,6 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     Icon(Icons.Outlined.NotificationsNone, "Уведомления")
                 }
             }
-            IconButton(onClick = { open(Screen.SETTINGS) }) { Icon(Icons.Rounded.Tune, "Настройки") }
         }
 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
@@ -136,7 +135,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
         ModalBottomSheet(
             onDismissRequest = { showCountries = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-            containerColor = BDColors.Card,
+            containerColor = BDColors.Sheet,
         ) { CountriesSheet(s, vm) { showCountries = false } }
     }
 }

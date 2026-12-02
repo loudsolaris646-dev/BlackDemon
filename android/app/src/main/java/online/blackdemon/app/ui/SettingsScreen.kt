@@ -48,7 +48,7 @@ import online.blackdemon.app.core.BD
 import online.blackdemon.app.vpn.xrayVersion
 
 @Composable
-fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -> Unit) {
+fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (() -> Unit)?) {
     val uri = LocalUriHandler.current
     var confirm by remember { mutableStateOf(false) }
     val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -99,11 +99,26 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
             Group {
                 ListItem(
                     leadingContent = { Icon(Icons.Outlined.Info, null) },
-                    headlineContent = { Text("Версия") },
-                    supportingContent = { Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Xray ${remember { xrayVersion() }}") },
+                    headlineContent = { Text("Версия ${BuildConfig.VERSION_NAME}") },
+                    supportingContent = {
+                        Text(
+                            when {
+                                s.updateProgress != null -> "Загрузка обновления ${(s.updateProgress * 100).toInt()}%…"
+                                s.updateChecking -> "Проверяем обновления…"
+                                s.update != null -> "Доступна версия ${s.update.versionName}"
+                                s.latestVersion != null -> "Актуальная версия · проверка каждые 10 мин"
+                                else -> "Xray ${remember { xrayVersion() }}"
+                            },
+                            color = if (s.update != null) BDColors.Orange else BDColors.Text2,
+                        )
+                    },
                     trailingContent = {
-                        if (s.update != null) TextButton(onClick = { vm.installUpdate() }) { Text("Обновить", color = BDColors.Red) }
-                        else Text("актуальная", color = BDColors.Text2)
+                        when {
+                            s.updateChecking || s.updateProgress != null ->
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = BDColors.Red)
+                            s.update != null -> TextButton(onClick = { vm.installUpdate() }) { Text("Обновить", color = BDColors.Red, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+                            else -> TextButton(onClick = { vm.checkUpdatesNow() }) { Text("Проверить", color = BDColors.Red) }
+                        }
                     }, colors = colors,
                 )
                 ListItem(
@@ -119,14 +134,14 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
         onDismissRequest = { confirm = false },
         title = { Text("Удалить ключ?") },
         text = { Text("VPN отключится. Ключ можно снова получить в боте.") },
-        confirmButton = { TextButton(onClick = { confirm = false; back(); vm.logout() }) { Text("Удалить") } },
+        confirmButton = { TextButton(onClick = { confirm = false; back?.invoke(); vm.logout() }) { Text("Удалить") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
     )
 }
 
 @Composable
 private fun Group(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(BDColors.Card)) { content() }
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp))) { content() }
 }
 
 @Composable

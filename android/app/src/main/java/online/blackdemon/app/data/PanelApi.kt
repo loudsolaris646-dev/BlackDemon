@@ -7,7 +7,8 @@ import online.blackdemon.app.core.BD
 import org.json.JSONObject
 
 data class Device(val hwid: String, val model: String, val platform: String, val osVersion: String, val addedAt: String?)
-data class Plan(val code: String, val title: String, val days: Int, val stars: Int, val url: String)
+data class Plan(val code: String, val title: String, val days: Int, val stars: Int, val url: String,
+                val perMonth: Int = 0, val discount: Int = 0)
 
 /** Аккаунт из панели Remnawave (через api.layersync.online). */
 data class Account(
@@ -85,6 +86,18 @@ object PanelApi {
             },
             renewUrl = j.optString("renew_url", BD.BOT_URL),
         )
+    }
+
+    /** Тарифы из бота (GET /v1/plans). null — API недоступно. */
+    suspend fun plans(): List<Plan>? {
+        val (code, body) = get("/v1/plans", null)
+        if (code != 200) return null
+        val arr = runCatching { JSONObject(body).optJSONArray("plans") }.getOrNull() ?: return null
+        return (0 until arr.length()).map {
+            val p = arr.getJSONObject(it)
+            Plan(p.optString("code"), p.optString("title"), p.optInt("days"), p.optInt("price"), p.optString("buy_url"),
+                p.optInt("per_month"), p.optInt("discount"))
+        }.takeIf { it.isNotEmpty() }
     }
 
     /** (страны, global_version) или null. */

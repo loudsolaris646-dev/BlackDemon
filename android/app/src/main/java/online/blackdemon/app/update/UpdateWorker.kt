@@ -62,12 +62,12 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
         private val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-        /** Каждые 6 часов в фоне + проверка при запуске приложения. */
+        /** В фоне каждые 15 минут (минимум Android для WorkManager) + проверка при запуске приложения. */
         fun schedule(ctx: Context) {
             val wm = WorkManager.getInstance(ctx)
             wm.enqueueUniquePeriodicWork(
-                PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS).setConstraints(net).build(),
+                PERIODIC, ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<UpdateWorker>(15, TimeUnit.MINUTES).setConstraints(net).build(),
             )
             wm.enqueueUniqueWork(
                 ONCE, ExistingWorkPolicy.KEEP,
@@ -75,11 +75,11 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             )
         }
 
-        /** Обновить прямо сейчас (нажатие на уведомление). */
-        fun now(ctx: Context) {
+        /** Обновить сейчас. force — качать и на мобильной сети (нажатие на уведомление). */
+        fun now(ctx: Context, force: Boolean = true) {
             WorkManager.getInstance(ctx).enqueueUniqueWork(
-                ONCE, ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<UpdateWorker>().setConstraints(net).setInputData(workDataOf(KEY_FORCE to true)).build(),
+                ONCE, if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<UpdateWorker>().setConstraints(net).setInputData(workDataOf(KEY_FORCE to force)).build(),
             )
         }
     }

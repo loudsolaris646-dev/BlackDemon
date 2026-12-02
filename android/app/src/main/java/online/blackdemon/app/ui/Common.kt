@@ -2,6 +2,8 @@ package online.blackdemon.app.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -16,10 +18,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun TopBar(title: String, back: () -> Unit, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+fun TopBar(title: String, back: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (back != null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
+        else androidx.compose.foundation.layout.Spacer(Modifier.width(16.dp))
+        Text(title, fontSize = if (back == null) 24.sp else 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         actions()
     }
 }

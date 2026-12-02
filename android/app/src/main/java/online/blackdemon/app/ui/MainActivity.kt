@@ -24,7 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -32,7 +35,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import online.blackdemon.app.AppViewModel
 
-enum class Screen { HOME, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS }
+enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS }
 
 /** Куда ведёт «Назад» с каждого экрана. */
 private fun Screen.parent() = when (this) {
@@ -88,19 +91,28 @@ fun AppRoot(vm: AppViewModel) {
         if (screen == Screen.NOTICES) vm.markNoticesRead()
         screen = screen.parent()
     }
-    Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = BDColors.Bg) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
-            when {
-                !s.ready -> Unit
-                !s.hasKey -> OnboardingScreen(s, vm)
-                else -> AnimatedContent(screen, label = "screen") { sc ->
-                    when (sc) {
-                        Screen.HOME -> HomeScreen(s, vm, open = { screen = it })
-                        Screen.ACCOUNT -> AccountScreen(s, vm, back = { screen = Screen.HOME })
-                        Screen.NOTICES -> NotificationsScreen(s, vm, back = { vm.markNoticesRead(); screen = Screen.HOME })
-                        Screen.SETTINGS -> SettingsScreen(s, vm, open = { screen = it }, back = { screen = Screen.HOME })
-                        Screen.ROUTING -> RoutingScreen(s, vm, open = { screen = it }, back = { screen = Screen.SETTINGS })
-                        Screen.APPS -> AppsScreen(s, vm, back = { screen = Screen.ROUTING })
+    val isTab = NAV_TABS.any { it.screen == screen }
+    GlassBackground {
+        Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Color.Transparent) { pad ->
+            Box(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
+                when {
+                    !s.ready -> Unit
+                    !s.hasKey -> Box(Modifier.padding(bottom = pad.calculateBottomPadding())) { OnboardingScreen(s, vm) }
+                    else -> {
+                        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding() + if (isTab) 80.dp else 0.dp)) {
+                            AnimatedContent(screen, label = "screen") { sc ->
+                                when (sc) {
+                                    Screen.HOME -> HomeScreen(s, vm, open = { screen = it })
+                                    Screen.PLANS -> PlansScreen(s, vm)
+                                    Screen.ACCOUNT -> AccountScreen(s, vm, openPlans = { screen = Screen.PLANS })
+                                    Screen.NOTICES -> NotificationsScreen(s, vm, back = { vm.markNoticesRead(); screen = Screen.HOME })
+                                    Screen.SETTINGS -> SettingsScreen(s, vm, open = { screen = it }, back = null)
+                                    Screen.ROUTING -> RoutingScreen(s, vm, open = { screen = it }, back = { screen = Screen.SETTINGS })
+                                    Screen.APPS -> AppsScreen(s, vm, back = { screen = Screen.ROUTING })
+                                }
+                            }
+                        }
+                        if (isTab) GlassNavBar(screen, { screen = it }, Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }
