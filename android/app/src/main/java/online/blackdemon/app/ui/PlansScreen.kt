@@ -40,11 +40,11 @@ import online.blackdemon.app.core.BD
 
 /** Тарифы — те же, что в боте; оплата Telegram Stars в боте, подписка продлевается сразу. */
 @Composable
-fun PlansScreen(s: UiState, vm: AppViewModel) {
+fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
     val uri = LocalUriHandler.current
     LaunchedEffect(Unit) { vm.loadPlansNow() }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Тарифы", null)
+        TopBar("Тарифы", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             s.account?.let { a ->
                 Text(

@@ -37,12 +37,6 @@ import online.blackdemon.app.AppViewModel
 
 enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS }
 
-/** Куда ведёт «Назад» с каждого экрана. */
-private fun Screen.parent() = when (this) {
-    Screen.APPS -> Screen.ROUTING
-    Screen.ROUTING -> Screen.SETTINGS
-    else -> Screen.HOME
-}
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -84,35 +78,33 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val s by vm.ui.collectAsStateWithLifecycle()
-    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    // стек экранов: «Назад» возвращает туда, откуда пришли (например, «Приложения» — на главную)
+    var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME.name)) }
+    val screen = Screen.valueOf(stack.last())
+    val open: (Screen) -> Unit = { sc -> if (sc == Screen.HOME) stack = listOf(Screen.HOME.name) else if (sc != screen) stack = stack + sc.name }
+    val back: () -> Unit = {
+        if (screen == Screen.NOTICES) vm.markNoticesRead()
+        if (stack.size > 1) stack = stack.dropLast(1)
+    }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.toast.collect { snack.showSnackbar(it) } }
-    BackHandler(enabled = screen != Screen.HOME) {
-        if (screen == Screen.NOTICES) vm.markNoticesRead()
-        screen = screen.parent()
-    }
-    val isTab = NAV_TABS.any { it.screen == screen }
+    BackHandler(enabled = stack.size > 1) { back() }
     GlassBackground {
         Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Color.Transparent) { pad ->
-            Box(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
+            Box(Modifier.fillMaxSize().padding(pad)) {
                 when {
                     !s.ready -> Unit
-                    !s.hasKey -> Box(Modifier.padding(bottom = pad.calculateBottomPadding())) { OnboardingScreen(s, vm) }
-                    else -> {
-                        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding() + if (isTab) 80.dp else 0.dp)) {
-                            AnimatedContent(screen, label = "screen") { sc ->
-                                when (sc) {
-                                    Screen.HOME -> HomeScreen(s, vm, open = { screen = it })
-                                    Screen.PLANS -> PlansScreen(s, vm)
-                                    Screen.ACCOUNT -> AccountScreen(s, vm, openPlans = { screen = Screen.PLANS })
-                                    Screen.NOTICES -> NotificationsScreen(s, vm, back = { vm.markNoticesRead(); screen = Screen.HOME })
-                                    Screen.SETTINGS -> SettingsScreen(s, vm, open = { screen = it }, back = null)
-                                    Screen.ROUTING -> RoutingScreen(s, vm, open = { screen = it }, back = { screen = Screen.SETTINGS })
-                                    Screen.APPS -> AppsScreen(s, vm, back = { screen = Screen.ROUTING })
-                                }
-                            }
+                    !s.hasKey -> OnboardingScreen(s, vm)
+                    else -> AnimatedContent(screen, label = "screen") { sc ->
+                        when (sc) {
+                            Screen.HOME -> HomeScreen(s, vm, open)
+                            Screen.PLANS -> PlansScreen(s, vm, back)
+                            Screen.ACCOUNT -> AccountScreen(s, vm, openPlans = { open(Screen.PLANS) }, back = back)
+                            Screen.NOTICES -> NotificationsScreen(s, vm, back = back)
+                            Screen.SETTINGS -> SettingsScreen(s, vm, open = open, back = back)
+                            Screen.ROUTING -> RoutingScreen(s, vm, open = open, back = back)
+                            Screen.APPS -> AppsScreen(s, vm, back = back)
                         }
-                        if (isTab) GlassNavBar(screen, { screen = it }, Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }

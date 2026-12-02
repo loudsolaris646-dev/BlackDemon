@@ -54,13 +54,13 @@ fun PowerButton(status: String, onClick: () -> Unit) {
     val neon = BDColors.Neon
     val orange = BDColors.Orange
     Box(
-        Modifier.size(230.dp).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        Modifier.size(250.dp).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.foundation.Canvas(Modifier.size(230.dp)) {
+        androidx.compose.foundation.Canvas(Modifier.size(250.dp)) {
             val c = center
             val ring = size.minDimension * 0.36f
-            val glowA = when { on -> 0.55f + 0.25f * pulse; busy -> 0.4f; else -> 0.22f }
+            val glowA = when { on -> 0.50f + 0.25f * pulse; busy -> 0.35f; else -> 0.10f }
             // ореол
             drawCircle(
                 androidx.compose.ui.graphics.Brush.radialGradient(
@@ -68,8 +68,14 @@ fun PowerButton(status: String, onClick: () -> Unit) {
                     center = c, radius = size.minDimension / 2,
                 ), radius = size.minDimension / 2, center = c,
             )
-            // внутренний тёмный диск
-            drawCircle(Color(0xFF0B0B0E), radius = ring - 6.dp.toPx(), center = c)
+            // внутренний диск — «жидкое стекло»: светлая заливка и блик сверху
+            drawCircle(Color(0xCC0B0B0E), radius = ring - 6.dp.toPx(), center = c)
+            drawCircle(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF), Color(0x08FFFFFF)),
+                    startY = c.y - ring, endY = c.y + ring,
+                ), radius = ring - 6.dp.toPx(), center = c,
+            )
             drawCircle(
                 androidx.compose.ui.graphics.Brush.radialGradient(
                     listOf(neon.copy(alpha = if (on) 0.30f else 0.08f), Color.Transparent), center = c, radius = ring,
@@ -78,7 +84,7 @@ fun PowerButton(status: String, onClick: () -> Unit) {
             val sweep = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(neon, orange, neon), center = c)
             // мягкое свечение кольца (несколько проходов)
             for (k in 3 downTo 1) drawCircle(
-                neon.copy(alpha = (if (on) 0.16f else 0.07f) / k), radius = ring,
+                neon.copy(alpha = (if (on) 0.16f else 0.0f) / k), radius = ring,
                 center = c, style = androidx.compose.ui.graphics.drawscope.Stroke((10 + k * 8).dp.toPx()),
             )
             if (busy) {
@@ -91,14 +97,18 @@ fun PowerButton(status: String, onClick: () -> Unit) {
                 )
             } else {
                 drawCircle(
-                    if (on) sweep else androidx.compose.ui.graphics.SolidColor(neon.copy(alpha = 0.55f)),
+                    if (on) sweep else androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0x99FFFFFF), Color(0x26FFFFFF), Color(0x66FFFFFF)),
+                        start = androidx.compose.ui.geometry.Offset(c.x - ring, c.y - ring),
+                        end = androidx.compose.ui.geometry.Offset(c.x + ring, c.y + ring),
+                    ),
                     radius = ring, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx()),
                 )
             }
         }
         Icon(
             Icons.Rounded.PowerSettingsNew, if (on) "Отключить" else "Подключить", Modifier.size(64.dp),
-            tint = if (on) Color.White else Color(0xFFE8E8EE),
+            tint = if (on) BDColors.Gold else Color(0xFFF2F2F6),
         )
     }
 }
@@ -119,26 +129,8 @@ fun Wordmark(small: Boolean = false) {
                 Modifier.size(if (small) 92.dp else 132.dp),
             )
         }
-        Text(
-            "BLACKDEMON",
-            style = androidx.compose.ui.text.TextStyle(
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Color.White, Color(0xFFC9C9D2), Color(0xFF7C7C88), Color(0xFFE6E6EE)),
-                ),
-                fontSize = if (small) 24.sp else 30.sp, fontWeight = FontWeight.Black,
-                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, letterSpacing = 1.sp,
-                shadow = androidx.compose.ui.graphics.Shadow(BDColors.Neon.copy(alpha = 0.6f), blurRadius = 18f),
-            ),
-            modifier = Modifier.padding(top = 0.dp),
-        )
-        Text(
-            "V P N",
-            style = androidx.compose.ui.text.TextStyle(
-                brush = BDColors.Glow, fontSize = if (small) 15.sp else 18.sp, fontWeight = FontWeight.Black,
-                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                shadow = androidx.compose.ui.graphics.Shadow(BDColors.Neon, blurRadius = 14f),
-            ),
-        )
+        Text("BlackDemon", fontSize = if (small) 26.sp else 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, color = Color.White)
+        Text("VPN", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp, color = BDColors.Gold)
     }
 }
 

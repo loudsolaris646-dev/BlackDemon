@@ -39,10 +39,10 @@ import online.blackdemon.app.UiState
 
 /** Подписка, трафик, устройства и тарифы — данные напрямую из панели. */
 @Composable
-fun AccountScreen(s: UiState, vm: AppViewModel, openPlans: () -> Unit) {
+fun AccountScreen(s: UiState, vm: AppViewModel, openPlans: () -> Unit, back: () -> Unit) {
     LaunchedEffect(Unit) { vm.refreshAccount() }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Кабинет", null)
+        TopBar("Кабинет", back)
         val a = s.account
         if (a == null) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
