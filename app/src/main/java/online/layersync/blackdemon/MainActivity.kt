@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BlackDemonTheme {
                 BlackDemonApp(vm, onToggle = ::toggle,
-                    onShop = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.SHOP_URL))) })
+                    onBot = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.BOT_URL))) })
             }
         }
     }
@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVpn() {
-        val s = vm.current() ?: run { vm.message.value = "Сначала добавьте подписку и выберите сервер"; return }
+        val s = vm.current() ?: run { vm.message.value = "Сначала добавь подписку в профиле"; return }
         startService(Intent(this, BlackDemonVpnService::class.java).putExtra("link", s.link))
     }
 }
