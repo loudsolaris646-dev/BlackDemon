@@ -20,9 +20,11 @@ android {
         applicationId = "online.blackdemon.app"
         minSdk = 26
         targetSdk = 35
-        // Версия: поднимайте versionCode при каждом релизе (scripts/release_apk.sh читает его отсюда)
-        versionCode = 1
-        versionName = "1.0.0"
+        // Версия: в CI versionCode = номер сборки (BD_VERSION_CODE), локально — 1.
+        // Автообновление ставит сборку, только если её versionCode больше установленного.
+        val code = (System.getenv("BD_VERSION_CODE") ?: "1").toInt()
+        versionCode = code
+        versionName = "1.0.$code"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
@@ -77,4 +79,5 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 }

@@ -482,8 +482,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val u = update ?: return@launch
         updateProgress = 0f; publish()
         try {
-            val file = Updater.download(ctx, u) { p -> updateProgress = p; publish() }
-            Updater.install(ctx, file)
+            if (!Updater.sameSigner(ctx, u)) {
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(online.blackdemon.app.core.BD.APP_SITE))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            } else {
+                val file = Updater.download(ctx, u) { p -> updateProgress = p; publish() }
+                Updater.install(ctx, file, interactive = true)
+            }
         } catch (e: Exception) {
             error = e.message
         }

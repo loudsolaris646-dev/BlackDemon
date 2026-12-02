@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Публикация обновления на app.blackdemon.online.
-# Перед релизом поднимите versionCode/versionName в android/app/build.gradle.kts.
-#   scripts/release_apk.sh "Что нового" [true — обязательное]
+# Ручная публикация обновления на app.blackdemon.online (обычно не нужна:
+# GitHub Actions публикует релиз app-latest, а сервер забирает его сам — deploy/web-server/sync-app.sh).
+# versionCode должен быть больше последней сборки CI:
+#   BD_VERSION_CODE=500 scripts/release_apk.sh "Что нового" [true — обязательное]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHANGELOG="${1:-Улучшения и исправления}"; MANDATORY="${2:-false}"
 GRADLE_FILE="$ROOT/android/app/build.gradle.kts"
-CODE=$(grep -E '^\s*versionCode\s*=' "$GRADLE_FILE" | grep -oE '[0-9]+' | head -1)
-NAME=$(grep -E '^\s*versionName\s*=' "$GRADLE_FILE" | grep -oE '"[^"]+"' | tr -d '"' | head -1)
-[[ -n "$CODE" && -n "$NAME" ]] || { echo "Не нашёл versionCode/versionName в $GRADLE_FILE"; exit 1; }
+CODE="${BD_VERSION_CODE:?Задайте BD_VERSION_CODE (больше номера последней сборки в GitHub Actions)}"
+NAME="1.0.$CODE"; export BD_VERSION_CODE
 
 bash "$ROOT/scripts/gradle_wrapper.sh"
 (cd "$ROOT/android" && ./gradlew --no-daemon assembleRelease)
@@ -23,6 +23,7 @@ cat > "$ROOT/site/app.blackdemon.online/update/latest.json" <<JSON
   "versionCode": $CODE,
   "versionName": "$NAME",
   "url": "https://app.blackdemon.online/downloads/$APK",
+  "urls": ["https://app.blackdemon.online/downloads/$APK"],
   "sha256": "$SHA",
   "mandatory": $MANDATORY,
   "changelog": "$CHANGELOG"

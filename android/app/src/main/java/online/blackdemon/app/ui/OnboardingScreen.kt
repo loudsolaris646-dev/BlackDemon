@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -55,8 +56,10 @@ fun OnboardingScreen(s: UiState, vm: AppViewModel) {
         verticalArrangement = Arrangement.Center,
     ) {
         Spacer(Modifier.weight(1f))
-        Box(Modifier.size(120.dp).clip(CircleShape).background(BDColors.Glow), contentAlignment = Alignment.Center) {
-            Text("😈", fontSize = 56.sp)
+        Box(Modifier.size(124.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(34.dp))) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_bg), null, Modifier.matchParentSize())
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), "BlackDemon",
+                Modifier.matchParentSize().graphicsLayer(scaleX = 1.35f, scaleY = 1.35f))
         }
         Spacer(Modifier.height(28.dp))
         Text("BlackDemon", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)

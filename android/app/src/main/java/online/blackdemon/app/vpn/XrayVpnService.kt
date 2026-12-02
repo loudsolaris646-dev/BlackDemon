@@ -48,6 +48,13 @@ class XrayVpnService : VpnService() {
             ctx.startForegroundService(i)
         }
 
+        /** Был включён до перезапуска процесса (например, после самообновления) — включаем снова. */
+        fun resumeIfWasOn(ctx: Context) {
+            if (ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).getBoolean("on", false) &&
+                VpnService.prepare(ctx) == null && configFile(ctx).exists()
+            ) runCatching { start(ctx, null) }
+        }
+
         fun stop(ctx: Context) {
             ctx.startService(Intent(ctx, XrayVpnService::class.java).setAction(ACTION_STOP))
         }
@@ -66,8 +73,8 @@ class XrayVpnService : VpnService() {
     private val cm by lazy { getSystemService(ConnectivityManager::class.java) }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopAll(); return START_NOT_STICKY }
         val prefs = getSharedPreferences("vpn", MODE_PRIVATE)
+        if (intent?.action == ACTION_STOP) { prefs.edit().putBoolean("on", false).apply(); stopAll(); return START_NOT_STICKY }
         val config = intent?.getStringExtra(EXTRA_CONFIG)?.also { configFile(this).writeText(it) }
             ?: configFile(this).takeIf { it.exists() }?.readText()
         intent?.getStringExtra(EXTRA_TUNNEL)?.let { tunnelFile(this).writeText(it) }
@@ -75,6 +82,7 @@ class XrayVpnService : VpnService() {
             ?: prefs.getInt("mtu", 1500)
         if (config == null || !tunnelFile(this).exists()) { stopSelf(); return START_NOT_STICKY }
         startForegroundCompat()
+        prefs.edit().putBoolean("on", true).apply() // после обновления приложения VPN включится снова
         Thread { startCore(config, mtu) }.start()
         return START_STICKY
     }
@@ -163,7 +171,11 @@ class XrayVpnService : VpnService() {
         stopSelf()
     }
 
-    override fun onRevoke() = stopAll() // VPN отключили в настройках или запустили другой VPN
+    // VPN отключили в настройках или запустили другой VPN
+    override fun onRevoke() {
+        getSharedPreferences("vpn", MODE_PRIVATE).edit().putBoolean("on", false).apply()
+        stopAll()
+    }
 
     override fun onDestroy() {
         stopCore()

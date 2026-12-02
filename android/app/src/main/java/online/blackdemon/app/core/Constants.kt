@@ -12,7 +12,11 @@ object BD {
     const val APP_SITE = "https://app.blackdemon.online"
     const val SITE = "https://blackdemon.online"
     const val WL_HOST = "bs.blackdemon.online"
+    /** Резервный источник обновлений — зеркало на app.blackdemon.online. */
     const val UPDATE_MANIFEST = "$APP_SITE/update/latest.json"
+    /** Основной источник обновлений — GitHub Releases (тег app-latest). */
+    const val GITHUB_REPO = "loudsolaris646-dev/BlackDemon"
+    const val UPDATE_MANIFEST_GITHUB = "https://github.com/$GITHUB_REPO/releases/download/app-latest/latest.json"
     const val BOT_URL = "https://t.me/BlackDemonVPN_bot"
     const val SUPPORT_URL = "https://t.me/BlackDemonSupport"
     const val URL_TEST = "https://www.gstatic.com/generate_204"

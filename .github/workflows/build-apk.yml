@@ -69,12 +69,14 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Сборка APK
+        env:
+          BD_VERSION_CODE: ${{ github.run_number }}
         run: gradle -p android --no-daemon assembleRelease
 
       - name: Имя файла
         id: name
         run: |
-          V=$(grep -oE 'versionName = "[^"]+"' android/app/build.gradle.kts | cut -d'"' -f2)
+          V="1.0.${{ github.run_number }}"
           cp android/app/build/outputs/apk/release/app-release.apk "BlackDemon-$V.apk"
           sha256sum "BlackDemon-$V.apk"
           echo "file=BlackDemon-$V.apk" >> "$GITHUB_OUTPUT"
@@ -97,3 +99,47 @@ jobs:
           gh release create "$TAG" "$FILE" --target "$GITHUB_SHA" --prerelease \
             --title "Последняя сборка ($GITHUB_REF_NAME)" \
             --notes "Автосборка из ветки $GITHUB_REF_NAME, коммит ${GITHUB_SHA::7}. SHA-256: $(sha256sum "$FILE" | cut -d' ' -f1)"
+
+      # ── Канал автообновления: релиз app-latest (BlackDemon.apk + latest.json) ──
+      # Приложение проверяет его в фоне; зеркало app.blackdemon.online забирает отсюда же.
+      - name: Канал автообновления
+        if: github.event_name != 'pull_request' && github.ref_name == (vars.APP_BRANCH || 'blackdemon-xray')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.name.outputs.file }}
+          CODE: ${{ github.run_number }}
+          MSG: ${{ github.event.head_commit.message }}
+          MANDATORY: ${{ vars.UPDATE_MANDATORY || 'false' }}
+        run: |
+          set -e
+          REPO="$GITHUB_REPOSITORY"; TAG=app-latest
+          cp "$FILE" BlackDemon.apk
+          SHA=$(sha256sum BlackDemon.apk | cut -d' ' -f1)
+          SIZE=$(stat -c %s BlackDemon.apk)
+          CERT=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs BlackDemon.apk \
+                 | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+          python3 - <<PY
+          import json, os
+          msg = os.environ.get("MSG", "").splitlines()[0] if os.environ.get("MSG") else ""
+          json.dump({
+            "versionCode": int(os.environ["CODE"]),
+            "versionName": "1.0." + os.environ["CODE"],
+            "sha256": "$SHA", "size": $SIZE, "cert": "$CERT",
+            "mandatory": os.environ["MANDATORY"] == "true",
+            "changelog": msg,
+            "urls": [
+              "https://github.com/$REPO/releases/download/$TAG/BlackDemon.apk",
+              "https://app.blackdemon.online/downloads/blackdemon-latest.apk"
+            ]
+          }, open("latest.json", "w"), ensure_ascii=False, indent=2)
+          PY
+          cat latest.json
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" --latest --title "BlackDemon — последняя версия" \
+              --notes "Канал автообновления приложения. Скачать: BlackDemon.apk"
+          # сначала APK, потом манифест — клиенты не увидят версию раньше файла
+          gh release upload "$TAG" BlackDemon.apk --clobber
+          gh release upload "$TAG" latest.json --clobber
+          gh release edit "$TAG" --target "$GITHUB_SHA" --notes "Версия 1.0.$CODE · ${GITHUB_SHA::7}
+          SHA-256: $SHA
+          Сертификат: $CERT"
