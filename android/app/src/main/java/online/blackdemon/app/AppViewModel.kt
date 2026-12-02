@@ -78,6 +78,10 @@ data class UiState(
     val updateChecking: Boolean = false,
     val latestVersion: String? = null,
     val plans: List<online.blackdemon.app.data.Plan> = emptyList(),
+    val speedDown: Long = 0,                 // байт/с
+    val speedUp: Long = 0,
+    val downHistory: List<Long> = emptyList(),
+    val upHistory: List<Long> = emptyList(),
 ) {
     val connected get() = status == "connected"
 }
@@ -112,6 +116,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var updateChecking = false
     private var latestVersion: String? = null
     private var plans: List<online.blackdemon.app.data.Plan> = emptyList()
+    private val downHist = ArrayDeque<Long>()
+    private val upHist = ArrayDeque<Long>()
+    private var lastRx = -1L
+    private var lastTx = -1L
     private var updateProgress: Float? = null
     private var connectedAt: Long? = null
     private var whitelistMode = false
@@ -156,6 +164,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             autoConnect = autoConnect, mobileBoost = mobileBoost, netKind = net.kind.value, myHwid = hwid,
             routing = routing, updateChecking = updateChecking, latestVersion = latestVersion,
             plans = plans.ifEmpty { account?.plans.orEmpty() },
+            speedDown = downHist.lastOrNull() ?: 0, speedUp = upHist.lastOrNull() ?: 0,
+            downHistory = downHist.toList(), upHistory = upHist.toList(),
         )
     }
 
@@ -175,6 +185,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loop(60_000) { if (foreground) syncNow() }
         // подписка и уведомления — каждые 10 мин
         loop(600_000) { periodic() }
+        // скорость: трафик ядра Xray (само приложение вне VPN, его сокеты = весь трафик туннеля)
+        viewModelScope.launch {
+            while (true) {
+                delay(1_000)
+                if (connected && foreground) sampleSpeed() else if (lastRx >= 0) { lastRx = -1; lastTx = -1; downHist.clear(); upHist.clear(); publish() }
+            }
+        }
         // обновления приложения — каждые 10 минут
         loop(600_000) { checkUpdates(manual = false) }
     }
@@ -591,6 +608,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             u != null -> online.blackdemon.app.update.UpdateWorker.now(ctx, force = false)
             manual -> _toast.tryEmit("У вас последняя версия ${online.blackdemon.app.BuildConfig.VERSION_NAME}")
         }
+    }
+
+    private fun sampleSpeed() {
+        val uid = android.os.Process.myUid()
+        val rx = android.net.TrafficStats.getUidRxBytes(uid)
+        val tx = android.net.TrafficStats.getUidTxBytes(uid)
+        if (rx < 0 || tx < 0) return
+        if (lastRx >= 0) {
+            downHist.addLast((rx - lastRx).coerceAtLeast(0)); upHist.addLast((tx - lastTx).coerceAtLeast(0))
+            while (downHist.size > 40) downHist.removeFirst()
+            while (upHist.size > 40) upHist.removeFirst()
+            publish()
+        }
+        lastRx = rx; lastTx = tx
     }
 
     // ── тарифы ───────────────────────────────────────────────

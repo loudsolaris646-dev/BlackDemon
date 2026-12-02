@@ -43,29 +43,102 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Большая кнопка подключения с пульсацией. */
+/** Кнопка подключения: неоновое кольцо. Выкл — тусклое, подключение — бегущая дуга, вкл — горит и пульсирует. */
 @Composable
 fun PowerButton(status: String, onClick: () -> Unit) {
     val on = status == "connected"
     val busy = status == "connecting"
     val t = rememberInfiniteTransition(label = "pulse")
-    val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse), label = "p")
-    Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
-        if (on || busy) {
+    val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse), label = "p")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "s")
+    val neon = BDColors.Neon
+    val orange = BDColors.Orange
+    Box(
+        Modifier.size(230.dp).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(230.dp)) {
+            val c = center
+            val ring = size.minDimension * 0.36f
+            val glowA = when { on -> 0.55f + 0.25f * pulse; busy -> 0.4f; else -> 0.22f }
+            // ореол
+            drawCircle(
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(neon.copy(alpha = glowA), neon.copy(alpha = glowA * 0.25f), Color.Transparent),
+                    center = c, radius = size.minDimension / 2,
+                ), radius = size.minDimension / 2, center = c,
+            )
+            // внутренний тёмный диск
+            drawCircle(Color(0xFF0B0B0E), radius = ring - 6.dp.toPx(), center = c)
+            drawCircle(
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(neon.copy(alpha = if (on) 0.30f else 0.08f), Color.Transparent), center = c, radius = ring,
+                ), radius = ring - 6.dp.toPx(), center = c,
+            )
+            val sweep = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(neon, orange, neon), center = c)
+            // мягкое свечение кольца (несколько проходов)
+            for (k in 3 downTo 1) drawCircle(
+                neon.copy(alpha = (if (on) 0.16f else 0.07f) / k), radius = ring,
+                center = c, style = androidx.compose.ui.graphics.drawscope.Stroke((10 + k * 8).dp.toPx()),
+            )
+            if (busy) {
+                drawCircle(neon.copy(alpha = 0.25f), radius = ring, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx()))
+                drawArc(
+                    sweep, startAngle = spin, sweepAngle = 110f, useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(c.x - ring, c.y - ring),
+                    size = androidx.compose.ui.geometry.Size(ring * 2, ring * 2),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+            } else {
+                drawCircle(
+                    if (on) sweep else androidx.compose.ui.graphics.SolidColor(neon.copy(alpha = 0.55f)),
+                    radius = ring, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(8.dp.toPx()),
+                )
+            }
+        }
+        Icon(
+            Icons.Rounded.PowerSettingsNew, if (on) "Отключить" else "Подключить", Modifier.size(64.dp),
+            tint = if (on) Color.White else Color(0xFFE8E8EE),
+        )
+    }
+}
+
+/** Логотип: маска + надпись BLACKDEMON VPN «металлом» и неоном. */
+@Composable
+fun Wordmark(small: Boolean = false) {
+    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(200.dp).scale(1f + 0.12f * pulse).clip(CircleShape)
-                    .background(BDColors.Red.copy(alpha = 0.10f * (1f - pulse * 0.5f)))
+                Modifier.size(if (small) 70.dp else 104.dp).background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(listOf(BDColors.Neon.copy(alpha = 0.55f), Color.Transparent)),
+                    CircleShape,
+                )
+            )
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), null,
+                Modifier.size(if (small) 92.dp else 132.dp),
             )
         }
-        if (busy) CircularProgressIndicator(Modifier.size(196.dp), color = BDColors.Orange, strokeWidth = 3.dp)
-        Box(
-            Modifier.size(170.dp).clip(CircleShape)
-                .then(if (on) Modifier.background(BDColors.Glow) else Modifier.background(BDColors.CardHi))
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.PowerSettingsNew, null, Modifier.size(72.dp), tint = if (on) Color.White else BDColors.Text2)
-        }
+        Text(
+            "BLACKDEMON",
+            style = androidx.compose.ui.text.TextStyle(
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.White, Color(0xFFC9C9D2), Color(0xFF7C7C88), Color(0xFFE6E6EE)),
+                ),
+                fontSize = if (small) 24.sp else 30.sp, fontWeight = FontWeight.Black,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, letterSpacing = 1.sp,
+                shadow = androidx.compose.ui.graphics.Shadow(BDColors.Neon.copy(alpha = 0.6f), blurRadius = 18f),
+            ),
+            modifier = Modifier.padding(top = 0.dp),
+        )
+        Text(
+            "V P N",
+            style = androidx.compose.ui.text.TextStyle(
+                brush = BDColors.Glow, fontSize = if (small) 15.sp else 18.sp, fontWeight = FontWeight.Black,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                shadow = androidx.compose.ui.graphics.Shadow(BDColors.Neon, blurRadius = 14f),
+            ),
+        )
     }
 }
 

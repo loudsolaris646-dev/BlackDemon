@@ -13,6 +13,7 @@ object BDColors {
     val CardHi = Color(0x29FFFFFF)
     val Sheet = Color(0xF2141419)   // нижние листы и диалоги — почти непрозрачные
     val Red = Color(0xFFE5193C)
+    val Neon = Color(0xFFFF2A4D)
     val Orange = Color(0xFFFF5A36)
     val Green = Color(0xFF22D37A)
     val Yellow = Color(0xFFFFC542)

@@ -1,6 +1,11 @@
 package online.blackdemon.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,63 +76,77 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     LaunchedEffect(s.connected) { while (s.connected) { now = System.currentTimeMillis(); delay(1000) } }
 
     Column(Modifier.fillMaxSize()) {
-        // ── верхняя панель
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("BlackDemon", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        // ── верхняя панель: уведомления слева, статус подписки (PRO) справа
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { open(Screen.NOTICES) }) {
                 BadgedBox(badge = { if (s.unread > 0) Badge(containerColor = BDColors.Red) { Text("${s.unread}") } }) {
                     Icon(Icons.Outlined.NotificationsNone, "Уведомления")
                 }
             }
+            Spacer(Modifier.weight(1f))
+            ProBadge(s) { open(Screen.PLANS) }
+            Spacer(Modifier.width(8.dp))
         }
 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             s.update?.let { u -> UpdateBanner(u.versionName, u.changelog, s.updateProgress) { vm.installUpdate() } }
             s.error?.let { ErrorBanner(it) { vm.dismissError() } }
 
-            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) { Wordmark() }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { PowerButton(s.status) { vm.toggle() } }
-            Spacer(Modifier.height(12.dp))
             Text(
                 when (s.status) { "connected" -> "Защищено"; "connecting" -> "Подключение…"; else -> "Не подключено" },
-                fontSize = 22.sp, fontWeight = FontWeight.Bold, color = if (s.connected) Color.White else BDColors.Text2,
+                fontSize = 22.sp, fontWeight = FontWeight.Bold, color = if (s.connected) Color.White else Color(0xFFE6E6EC),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
             Text(
                 when {
-                    s.connected && s.connectedAt != null -> elapsed(now - s.connectedAt)
+                    s.connected && s.connectedAt != null -> "Ваш IP скрыт · " + elapsed(now - s.connectedAt)
                     s.status == "connecting" -> "Подбираем лучший сервер"
                     else -> "Нажмите, чтобы подключиться"
                 },
-                color = BDColors.Text2, modifier = Modifier.align(Alignment.CenterHorizontally),
+                color = if (s.connected) BDColors.Neon else BDColors.Text2, fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // ── выбранная страна (выбирается автоматически)
+            // ── сервер (выбирается автоматически, можно сменить)
             BDCard(Modifier.fillMaxWidth(), onClick = { vm.measure(); vm.refreshNodes(); showCountries = true }) {
-                Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (s.selected.isEmpty()) "🌐" else groupFlag(s.selected), fontSize = 28.sp)
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape).background(BDColors.Neon.copy(alpha = 0.12f))
+                            .border(1.dp, BDColors.Neon.copy(alpha = 0.6f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (s.selected.isEmpty()) Icon(Icons.Outlined.Language, null, tint = BDColors.Neon)
+                        else Text(groupFlag(s.selected), fontSize = 24.sp)
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (s.pinned) "Выбрано вами" else "Лучший пинг", color = BDColors.Text2, fontSize = 12.sp, maxLines = 1)
                         Text(
-                            if (s.selected.isEmpty()) "Выбираем страну…" else groupTitle(s.selected),
+                            if (s.selected.isEmpty()) "Выбрать сервер" else groupTitle(s.selected),
                             fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        onlineOf(s, s.selected)?.let { OnlineLine(it) }
+                        Text(
+                            listOfNotNull(
+                                if (s.pinned) "Выбран вами" else "Лучший сервер",
+                                onlineOf(s, s.selected)?.let { "$it онлайн" },
+                            ).joinToString(" · "),
+                            color = BDColors.Text2, fontSize = 12.sp, maxLines = 1,
+                        )
                     }
                     PingLive(s.pings[s.selected], measured = s.pings.containsKey(s.selected))
                     Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Rounded.ChevronRight, null, tint = BDColors.Text2)
+                    Icon(Icons.Rounded.ChevronRight, null, tint = BDColors.Neon)
                 }
             }
             Spacer(Modifier.height(12.dp))
-            InfoRow(s) { open(Screen.ACCOUNT) }
+            SpeedCard(s)
             if (s.whitelistMode && s.connected) {
                 Spacer(Modifier.height(12.dp))
                 Hint(Icons.Outlined.Shield, "Обнаружены белые списки оператора — работаем через защищённый мост")
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
         }
     }
 
@@ -152,6 +171,64 @@ private fun ErrorBanner(text: String, onClose: () -> Unit) {
         Text(text, color = BDColors.Orange, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Закрыть", tint = BDColors.Text2, modifier = Modifier.size(18.dp)) }
     }
+}
+
+/** Значок подписки в углу: PRO и сколько дней осталось; нажатие — тарифы. */
+@Composable
+private fun ProBadge(s: UiState, onClick: () -> Unit) {
+    val a = s.account
+    val days = a?.daysLeft ?: s.subInfo.expireMs?.let { ((it - System.currentTimeMillis()) / 86_400_000).toInt() }
+    val active = (a?.active ?: true) && (days == null || days >= 0)
+    Row(
+        Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xCC0E0B0D))
+            .border(1.2.dp, if (active) BDColors.Neon else BDColors.Text2, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.WorkspacePremium, null, tint = if (active) BDColors.Neon else BDColors.Text2, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            when { !active -> "Продлить"; days != null -> "PRO · $days дн."; else -> "PRO" },
+            color = if (active) Color.White else BDColors.Text2, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+        )
+    }
+}
+
+/** Скорость скачивания и загрузки с графиком. */
+@Composable
+private fun SpeedCard(s: UiState) {
+    BDCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(top = 14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                SpeedValue(Icons.Rounded.ArrowDownward, "Скачивание", s.speedDown, BDColors.Green, Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(40.dp).background(Color(0x22FFFFFF)))
+                SpeedValue(Icons.Rounded.ArrowUpward, "Загрузка", s.speedUp, BDColors.Neon, Modifier.weight(1f).padding(start = 16.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(46.dp)) {
+                val hist = s.downHistory.ifEmpty { List(20) { 0L } }
+                Sparkline(s.upHistory, BDColors.Orange.copy(alpha = 0.7f), Modifier.fillMaxSize())
+                Sparkline(hist, BDColors.Neon, Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedValue(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, bps: Long, color: Color, m: Modifier) {
+    Row(m, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(fmtSpeed(bps), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(label, color = BDColors.Text2, fontSize = 12.sp)
+        }
+    }
+}
+
+fun fmtSpeed(bps: Long): String = when {
+    bps < 1024 * 1024 -> "%.1f КБ/с".format(bps / 1024.0)
+    else -> "%.1f МБ/с".format(bps / 1_048_576.0)
 }
 
 fun onlineOf(s: UiState, g: String): Int? =

@@ -56,13 +56,7 @@ fun OnboardingScreen(s: UiState, vm: AppViewModel) {
         verticalArrangement = Arrangement.Center,
     ) {
         Spacer(Modifier.weight(1f))
-        Box(Modifier.size(124.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(34.dp))) {
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_bg), null, Modifier.matchParentSize())
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), "BlackDemon",
-                Modifier.matchParentSize().graphicsLayer(scaleX = 1.35f, scaleY = 1.35f))
-        }
-        Spacer(Modifier.height(28.dp))
-        Text("BlackDemon", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+        Wordmark()
         Spacer(Modifier.height(8.dp))
         Text(
             "Быстрый VPN в одно касание.\nСтрана и протокол выбираются автоматически.",
