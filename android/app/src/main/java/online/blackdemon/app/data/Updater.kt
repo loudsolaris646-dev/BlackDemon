@@ -97,7 +97,7 @@ object Updater {
     suspend fun download(ctx: Context, u: AppUpdate, onProgress: (Float) -> Unit = {}): File = withContext(Dispatchers.IO) {
         val file = File(ctx.cacheDir, "blackdemon-${u.versionCode}.apk")
         if (file.exists() && sha256(file) == u.sha256) return@withContext file
-        File(ctx.cacheDir).listFiles { f -> f.name.startsWith("blackdemon-") && f.name.endsWith(".apk") }?.forEach { it.delete() }
+        ctx.cacheDir.listFiles { f: File -> f.name.startsWith("blackdemon-") && f.name.endsWith(".apk") }?.forEach { it.delete() }
         var last: Exception? = null
         for (url in u.urls) {
             try {
