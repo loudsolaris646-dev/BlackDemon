@@ -64,7 +64,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 )
                 ListItem(
                     headlineContent = { Text("Ускорение мобильной сети") },
-                    supportingContent = { Text("Оптимальный MTU, приоритет TCP, обход белых списков") },
+                    supportingContent = { Text("Быстрее открываются страницы и видео, стабильнее при слабом сигнале") },
                     trailingContent = { Switch(s.mobileBoost, { vm.setMobileBoost(it) }, colors = sw) }, colors = colors,
                 )
             }

@@ -39,7 +39,7 @@ class ConfigBuilder(
 
         val outbounds = JSONArray()
         members.forEachIndexed { i, n ->
-            outbounds.put(JSONObject(n.outbound.toString()).put("tag", "out-$i"))
+            outbounds.put(tune(JSONObject(n.outbound.toString())).put("tag", "out-$i"))
         }
         outbounds.put(JSONObject().put("tag", "direct").put("protocol", "freedom")
             .put("settings", JSONObject().put("domainStrategy", "UseIPv4")))
@@ -68,20 +68,59 @@ class ConfigBuilder(
                     .put("tag", "best").put("selector", JSONArray().put("out-"))
                     .put("strategy", JSONObject().put("type", "leastPing"))
                     .put("fallbackTag", "out-0")))
-                .put("rules", JSONArray()
-                    // DNS-запросы из туннеля → встроенный DNS Xray (через прокси, DoH)
-                    .put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("socks-in"))
+                .put("rules", JSONArray().apply {
+                    // DNS-запросы из туннеля → встроенный DNS Xray (через прокси, DoH с переиспользованием соединения)
+                    put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("socks-in"))
                         .put("port", "53").put("network", "udp").put("outboundTag", "dns-out"))
-                    .put(JSONObject().put("type", "field").put("ip", JSONArray(PRIVATE)).put("outboundTag", "direct"))
-                    .put(JSONObject().put("type", "field").put("network", "tcp,udp").put("balancerTag", "best"))))
+                    put(JSONObject().put("type", "field").put("ip", JSONArray(PRIVATE)).put("outboundTag", "direct"))
+                    // Мобильная сеть: QUIC (UDP 443) поверх туннеля на потерях работает хуже TCP —
+                    // блокируем, браузеры и YouTube мгновенно переходят на TCP/TLS.
+                    if (mobile) put(JSONObject().put("type", "field").put("network", "udp").put("port", "443")
+                        .put("outboundTag", "block"))
+                    put(JSONObject().put("type", "field").put("network", "tcp,udp").put("balancerTag", "best"))
+                }))
             .put("policy", JSONObject()
                 .put("levels", JSONObject().put("0", JSONObject()
-                    .put("handshake", 4).put("connIdle", 300).put("uplinkOnly", 1).put("downlinkOnly", 1)))
+                    // слабый сигнал: даём рукопожатию больше времени; простой держим 10 мин (пуш-уведомления)
+                    .put("handshake", if (mobile) 8 else 4).put("connIdle", 600)
+                    .put("uplinkOnly", if (mobile) 2 else 1).put("downlinkOnly", if (mobile) 5 else 1)))
                 .put("system", JSONObject().put("statsOutboundUplink", false).put("statsOutboundDownlink", false)))
         return config.toString()
     }
 
-    /** Конфиг hev-socks5-tunnel: TUN → локальный SOCKS Xray. */
+    /**
+     * Настройки сокетов и мультиплекса для каждого сервера.
+     *  - keepalive чаще на мобильной сети: операторский NAT рвёт «тихие» соединения через 30–60 с;
+     *  - адрес сервера резолвим только в IPv4: у мобильных операторов IPv6 часто сломан — без задержек на нём;
+     *  - mux на мобильной сети для ws/httpupgrade/tcp без Vision: новые вкладки и запросы открываются
+     *    без нового TCP+TLS рукопожатия (минус 1–2 RTT, на 4G это 100–300 мс на каждое соединение).
+     *    Vision (Reality) и XHTTP/gRPC мультиплексируют сами — им mux не нужен.
+     */
+    private fun tune(ob: JSONObject): JSONObject {
+        val st = ob.optJSONObject("streamSettings") ?: JSONObject().also { ob.put("streamSettings", it) }
+        val so = st.optJSONObject("sockopt") ?: JSONObject()
+        so.put("tcpKeepAliveIdle", if (mobile) 20 else 30)
+            .put("tcpKeepAliveInterval", if (mobile) 10 else 15)
+            .put("domainStrategy", "UseIPv4")
+        st.put("sockopt", so)
+
+        val proto = ob.optString("protocol")
+        val net = st.optString("network").ifEmpty { "raw" }
+        val users = ob.optJSONObject("settings")?.optJSONArray("vnext")?.optJSONObject(0)?.optJSONArray("users")
+        val hasFlow = users?.optJSONObject(0)?.optString("flow").orEmpty().isNotEmpty()
+        val muxOk = mobile && proto in setOf("vless", "vmess", "trojan") && !hasFlow &&
+            net in setOf("raw", "tcp", "ws", "httpupgrade")
+        ob.remove("mux")
+        if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 4)
+            .put("xudpConcurrency", 8).put("xudpProxyUDP443", "reject"))
+        return ob
+    }
+
+    /**
+     * Конфиг hev-socks5-tunnel 2.9.x: TUN → локальный SOCKS Xray.
+     * Большой MTU внутри туннеля (пакеты не уходят в сеть как есть — их несёт TCP-соединение Xray):
+     * меньше пакетов → меньше нагрузка на процессор и батарею, выше скорость.
+     */
     fun tunnelYaml(mtu: Int): String = """
         tunnel:
           mtu: $mtu
@@ -92,9 +131,10 @@ class ConfigBuilder(
           address: 127.0.0.1
           udp: 'udp'
         misc:
-          task-stack-size: 81920
-          tcp-read-write-timeout: 300000
-          udp-read-write-timeout: 60000
+          task-stack-size: 86016
+          tcp-buffer-size: ${if (mobile) 65536 else 131072}
+          connect-timeout: ${if (mobile) 10000 else 5000}
+          read-write-timeout: 600000
           log-level: warn
     """.trimIndent()
 }

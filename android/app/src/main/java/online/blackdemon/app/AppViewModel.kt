@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,6 +42,9 @@ import online.blackdemon.app.vpn.XrayVpnService
 import online.blackdemon.app.vpn.VpnStatusBus
 
 /** Всё, что видит интерфейс. Адреса серверов, протоколы и ключ — не сюда. */
+/** MTU туннеля: пакеты внутри TUN несёт TCP-соединение Xray, поэтому крупный MTU безопасен и быстрее. */
+private const val TUN_MTU = 8500
+
 data class UiState(
     val ready: Boolean = false,
     val hasKey: Boolean = false,
@@ -355,7 +360,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (selected !in groups) selected = groups.firstOrNull() ?: return
         prefs.putStr("selected", selected)
         val b = builder()
-        val mtu = if (mobileMode) 1400 else 1500
+        val mtu = TUN_MTU
         XrayVpnService.start(ctx, b.build(), b.tunnelYaml(mtu), mtu)
         publish()
     }
@@ -373,7 +378,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun restart() {
         disconnect()
-        delay(500)
+        // ждём фактической остановки сервиса, а не фиксированную паузу
+        withTimeoutOrNull(3_000) { VpnStatusBus.status.first { it == "stopped" } }
+        delay(150)
         connect()
     }
 
@@ -465,11 +472,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else betterStrikes = 0
     }
 
-    private suspend fun onNetChange() {
+    private var netJob: Job? = null
+
+    /**
+     * Смена Wi-Fi ↔ мобильная. Старые соединения после смены сети мертвы (их сокеты привязаны к прежней сети) —
+     * быстрый перезапуск ядра восстанавливает всё за ~1 с вместо долгих таймаутов в приложениях.
+     * Ждём 1,5 с, чтобы не дёргаться при кратком пропадании Wi-Fi.
+     */
+    private fun onNetChange() {
         publish()
-        // смена Wi-Fi ↔ мобильная: на мобильной сети — более лёгкий MTU и частые пробы, перезапуск ядра
-        if (connected && mobileBoost) restart()
-        measureNow()
+        netJob?.cancel()
+        netJob = viewModelScope.launch {
+            delay(1_500)
+            if (net.kind.value == NetKind.NONE) return@launch
+            if (connected) restart()
+            measureNow()
+        }
     }
 
     // ── уведомления ─────────────────────────────────────────
