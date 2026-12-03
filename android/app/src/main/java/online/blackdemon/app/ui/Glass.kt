@@ -26,37 +26,57 @@ import kotlin.math.sin
  * под ними — тёмный фон с медленно плывущими цветными пятнами (золото и багрянец), на которых стекло «играет».
  */
 
-private val GlassFill = Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x0FFFFFFF), Color(0x0AFFFFFF)))
-private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF)))
+private val GlassFill = Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color(0x0DFFFFFF), Color(0x0AC890D2)))
+private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x2BFFFFFF), Color(0x14FFFFFF), Color(0x14C890D2)))
 private val GlassEdge = Brush.linearGradient(
-    listOf(Color(0x59FFFFFF), Color(0x14FFFFFF), Color(0x0AFFFFFF), Color(0x33FFFFFF)),
+    listOf(Color(0x8CFFFFFF), Color(0x1FFFFFFF), Color(0x0AFFFFFF), Color(0x40FF5470)),
     start = Offset.Zero, end = Offset.Infinite,
 )
 
 /** Стеклянная поверхность: заливка, блик в верхней части и светлая кромка. */
-fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = false): Modifier =
+/**
+ * Liquid Glass: полупрозрачная «капля» стекла.
+ *  • заливка — тёплое матовое стекло, сверху светлее;
+ *  • блик — светлая полоса по верхней трети и яркая кромка слева-сверху;
+ *  • снизу — мягкое янтарное преломление, как свет, прошедший через стекло.
+ */
+fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = false): Modifier =
     this.clip(shape)
         .background(if (strong) GlassFillStrong else GlassFill, shape)
         .drawWithContent {
+            // преломление снизу
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x1AFF2B4A)), startY = size.height * 0.6f))
             drawContent()
-            // мягкий блик — как свет на изогнутом стекле
-            drawRect(Brush.verticalGradient(listOf(Color(0x14FFFFFF), Color.Transparent), endY = size.height * 0.45f))
+            // блик на изогнутом стекле
+            drawRect(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x08FFFFFF), Color.Transparent), endY = size.height * 0.42f))
+            drawRect(Brush.radialGradient(listOf(Color(0x24FFFFFF), Color.Transparent),
+                center = Offset(size.width * 0.18f, 0f), radius = size.width * 0.45f))
         }
         .border(1.dp, GlassEdge, shape)
+
+/** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
+fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
+    this.clip(shape)
+        .background(Brush.verticalGradient(listOf(Color(0xFFFF6A84), Color(0xFFFF2B4A), Color(0xFFD1102E))), shape)
+        .drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(listOf(Color(0x80FFFFFF), Color.Transparent), endY = size.height * 0.5f))
+        }
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0xB3FFE2E8), Color(0x33FF2B4A))), shape)
 
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
 @Composable
 fun GlassBackground(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF050505))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF030205))) {
         Canvas(Modifier.fillMaxSize()) {
             fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
                 Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * 0.35f), Color.Transparent), center = Offset(cx, cy), radius = r),
                 radius = r, center = Offset(cx, cy),
             )
             val w = size.width; val h = size.height
-            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x66500B04))   // жар за кнопкой
-            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x26FF3B1E))
-            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x219E1A0A))
+            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x8C3A0718))   // алое свечение короны
+            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x338C1A5A))
+            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x2E3A0A5A))
         }
         content()
     }
@@ -72,6 +92,22 @@ val HexShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
         if (i == 0) moveTo(x, y) else lineTo(x, y)
     }
     close()
+}
+
+/** Сота-плашка: прямоугольник со скошенными боковыми углами (как у шестигранника). */
+class HexCardShape(private val cut: androidx.compose.ui.unit.Dp = 12.dp) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val c = with(density) { cut.toPx() }.coerceAtMost(size.height / 2)
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(c, 0f); lineTo(size.width - c, 0f); lineTo(size.width, size.height / 2)
+            lineTo(size.width - c, size.height); lineTo(c, size.height); lineTo(0f, size.height / 2); close()
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
 }
 
 /** Мини-график скорости. */

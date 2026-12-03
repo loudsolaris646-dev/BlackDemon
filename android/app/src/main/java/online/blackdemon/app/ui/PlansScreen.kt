@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +45,8 @@ import online.blackdemon.app.core.BD
 fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
     val uri = LocalUriHandler.current
     LaunchedEffect(Unit) { vm.loadPlansNow() }
+    var payFor by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<online.blackdemon.app.data.Plan?>(null) }
+    val subId = s.subUrl.substringAfterLast('/')
     Column(Modifier.fillMaxSize()) {
         TopBar("Ранги", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -72,7 +76,10 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                 Column(
                     Modifier.fillMaxWidth().padding(bottom = 10.dp).glass(shape, strong = best)
                         .then(if (best) Modifier.border(1.5.dp, Brush.linearGradient(listOf(BDColors.Red, BDColors.Orange)), shape) else Modifier)
-                        .clickable { uri.openUri(BD.BOT_URL + "?start=buy_${p.code}") } // всегда наш бот
+                        .clickable {
+                            // есть оплата картой — даём выбор; иначе сразу бот (звёзды Telegram)
+                            if (yoomoneyLink(p, subId) != null) payFor = p else uri.openUri(BD.BOT_URL + "?start=buy_${p.code}")
+                        }
                         .padding(18.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -94,6 +101,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${p.stars} ⭐", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                            if (p.rub > 0) Text("или ${p.rub} ₽", color = BDColors.Text2, fontSize = 12.sp)
                             if (best) Text("выгоднее всего", color = BDColors.Orange, fontSize = 11.sp)
                         }
                     }
@@ -104,8 +112,8 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                 Icon(Icons.Outlined.Bolt, null, tint = BDColors.Orange)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "Оплата проходит в нашем боте звёздами Telegram. После оплаты подписка продлится автоматически — " +
-                        "приложение обновится само.",
+                    "Оплата звёздами Telegram в нашем боте или картой через ЮMoney. После оплаты подписка продлится " +
+                        "автоматически — приложение обновится само.",
                     color = BDColors.Text2, fontSize = 12.sp,
                 )
             }
@@ -113,6 +121,24 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
             GradientButton("Открыть бота", Modifier.fillMaxWidth()) { uri.openUri(BD.BOT_URL) }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    payFor?.let { p ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { payFor = null },
+            containerColor = BDColors.Sheet,
+            title = { Text("Оплата · ${p.title}") },
+            text = { Text("Как удобнее оплатить?", color = BDColors.Text2) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { payFor = null; yoomoneyLink(p, subId)?.let { uri.openUri(it) } }) {
+                    Text("Картой · ЮMoney" + if (p.rub > 0) " · ${p.rub} ₽" else "", color = BDColors.Red, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { payFor = null; uri.openUri(BD.BOT_URL + "?start=buy_${p.code}") }) {
+                    Text("Звёзды Telegram · ${p.stars} ⭐", color = Color.White)
+                }
+            },
+        )
     }
 }
 
@@ -123,4 +149,18 @@ private fun Perk(icon: ImageVector, text: String, m: Modifier) {
         Spacer(Modifier.height(6.dp))
         Text(text, fontSize = 12.sp, color = Color.White, lineHeight = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
+}
+
+/**
+ * Ссылка оплаты картой через ЮMoney. Сервер может прислать готовую (yoomoney_url),
+ * иначе собираем форму quickpay на кошелёк из BD.YOOMONEY_WALLET.
+ * label = ключ подписки и тариф: по нему сервер (HTTP-уведомления ЮMoney) продлевает именно эту подписку.
+ */
+fun yoomoneyLink(p: online.blackdemon.app.data.Plan, subId: String): String? {
+    if (p.yoomoneyUrl.isNotBlank()) return p.yoomoneyUrl
+    if (BD.YOOMONEY_WALLET.isBlank() || p.rub <= 0 || subId.isBlank()) return null
+    fun e(x: String) = java.net.URLEncoder.encode(x, "UTF-8")
+    return "https://yoomoney.ru/quickpay/confirm?receiver=${BD.YOOMONEY_WALLET}&quickpay-form=button" +
+        "&targets=${e("BlackDemon · ${p.title}")}&sum=${p.rub}&paymentType=AC" +
+        "&label=${e("$subId:${p.code}")}&successURL=${e(BD.BOT_URL)}"
 }

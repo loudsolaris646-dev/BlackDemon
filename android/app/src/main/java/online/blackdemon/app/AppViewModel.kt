@@ -54,6 +54,7 @@ data class UiState(
     val ready: Boolean = false,
     val hasKey: Boolean = false,
     val maskedKey: String = "",
+    val subUrl: String = "",
     val status: String = "stopped",      // stopped | connecting | connected
     val error: String? = null,
     val busy: Boolean = false,
@@ -105,9 +106,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toast: SharedFlow<String> = _toast
+    fun showToast(text: String) { _toast.tryEmit(text) }
 
     // ── состояние ────────────────────────────────────────────
-    private var status = VpnStatusBus.status.value
+    private var status = XrayVpnService.realStatus()
     private var error: String? = null
     private var busy = false
     private var selected = prefs.str("selected") ?: ""
@@ -174,7 +176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun publish() {
         _ui.value = UiState(
-            ready = true, hasKey = sub.link != null, maskedKey = sub.link?.masked ?: "",
+            ready = true, hasKey = sub.link != null, maskedKey = sub.link?.masked ?: "", subUrl = sub.link?.url ?: "",
             status = status, error = error, busy = busy, groups = groups, selected = selected, pinned = pinned,
             best = bestGroup(), pings = pings, nodeStats = nodeStats, account = account, subInfo = sub.info,
             subUpdatedAt = sub.updatedAt, notices = notices.items, unread = notices.unread, update = update,
@@ -201,12 +203,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { net.kind.drop(1).collect { onNetChange() } }
         viewModelScope.launch { startup() }
         // живой пинг — каждые 6 с
-        loop(6_000) {
-            // страховка: экран не должен расходиться с реальным состоянием VPN
-            val real = VpnStatusBus.status.value
+        // страховка: экран сверяется с фактическим состоянием туннеля каждые 1,5 с
+        loop(1_500) {
+            val real = XrayVpnService.realStatus()
             if (status != real && connectJob?.isActive != true) onStatus(real)
-            if (foreground || connected) measureNow()
         }
+        loop(6_000) { if (foreground || connected) measureNow() }
         // ноды из панели — каждые 15 с
         loop(15_000) { if (foreground) nodesNow() }
         // версии панели — каждые 60 с
@@ -234,6 +236,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { checkUpdates(manual = false) }
         viewModelScope.launch { loadPlans() }
         if (sub.link == null) return
+        // VPN не работает при запуске — прошлая сессия закончилась, таймер начнётся заново
+        if (XrayVpnService.realStatus() == "stopped") prefs.putLong("session_start", 0)
         // Быстрый запуск: подключаемся сразу по сохранённым серверам, а подписку, ноды и замеры
         // обновляем параллельно (если серверы изменятся — ядро перезапустится само).
         val canQuickStart = autoConnect && !connected && sub.nodes.isNotEmpty() && !sub.info.expired
@@ -262,7 +266,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         status = s
         when (s) {
             "connected" -> {
-                if (connectedAt == null) connectedAt = System.currentTimeMillis()
+                // Время сессии живёт в настройках: сворачивание, пересоздание экрана и внутренние
+                // переподключения (смена сети, обновление подписки) не обнуляют таймер.
+                if (connectedAt == null) {
+                    connectedAt = prefs.long("session_start").takeIf { it > 0 } ?: System.currentTimeMillis().also { prefs.putLong("session_start", it) }
+                }
                 error = null
                 viewModelScope.launch { delay(3000); measureNow() } // сразу живой пинг через ядро
             }
@@ -412,11 +420,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Кнопка питания: подключить / остановить. Остановка срабатывает в любом состоянии, даже во время подключения. */
     fun toggle() {
         if (status == "stopped" && connectJob?.isActive != true) {
+            prefs.putLong("session_start", 0)   // новая сессия — только по нажатию пользователя
             connectJob = viewModelScope.launch { connect() }
         } else {
             connectJob?.cancel(); netJob?.cancel(); routeJob?.cancel()
             connectAfterPermission = false
+            // ручной выбор страны действует до отключения — следующее подключение снова выбирает лучшую
+            if (pinned) { pinned = false; prefs.putBool("pinned", false) }
             disconnect()
+            prefs.putLong("session_start", 0)
             status = "stopped"; connectedAt = null; publish()
         }
     }
@@ -425,15 +437,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (sub.nodes.isEmpty()) {
             refreshSub()
             if (sub.nodes.isEmpty()) return
+        } else {
+            // Свежая подписка перед каждым подключением: новые серверы, продление, отключённые ноды.
+            // Не успели за 2,5 с (плохая сеть) — подключаемся по сохранённой, подписка обновится в фоне.
+            status = "connecting"; error = null; publish()
+            if (withTimeoutOrNull(2_500) { refreshSub(silent = true) } == null)
+                viewModelScope.launch { refreshSub(silent = true) }
         }
         val acc = account
         if (acc != null && !acc.active && statusText.containsKey(acc.status)) {
-            error = statusText[acc.status]; publish(); return
+            status = "stopped"; error = statusText[acc.status]; publish(); return
         }
         if (sub.info.expired) {
-            error = "Подписка закончилась. Продлите её в боте."; publish(); return
+            status = "stopped"; error = "Подписка закончилась. Продлите её в боте."; publish(); return
         }
         VpnService.prepare(ctx)?.let { intent ->
+            status = "stopped"; publish()
             connectAfterPermission = true
             _vpnPermission.tryEmit(intent)
             return
@@ -454,7 +473,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Сервис мог уже быть «connected» до нажатия: StateFlow не присылает то же значение повторно,
             // и экран навсегда оставался в «Подключение». Берём фактическое состояние сервиса.
-            if (VpnStatusBus.status.value == "connected") { onStatus("connected"); return }
+            if (XrayVpnService.realStatus() == "connected") { onStatus("connected"); return }
             if (ok == null) {
                 disconnect()
                 status = "stopped"; connectedAt = null
@@ -499,7 +518,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val b = builder()
         val mtu = TUN_MTU
         kotlinx.coroutines.currentCoroutineContext().ensureActive() // пользователь успел нажать «стоп»
-        XrayVpnService.start(ctx, b.build(), b.tunnelYaml(mtu), mtu)
+        val sb = runCatching { online.blackdemon.app.core.SingBoxConfig(b).build() }.getOrNull()
+        XrayVpnService.start(ctx, b.build(), b.tunnelYaml(mtu), mtu, sb)
         publish()
     }
 
@@ -677,10 +697,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return !pings.containsKey(g) || pings[g] != null
     }
 
-    /** Лучшая страна: доступная, с минимальным пингом. Мост — только если страны недоступны. */
+    /** Скорость загрузки по странам (байт/с, сглаженная), замеряется во время работы VPN. */
+    private val groupSpeed = mutableMapOf<String, Double>()
+
+    /**
+     * Оценка страны (меньше — лучше): пинг + нагрузка серверов − бонус за скорость.
+     *  • нагрузка: пользователи онлайн на один сервер, до +120 мс;
+     *  • скорость: каждые 10 Мбит/с — минус 15 мс, до −90 мс.
+     * Пользователь видит только итог — страну, к которой подключились.
+     */
+    private fun score(g: String): Double {
+        val ping = pings[g] ?: return Double.MAX_VALUE
+        val stat = nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]
+        val load = stat?.let { (it.online.toDouble() / it.nodes.coerceAtLeast(1)) * 0.6 }?.coerceAtMost(120.0) ?: 0.0
+        val mbps = (groupSpeed[g] ?: 0.0) * 8 / 1_000_000
+        val bonus = (mbps / 10 * 15).coerceAtMost(90.0)
+        return ping + load - bonus
+    }
+
+    /** Лучшая страна: доступная, по пингу, нагрузке и скорости. Мост — только если страны недоступны. */
     private fun bestGroup(): String? {
         val gs = groups
-        val best = gs.filter { it != "wl" && isAvailable(it) && pings[it] != null }.minByOrNull { pings[it]!! }
+        val best = gs.filter { it != "wl" && isAvailable(it) && pings[it] != null }.minByOrNull { score(it) }
         if (best != null) return best
         if (isAvailable("wl") && pings["wl"] != null) return "wl"
         return gs.firstOrNull { isAvailable(it) } ?: gs.firstOrNull()
@@ -705,8 +743,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         deadStrikes = 0
         if (pinned) return
         if (!connected) { applySelected(best); return } // без VPN просто показываем лучшую
-        val cur = pings[selected]; val b = pings[best]
-        if (cur != null && b != null && b < cur * 0.7 && cur - b >= 40) {
+        val cur = score(selected); val b = score(best)
+        if (cur != Double.MAX_VALUE && b != Double.MAX_VALUE && b < cur * 0.7 && cur - b >= 40) {
             if (++betterStrikes >= 5) applySelected(best) // ~30 с стабильно лучше — переходим
         } else betterStrikes = 0
     }
@@ -766,6 +804,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (rx < 0 || tx < 0) return
         if (lastRx >= 0) {
             downHist.addLast((rx - lastRx).coerceAtLeast(0)); upHist.addLast((tx - lastTx).coerceAtLeast(0))
+            // скорость страны: учитываем только реальную загрузку (>256 КБ/с), простой не портит оценку
+            val d = downHist.last()
+            if (d > 256 * 1024 && selected.isNotEmpty()) {
+                val old = groupSpeed[selected]
+                groupSpeed[selected] = if (old == null) d.toDouble() else old * 0.8 + d * 0.2
+            }
             while (downHist.size > 40) downHist.removeFirst()
             while (upHist.size > 40) upHist.removeFirst()
             publish()

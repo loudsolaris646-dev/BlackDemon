@@ -15,8 +15,8 @@ import org.json.JSONObject
 class ConfigBuilder(
     private val nodes: List<Node>,
     private val selected: String,
-    private val mobile: Boolean,
-    private val routing: Routing = Routing(mode = RouteMode.ALL),
+    internal val mobile: Boolean,
+    internal val routing: Routing = Routing(mode = RouteMode.ALL),
     /** Файлы geoip.dat/geosite.dat на месте (иначе — только правила по доменным зонам). */
     private val geo: Boolean = false,
     /** Результаты проверки транспортов: отпечаток сервера → задержка (мс), null — не работает. */
@@ -38,12 +38,12 @@ class ConfigBuilder(
                 .put("outbounds", JSONArray().put(b.tune(JSONObject(n.outbound.toString())).put("tag", "proxy")))
                 .toString()
         }
-        private const val RU_DNS = "77.88.8.8" // Яндекс DNS
+        internal const val RU_DNS = "77.88.8.8" // Яндекс DNS
         /** Российские доменные зоны (кириллические — в punycode). */
-        private val RU_ZONES = listOf("ru", "su", "xn--p1ai", "xn--d1acj3b", "xn--80adxhks", "xn--80asehdb",
+        internal val RU_ZONES = listOf("ru", "su", "xn--p1ai", "xn--d1acj3b", "xn--80adxhks", "xn--80asehdb",
             "xn--c1avg", "moscow", "tatar", "yandex")
         /** Без geosite: основные заблокированные сервисы. */
-        private val BLOCKED_FALLBACK = listOf(
+        internal val BLOCKED_FALLBACK = listOf(
             "youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "ggpht.com", "youtube-nocookie.com",
             "instagram.com", "cdninstagram.com", "facebook.com", "fbcdn.net", "fb.com", "messenger.com",
             "whatsapp.com", "whatsapp.net", "twitter.com", "x.com", "twimg.com", "t.co",
@@ -53,7 +53,7 @@ class ConfigBuilder(
             "linkedin.com", "licdn.com", "medium.com", "soundcloud.com", "spotify.com", "scdn.co",
             "netflix.com", "nflxvideo.net", "patreon.com", "torproject.org", "rutracker.org", "proton.me",
         )
-        private val PRIVATE = listOf(
+        internal val PRIVATE = listOf(
             "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
             "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10", "::1/128",
         )
@@ -63,6 +63,19 @@ class ConfigBuilder(
     fun groupTags(): List<String> {
         val countries = nodes.filter { !it.isWl }.map { it.country }.toSortedSet()
         return countries.map { "c-$it" } + if (nodes.any { it.isWl }) listOf("wl") else emptyList()
+    }
+
+    /** Серверы выбранной страны в порядке предпочтения (общий для Xray и sing-box). */
+    fun members(): List<Node> {
+        val tags = groupTags()
+        val group = if (selected in tags) selected else tags.first()
+        return nodes.filter { it.group == group }.sortedWith(
+            compareBy<Node>(
+                { val f = fp(it); when { !rank.containsKey(f) -> 1; rank[f] == null -> 2; else -> 0 } },
+                { rank[fp(it)] ?: Int.MAX_VALUE },
+                { if (mobile && !it.transport.endsWith("tcp")) 1 else 0 },
+            )
+        )
     }
 
     fun build(): String {

@@ -18,6 +18,8 @@ object BD {
     const val GITHUB_REPO = "loudsolaris646-dev/BlackDemon"
     const val UPDATE_MANIFEST_GITHUB = "https://github.com/$GITHUB_REPO/releases/download/app-latest/latest.json"
     const val BOT_URL = "https://t.me/BlackDemonkvn_bot"
+    /** Кошелёк ЮMoney для оплаты картой (номер 4100…). Пусто — кнопка ЮMoney показывается, только если сервер прислал yoomoney_url. */
+    const val YOOMONEY_WALLET = ""
     const val SUPPORT_URL = "https://t.me/BlackDemonSupport"
     const val URL_TEST = "https://www.gstatic.com/generate_204"
     const val USER_AGENT = "BlackDemon/1.0 (Android)"

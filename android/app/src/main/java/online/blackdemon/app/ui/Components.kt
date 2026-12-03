@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -133,21 +134,25 @@ fun Wordmark(small: Boolean = false) {
                 )
             )
             androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), null,
+                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null,
                 Modifier.size(if (small) 92.dp else 132.dp),
             )
         }
-        Text(BrandName, fontSize = if (small) 26.sp else 34.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = Color.White)
-        Text("Ты невидим.", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = BDColors.EmberSoft)
+        Text(BrandName, fontSize = if (small) 22.sp else 28.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp, color = Color.White, maxLines = 1)
+        Spacer(Modifier.height(10.dp))
+        Text("Мир светит. Тебя не видно.", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.Medium, color = BDColors.EmberSoft)
     }
 }
 
-/** BLACKDEMON: «DEMON» горит огнём. */
+/**
+ * Имя бренда: BLACK белым, DEMON — алой короной; в шапке набирается с широкой разрядкой.
+ */
 val BrandName: androidx.compose.ui.text.AnnotatedString
     get() = androidx.compose.ui.text.buildAnnotatedString {
         append("BLACK")
         pushStyle(androidx.compose.ui.text.SpanStyle(color = BDColors.Red)); append("DEMON"); pop()
     }
+
 
 /** Номер «круга» римскими цифрами: 1 → I, 4 → IV. */
 fun roman(n: Int): String {
