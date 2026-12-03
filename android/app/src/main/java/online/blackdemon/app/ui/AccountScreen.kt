@@ -119,7 +119,7 @@ private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.ap
             Section("Аккаунт", s.maskedKey)
             BDCard(Modifier.fillMaxWidth()) {
                 Column {
-                    AccountLink("Открыть бота", "оплата, ключи, пробный период") { uri.openUri(online.blackdemon.app.core.BD.BOT_URL) }
+                    AccountLink("Открыть бота", "оплата, ключи, пробный период") { uri.openUri(online.blackdemon.app.core.BD.MINIAPP) }
                     AccountLink("Поддержка", "ответим в Telegram") { uri.openUri(online.blackdemon.app.core.BD.SUPPORT_URL) }
                 }
             }

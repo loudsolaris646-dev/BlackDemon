@@ -18,6 +18,9 @@ object BD {
     const val GITHUB_REPO = "loudsolaris646-dev/BlackDemon"
     const val UPDATE_MANIFEST_GITHUB = "https://github.com/$GITHUB_REPO/releases/download/app-latest/latest.json"
     const val BOT_URL = "https://t.me/BlackDemonkvn_bot"
+    /** Mini App бота сразу, минуя чат: ?startapp=ranks | app | me. */
+    const val MINIAPP = "$BOT_URL?startapp"
+    fun miniApp(page: String) = "$BOT_URL?startapp=$page"
     /** Кошелёк ЮMoney для оплаты картой (номер 4100…). Пусто — кнопка ЮMoney показывается, только если сервер прислал yoomoney_url. */
     const val YOOMONEY_WALLET = ""
     const val SUPPORT_URL = "https://t.me/BlackDemonSupport"

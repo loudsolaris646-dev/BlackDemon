@@ -80,7 +80,7 @@ fun OnboardingScreen(s: UiState, vm: AppViewModel) {
             textAlign = TextAlign.Center, color = BDColors.Text2, fontSize = 15.sp,
         )
         Spacer(Modifier.weight(1f))
-        GradientButton("Получить ключ в Telegram", Modifier.fillMaxWidth()) { uri.openUri(BD.BOT_URL) }
+        GradientButton("Получить ключ в Telegram", Modifier.fillMaxWidth()) { uri.openUri(BD.MINIAPP) }
         Spacer(Modifier.height(12.dp))
         OutlinedButton(
             onClick = {

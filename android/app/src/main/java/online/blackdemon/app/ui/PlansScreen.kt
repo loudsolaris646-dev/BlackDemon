@@ -78,7 +78,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                         .then(if (best) Modifier.border(1.5.dp, Brush.linearGradient(listOf(BDColors.Red, BDColors.Orange)), shape) else Modifier)
                         .clickable {
                             // есть оплата картой — даём выбор; иначе сразу бот (звёзды Telegram)
-                            if (yoomoneyLink(p, subId) != null) payFor = p else uri.openUri(BD.BOT_URL + "?start=buy_${p.code}")
+                            if (yoomoneyLink(p, subId) != null) payFor = p else uri.openUri(BD.miniApp("ranks"))
                         }
                         .padding(18.dp),
                 ) {
@@ -118,7 +118,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(12.dp))
-            GradientButton("Открыть бота", Modifier.fillMaxWidth()) { uri.openUri(BD.BOT_URL) }
+            GradientButton("Открыть BlackDemon в Telegram", Modifier.fillMaxWidth()) { uri.openUri(BD.miniApp("ranks")) }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -134,7 +134,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { payFor = null; uri.openUri(BD.BOT_URL + "?start=buy_${p.code}") }) {
+                androidx.compose.material3.TextButton(onClick = { payFor = null; uri.openUri(BD.miniApp("ranks")) }) {
                     Text("Звёзды Telegram · ${p.stars} ⭐", color = Color.White)
                 }
             },

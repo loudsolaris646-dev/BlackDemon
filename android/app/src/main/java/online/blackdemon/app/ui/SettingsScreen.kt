@@ -117,7 +117,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 TrafficRow(a?.usedBytes ?: 0, a?.limitBytes ?: 0)
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill("Продлить", Modifier.weight(1f), filled = true) { open(Screen.PLANS) }
-                    Pill("Пополнить баланс", Modifier.weight(1f)) { uri.openUri(a?.renewUrl?.ifEmpty { null } ?: BD.BOT_URL) }
+                    Pill("Пополнить баланс", Modifier.weight(1f)) { uri.openUri(BD.miniApp("ranks")) }
                 }
             }
 
@@ -193,7 +193,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 NavRow(Icons.Outlined.DataUsage, "Приложения без VPN",
                     if (s.routing.bypassApps.isEmpty()) "все через VPN" else "${s.routing.bypassApps.size}") { open(Screen.APPS) }
                 NavRow(Icons.Outlined.SupportAgent, "Поддержка", null) { uri.openUri(BD.SUPPORT_URL) }
-                NavRow(Icons.Outlined.Language, "Бот и сайт", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(BD.BOT_URL) }
+                NavRow(Icons.Outlined.Language, "Бот и сайт", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(BD.MINIAPP) }
             }
 
             Spacer(Modifier.height(14.dp))
