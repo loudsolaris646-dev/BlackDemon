@@ -88,21 +88,26 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     LaunchedEffect(s.connected) { while (s.connected) { now = System.currentTimeMillis(); delay(1000) } }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        // ── шапка: название проекта и основные разделы
+        // ── шапка: маска + BLACKDEMON слева, разделы справа
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(BrandName, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                SubLine(s) { open(Screen.PLANS) }
-            }
-            Row(Modifier.glass(RoundedCornerShape(22.dp)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { open(Screen.NOTICES) }) {
-                    BadgedBox(badge = { if (s.unread > 0) Badge(containerColor = BDColors.Gold, contentColor = BDColors.OnGold) { Text("${s.unread}") } }) {
-                        Icon(Icons.Outlined.NotificationsNone, "Уведомления")
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), null,
+                Modifier.size(44.dp),
+            )
+            Text(BrandName, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+                maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            Row(Modifier.glass(RoundedCornerShape(22.dp)), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { open(Screen.NOTICES) }, Modifier.size(40.dp)) {
+                    BadgedBox(badge = { if (s.unread > 0) Badge(containerColor = BDColors.Red, contentColor = Color.White) { Text("${s.unread}") } }) {
+                        Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(21.dp), tint = Color.White)
                     }
                 }
-                IconButton(onClick = { open(Screen.PLANS) }) { Icon(Icons.Rounded.WorkspacePremium, "Ранги", tint = BDColors.Gold) }
-                IconButton(onClick = { open(Screen.ACCOUNT) }) { Icon(Icons.Outlined.AccountCircle, "Кабинет") }
-                IconButton(onClick = { open(Screen.SETTINGS) }) { Icon(Icons.Outlined.Settings, "Настройки") }
+                IconButton(onClick = { open(Screen.ACCOUNT) }, Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.AccountCircle, "Кабинет", Modifier.size(21.dp), tint = Color.White)
+                }
+                IconButton(onClick = { open(Screen.SETTINGS) }, Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Settings, "Настройки", Modifier.size(21.dp), tint = Color.White)
+                }
             }
         }
         s.update?.let { u -> UpdateBanner(u.versionName, u.changelog, s.updateProgress) { vm.installUpdate() } }
@@ -114,48 +119,67 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             Spacer(Modifier.height(14.dp))
             Text(
                 when (s.status) { "connected" -> "Ты невидим."; "connecting" -> "Пробиваем путь…"; else -> "Ты на виду." },
-                fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White,
+                fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1,
             )
+            Spacer(Modifier.height(4.dp))
             Text(
-                when {
-                    s.connected && s.connectedAt != null -> "Блокировка? Не смеши. · " + elapsed(now - s.connectedAt)
-                    s.status == "connecting" -> "Демон ищет самый быстрый круг"
+                when (s.status) {
+                    "connected" -> "Блокировка? Не смеши."
+                    "connecting" -> "Демон ищет самый быстрый круг"
                     else -> "Нажми — и исчезни"
                 },
-                color = if (s.connected) BDColors.EmberSoft else BDColors.Text2, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                color = if (s.connected) BDColors.EmberSoft else BDColors.Text2, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             PowerButton(s.status) { vm.toggle() }
         }
-
-        // ── после подключения выезжает панель: скорость, пинг, онлайн
-        AnimatedVisibility(
-            visible = s.connected,
-            enter = slideInVertically(tween(450)) { it } + fadeIn(tween(450)),
-            exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(300)),
-        ) { StatsPanel(s) }
         if (s.whitelistMode && s.connected) {
-            Spacer(Modifier.height(10.dp))
             Hint(Icons.Outlined.Shield, "Белые списки оператора — работаем через защищённый мост")
+            Spacer(Modifier.height(10.dp))
         }
 
-        // ── внизу: слева страна, справа приложения без VPN
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val circle = s.groups.indexOf(s.selected).takeIf { it >= 0 }?.let { "Круг ${roman(it + 1)} · " } ?: ""
-            BottomTile(
-                Modifier.weight(1f),
-                lead = { Text(if (s.selected.isEmpty()) "🌐" else groupFlag(s.selected), fontSize = 26.sp) },
-                title = if (s.selected.isEmpty()) "Круг" else groupTitle(s.selected),
-                sub = circle + if (s.pinned) "выбран вами" else "авто",
-            ) { vm.measure(); vm.refreshNodes(); showCountries = true }
-            BottomTile(
-                Modifier.weight(1f),
-                lead = { Icon(Icons.Outlined.Apps, null, tint = BDColors.Gold, modifier = Modifier.size(26.dp)) },
-                title = "Мимо демона",
-                sub = if (s.routing.bypassApps.isEmpty()) "все через VPN" else "без VPN: ${s.routing.bypassApps.size}",
-            ) { open(Screen.APPS) }
+        // ── статистика: всегда на месте, без подключения — прочерки
+        CompactStats(s, now)
+
+        // ── внизу: слева круг, справа приложения без VPN
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val idx = s.groups.indexOf(s.selected)
+            Row(
+                Modifier.weight(1f).height(60.dp).glass(RoundedCornerShape(20.dp))
+                    .clickable(onClickLabel = "Выбрать круг") { vm.measure(); vm.refreshNodes(); showCountries = true }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(BDColors.Red.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                    if (s.selected.isEmpty()) Text("?", color = BDColors.Red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    else Text(groupFlag(s.selected), fontSize = 18.sp)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        (if (idx >= 0) "Круг ${roman(idx + 1)}" else "Круг") + if (s.pinned) " · вручную" else " · авто",
+                        color = BDColors.Text2, fontSize = 11.sp, maxLines = 1,
+                    )
+                    Text(if (s.selected.isEmpty()) "Выбрать" else groupTitle(s.selected), color = Color.White,
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = BDColors.Text2)
+            }
+            Box(
+                Modifier.size(60.dp).glass(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Приложения без VPN") { open(Screen.APPS) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Apps, "Приложения без VPN", Modifier.size(24.dp), tint = Color.White)
+                val n = s.routing.bypassApps.size
+                if (n > 0) Box(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp).clip(CircleShape).background(BDColors.Red),
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (n > 99) "99" else "$n", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+            }
         }
+
+        // ── ранг (подписка): по нажатию — тарифы
+        RankLine(s) { open(Screen.PLANS) }
     }
 
     if (showCountries) {
@@ -186,19 +210,50 @@ private fun StatusPill(status: String) {
     }
 }
 
-/** Строка под названием: статус подписки (нажатие — тарифы). */
+/** Строка ранга внизу: статус подписки, нажатие — тарифы. */
 @Composable
-private fun SubLine(s: UiState, onClick: () -> Unit) {
+private fun RankLine(s: UiState, onClick: () -> Unit) {
     val a = s.account
     val days = a?.daysLeft ?: s.subInfo.expireMs?.let { ((it - System.currentTimeMillis()) / 86_400_000).toInt() }
     val active = (a?.active ?: true) && (days == null || days >= 0)
-    Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(if (active) BDColors.Green else BDColors.Danger))
-        Spacer(Modifier.width(6.dp))
-        Text(
-            when { !active -> "Ранг истёк · продлить"; days != null -> "Ранг активен · ещё $days дн."; else -> "Ранг активен" },
-            color = BDColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-        )
+    Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(if (active) BDColors.Green else BDColors.Danger))
+            Spacer(Modifier.width(7.dp))
+            Text(
+                when { !active -> "Ранг истёк · продлить"; days != null -> "Ранг активен · ещё $days дн."; else -> "Ранг активен" },
+                color = BDColors.Text2, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Компактная статистика: загрузка, пинг, онлайн (как в макете). */
+@Composable
+private fun CompactStats(s: UiState, now: Long) {
+    val ping = if (s.connected) s.pings[s.selected] else null
+    Row(
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MiniStat(Modifier.weight(1f), "Загрузка", if (s.connected) fmtSpeed(s.speedDown) else "—", Color.White)
+        StatDivider()
+        MiniStat(Modifier.weight(1f), "Пинг", ping?.let { "$it мс" } ?: "—", ping?.let { pingColor(it) } ?: Color.White)
+        StatDivider()
+        MiniStat(Modifier.weight(1f), "В сети",
+            if (s.connected && s.connectedAt != null) elapsed(now - s.connectedAt) else "—", Color.White)
+    }
+}
+
+@Composable
+private fun MiniStat(m: Modifier, label: String, value: String, color: Color) {
+    Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label.uppercase(), color = BDColors.Text2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -252,7 +307,7 @@ private fun Stat(m: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVec
 }
 
 @Composable
-private fun StatDivider() = Box(Modifier.width(1.dp).height(44.dp).background(Color(0x26FFFFFF)))
+private fun StatDivider() = Box(Modifier.width(1.dp).height(34.dp).background(Color(0x1FFFFFFF)))
 
 @Composable
 private fun ErrorBanner(text: String, onClose: () -> Unit) {

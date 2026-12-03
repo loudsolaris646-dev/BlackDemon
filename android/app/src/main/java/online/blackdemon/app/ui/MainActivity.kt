@@ -90,7 +90,7 @@ fun AppRoot(vm: AppViewModel) {
     LaunchedEffect(Unit) { vm.toast.collect { snack.showSnackbar(it) } }
     BackHandler(enabled = stack.size > 1) { back() }
     GlassBackground {
-        Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Color.Transparent) { pad ->
+        Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Color.Transparent, contentColor = Color.White) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {
                 when {
                     !s.ready -> Unit

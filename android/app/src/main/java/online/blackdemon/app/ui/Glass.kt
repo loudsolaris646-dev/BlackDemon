@@ -26,10 +26,10 @@ import kotlin.math.sin
  * под ними — тёмный фон с медленно плывущими цветными пятнами (золото и багрянец), на которых стекло «играет».
  */
 
-private val GlassFill = Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x14FFFFFF), Color(0x0FFFFFFF)))
-private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x1FFFFFFF), Color(0x14FFFFFF)))
+private val GlassFill = Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x0FFFFFFF), Color(0x0AFFFFFF)))
+private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF)))
 private val GlassEdge = Brush.linearGradient(
-    listOf(Color(0x8CFFFFFF), Color(0x1AFFFFFF), Color(0x0DFFFFFF), Color(0x4DFFFFFF)),
+    listOf(Color(0x59FFFFFF), Color(0x14FFFFFF), Color(0x0AFFFFFF), Color(0x33FFFFFF)),
     start = Offset.Zero, end = Offset.Infinite,
 )
 
@@ -40,7 +40,7 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = f
         .drawWithContent {
             drawContent()
             // мягкий блик — как свет на изогнутом стекле
-            drawRect(Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color.Transparent), endY = size.height * 0.45f))
+            drawRect(Brush.verticalGradient(listOf(Color(0x14FFFFFF), Color.Transparent), endY = size.height * 0.45f))
         }
         .border(1.dp, GlassEdge, shape)
 
