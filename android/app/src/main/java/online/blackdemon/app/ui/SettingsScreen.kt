@@ -293,7 +293,7 @@ private fun NavRow(icon: ImageVector, title: String, value: String?, onClick: ()
 private fun Pill(text: String, m: Modifier = Modifier, filled: Boolean = false, onClick: () -> Unit) {
     Box(
         m.height(44.dp).clip(RoundedCornerShape(14.dp))
-            .then(if (filled) Modifier.background(BDColors.Glow) else Modifier.background(Color(0x14FFFFFF)).border(1.dp, Color(0x29FFFFFF), RoundedCornerShape(14.dp)))
+            .then(if (filled) Modifier.liquidPill(RoundedCornerShape(14.dp)) else Modifier.background(Color(0x14FFFFFF)).border(1.dp, Color(0x29FFFFFF), RoundedCornerShape(14.dp)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = if (filled) BDColors.OnGold else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }

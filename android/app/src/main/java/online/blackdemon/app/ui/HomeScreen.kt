@@ -104,7 +104,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     HornetPlate()
                 }
                 Box(
-                    Modifier.size(width = 46.dp, height = 42.dp).glass(HexCardShape(12.dp)).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) },
+                    Modifier.size(44.dp).glass(CircleShape).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(21.dp), tint = BDColors.Gold)
@@ -114,38 +114,60 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             s.update?.let { u -> UpdateBanner(u.versionName, u.changelog, s.updateProgress) { vm.installUpdate() } }
             s.error?.let { ErrorBanner(it) { vm.dismissError() } }
 
-            RankCard(s) { open(Screen.PLANS) }
-            StatCards(s)
-
-            // ── таймер и состояние
-            Text(
-                if (s.connected && s.connectedAt != null) elapsed(now - s.connectedAt) else "00:00:00",
-                color = if (s.connected) Color.White else Color(0x66FFFFFF), fontSize = 42.sp, fontWeight = FontWeight.Light,
-                letterSpacing = 1.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-            )
-            Text(
-                when (s.status) {
-                    "connected" -> "Ты под щитом" + (if (s.selected.isEmpty()) "" else " · Гнездо " + groupTitle(s.selected)) +
-                        (onlineOf(s, s.selected)?.let { " · в рое $it" } ?: "")
-                    "connecting" -> "Рой вылетает…"
-                    else -> "Щит опущен · нажми, чтобы укрыться"
-                },
-                color = if (s.connected) BDColors.Gold else BDColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (s.whitelistMode && s.connected) {
-                Spacer(Modifier.height(6.dp))
-                Hint(Icons.Outlined.Shield, "Белые списки оператора — работаем через защищённый мост")
+            val live = s.status != "stopped"
+            val acc = s.account
+            val expired = (acc != null && !acc.active) || s.subInfo.expired
+            // Пока щит опущен — ничего лишнего: только логотип, щит и подсказка.
+            // Подписка истекла — карточку ранга показываем всегда, это главное действие.
+            androidx.compose.animation.AnimatedVisibility(live || expired,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+                RankCard(s) { open(Screen.PLANS) }
+            }
+            androidx.compose.animation.AnimatedVisibility(live,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+                Column {
+                    StatCards(s)
+                    Text(
+                        if (s.connected && s.connectedAt != null) elapsed(now - s.connectedAt) else "00:00:00",
+                        color = if (s.connected) Color.White else Color(0x66FFFFFF), fontSize = 42.sp, fontWeight = FontWeight.Light,
+                        letterSpacing = 1.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    )
+                    Text(
+                        when (s.status) {
+                            "connected" -> "Ты под щитом" + (if (s.selected.isEmpty()) "" else " · Гнездо " + groupTitle(s.selected)) +
+                                (onlineOf(s, s.selected)?.let { " · в рое $it" } ?: "")
+                            else -> "Рой вылетает…"
+                        },
+                        color = if (s.connected) BDColors.Gold else BDColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (s.whitelistMode && s.connected) {
+                        Spacer(Modifier.height(6.dp))
+                        Hint(Icons.Outlined.Shield, "Белые списки оператора — работаем через защищённый мост")
+                    }
+                }
             }
 
-            // ── вращающийся глобус с кнопкой
+            // ── вращающийся глобус-улей с щитом
             GlobePower(s.status, { vm.toggle() }, Modifier.weight(1f).fillMaxWidth())
+            androidx.compose.animation.AnimatedVisibility(!live,
+                enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Коснись щита", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("рой сам найдёт самое быстрое гнездо", color = BDColors.Text2, fontSize = 13.sp)
+                }
+            }
         }
 
-        // ── круги: карусель стран (выбор лучшей — автоматически и незаметно)
-        CirclesRow(s) { g -> vm.chooseCountry(g) }
+        // ── гнёзда — появляются вместе с подключением
+        androidx.compose.animation.AnimatedVisibility(s.connected,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically()) {
+            CirclesRow(s) { g -> vm.chooseCountry(g) }
+        }
 
         // ── нижнее меню
         BottomNav(
@@ -190,7 +212,7 @@ private fun RankCard(s: UiState, onRenew: () -> Unit) {
     val days = a?.daysLeft ?: s.subInfo.expireMs?.let { ((it - System.currentTimeMillis()) / 86_400_000).toInt() }
     val active = (a?.active ?: true) && (days == null || days >= 0)
     val frac = if (days == null) 1f else (days / 30f).coerceIn(0.03f, 1f)
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(RoundedCornerShape(26.dp)).padding(horizontal = 16.dp, vertical = 13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(a?.tariff?.let { "Ранг: $it" } ?: if (active) "Ты в рое" else "Щит снят", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
@@ -201,7 +223,7 @@ private fun RankCard(s: UiState, onRenew: () -> Unit) {
                 )
             }
             Box(
-                Modifier.clip(HexCardShape(10.dp)).background(BDColors.Glow).clickable(onClick = onRenew)
+                Modifier.liquidPill().clickable(onClick = onRenew)
                     .padding(horizontal = 18.dp, vertical = 8.dp),
             ) { Text("Продлить", color = BDColors.OnGold, fontSize = 12.sp, fontWeight = FontWeight.Black) }
         }
@@ -240,7 +262,7 @@ private fun StatCards(s: UiState) {
 
 @Composable
 private fun StatCard(m: Modifier, value: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, iconTint: Color, valueColor: Color) {
-    Column(m.glass(HexCardShape(12.dp)).padding(horizontal = 16.dp, vertical = 9.dp)) {
+    Column(m.glass(RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
             Box(Modifier.size(22.dp).border(1.dp, Color(0x29FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
@@ -266,11 +288,10 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
             val ok = isUp(s, g)
             Column(
                 Modifier.width(160.dp).alpha(if (ok) 1f else 0.45f)
-                    .clip(HexCardShape(14.dp))
-                    .background(if (sel) BDColors.Red.copy(alpha = 0.18f) else Color(0x10FFD27A))
-                    .border(1.dp, if (sel) BDColors.Red.copy(alpha = 0.85f) else Color(0x24FFB300), HexCardShape(14.dp))
+                    .glass(RoundedCornerShape(24.dp), strong = sel)
+                    .then(if (sel) Modifier.border(1.2.dp, BDColors.Red.copy(alpha = 0.85f), RoundedCornerShape(24.dp)) else Modifier)
                     .clickable(enabled = ok) { choose(g) }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
             ) {
                 Text(if (g == "wl") "МОСТ" else "ГНЕЗДО ${roman(i + 1)}", color = if (sel) BDColors.OnGold else BDColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (sel) BDColors.Red else BDColors.Red.copy(alpha = 0.18f)).padding(horizontal = 7.dp, vertical = 2.dp))
@@ -302,9 +323,7 @@ private fun isUp(s: UiState, g: String): Boolean =
 private fun BottomNav(onCircles: () -> Unit, onApps: () -> Unit, onProfile: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.height(52.dp).clip(RoundedCornerShape(26.dp))
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xEB281C06), Color(0xF50E0A04))))
-                .border(1.dp, Color(0x38FFB300), RoundedCornerShape(26.dp)).padding(horizontal = 6.dp),
+            Modifier.height(56.dp).glass(RoundedCornerShape(28.dp), strong = true).padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -320,7 +339,7 @@ private fun BottomNav(onCircles: () -> Unit, onApps: () -> Unit, onProfile: () -
 private fun NavItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
-            .then(if (active) Modifier.background(BDColors.Glow) else Modifier)
+            .then(if (active) Modifier.liquidPill() else Modifier)
             .clickable(onClickLabel = label, onClick = onClick)
             .padding(horizontal = if (active) 14.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,

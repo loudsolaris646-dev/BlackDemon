@@ -236,6 +236,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { checkUpdates(manual = false) }
         viewModelScope.launch { loadPlans() }
         if (sub.link == null) return
+        // VPN не работает при запуске — прошлая сессия закончилась, таймер начнётся заново
+        if (XrayVpnService.realStatus() == "stopped") prefs.putLong("session_start", 0)
         // Быстрый запуск: подключаемся сразу по сохранённым серверам, а подписку, ноды и замеры
         // обновляем параллельно (если серверы изменятся — ядро перезапустится само).
         val canQuickStart = autoConnect && !connected && sub.nodes.isNotEmpty() && !sub.info.expired
@@ -264,7 +266,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         status = s
         when (s) {
             "connected" -> {
-                if (connectedAt == null) connectedAt = System.currentTimeMillis()
+                // Время сессии живёт в настройках: сворачивание, пересоздание экрана и внутренние
+                // переподключения (смена сети, обновление подписки) не обнуляют таймер.
+                if (connectedAt == null) {
+                    connectedAt = prefs.long("session_start").takeIf { it > 0 } ?: System.currentTimeMillis().also { prefs.putLong("session_start", it) }
+                }
                 error = null
                 viewModelScope.launch { delay(3000); measureNow() } // сразу живой пинг через ядро
             }
@@ -414,6 +420,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Кнопка питания: подключить / остановить. Остановка срабатывает в любом состоянии, даже во время подключения. */
     fun toggle() {
         if (status == "stopped" && connectJob?.isActive != true) {
+            prefs.putLong("session_start", 0)   // новая сессия — только по нажатию пользователя
             connectJob = viewModelScope.launch { connect() }
         } else {
             connectJob?.cancel(); netJob?.cancel(); routeJob?.cancel()
@@ -421,6 +428,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // ручной выбор страны действует до отключения — следующее подключение снова выбирает лучшую
             if (pinned) { pinned = false; prefs.putBool("pinned", false) }
             disconnect()
+            prefs.putLong("session_start", 0)
             status = "stopped"; connectedAt = null; publish()
         }
     }

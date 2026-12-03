@@ -26,23 +26,43 @@ import kotlin.math.sin
  * под ними — тёмный фон с медленно плывущими цветными пятнами (золото и багрянец), на которых стекло «играет».
  */
 
-private val GlassFill = Brush.verticalGradient(listOf(Color(0x1FFFD27A), Color(0x0FFFC864), Color(0x08FFB300)))
-private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x2EFFD27A), Color(0x17FFC864), Color(0x0DFFB300)))
+private val GlassFill = Brush.verticalGradient(listOf(Color(0x24FFF1D6), Color(0x10FFE0A0), Color(0x0AFFC864)))
+private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x33FFF1D6), Color(0x1AFFE0A0), Color(0x12FFC864)))
 private val GlassEdge = Brush.linearGradient(
-    listOf(Color(0x59FFD54A), Color(0x14FFB300), Color(0x0AFFB300), Color(0x33FFD54A)),
+    listOf(Color(0x8CFFFFFF), Color(0x1FFFFFFF), Color(0x0AFFFFFF), Color(0x4DFFD54A)),
     start = Offset.Zero, end = Offset.Infinite,
 )
 
 /** Стеклянная поверхность: заливка, блик в верхней части и светлая кромка. */
-fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = false): Modifier =
+/**
+ * Liquid Glass: полупрозрачная «капля» стекла.
+ *  • заливка — тёплое матовое стекло, сверху светлее;
+ *  • блик — светлая полоса по верхней трети и яркая кромка слева-сверху;
+ *  • снизу — мягкое янтарное преломление, как свет, прошедший через стекло.
+ */
+fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = false): Modifier =
     this.clip(shape)
         .background(if (strong) GlassFillStrong else GlassFill, shape)
         .drawWithContent {
+            // преломление снизу
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x1FFFB300)), startY = size.height * 0.55f))
             drawContent()
-            // мягкий блик — как свет на изогнутом стекле
-            drawRect(Brush.verticalGradient(listOf(Color(0x14FFFFFF), Color.Transparent), endY = size.height * 0.45f))
+            // блик на изогнутом стекле
+            drawRect(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x08FFFFFF), Color.Transparent), endY = size.height * 0.42f))
+            drawRect(Brush.radialGradient(listOf(Color(0x24FFFFFF), Color.Transparent),
+                center = Offset(size.width * 0.18f, 0f), radius = size.width * 0.45f))
         }
         .border(1.dp, GlassEdge, shape)
+
+/** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
+fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
+    this.clip(shape)
+        .background(Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFFFB300), Color(0xFFF09000))), shape)
+        .drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(listOf(Color(0x80FFFFFF), Color.Transparent), endY = size.height * 0.5f))
+        }
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0xCCFFF6D6), Color(0x33FF8A00))), shape)
 
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
 @Composable
