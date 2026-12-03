@@ -61,7 +61,7 @@ private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.ap
                 "ACTIVE" -> "Активна" to BDColors.Green
                 "EXPIRED" -> "Истекла" to BDColors.Orange
                 "LIMITED" -> "Ограничена" to BDColors.Yellow
-                "DISABLED" -> "Отключена" to BDColors.Red
+                "DISABLED" -> "Отключена" to BDColors.Danger
                 else -> a.status to BDColors.Text2
             }
             BDCard(Modifier.fillMaxWidth()) {

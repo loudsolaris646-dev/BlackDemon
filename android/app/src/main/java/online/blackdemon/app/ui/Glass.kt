@@ -26,10 +26,10 @@ import kotlin.math.sin
  * под ними — тёмный фон с медленно плывущими цветными пятнами (золото и багрянец), на которых стекло «играет».
  */
 
-private val GlassFill = Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x0FFFFFFF), Color(0x0AFFFFFF)))
-private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF)))
+private val GlassFill = Brush.verticalGradient(listOf(Color(0x1FFFD27A), Color(0x0FFFC864), Color(0x08FFB300)))
+private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x2EFFD27A), Color(0x17FFC864), Color(0x0DFFB300)))
 private val GlassEdge = Brush.linearGradient(
-    listOf(Color(0x59FFFFFF), Color(0x14FFFFFF), Color(0x0AFFFFFF), Color(0x33FFFFFF)),
+    listOf(Color(0x59FFD54A), Color(0x14FFB300), Color(0x0AFFB300), Color(0x33FFD54A)),
     start = Offset.Zero, end = Offset.Infinite,
 )
 
@@ -47,16 +47,16 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), strong: Boolean = f
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
 @Composable
 fun GlassBackground(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF050505))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF070604))) {
         Canvas(Modifier.fillMaxSize()) {
             fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
                 Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * 0.35f), Color.Transparent), center = Offset(cx, cy), radius = r),
                 radius = r, center = Offset(cx, cy),
             )
             val w = size.width; val h = size.height
-            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x80701006))   // жар за кнопкой
-            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x33FF2D55))
-            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x2EFF9500))
+            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x80553300))   // янтарный жар за щитом
+            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x26FFB300))
+            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x1FFF8A00))
         }
         content()
     }
@@ -72,6 +72,22 @@ val HexShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
         if (i == 0) moveTo(x, y) else lineTo(x, y)
     }
     close()
+}
+
+/** Сота-плашка: прямоугольник со скошенными боковыми углами (как у шестигранника). */
+class HexCardShape(private val cut: androidx.compose.ui.unit.Dp = 12.dp) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val c = with(density) { cut.toPx() }.coerceAtMost(size.height / 2)
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(c, 0f); lineTo(size.width - c, 0f); lineTo(size.width, size.height / 2)
+            lineTo(size.width - c, size.height); lineTo(c, size.height); lineTo(0f, size.height / 2); close()
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
 }
 
 /** Мини-график скорости. */

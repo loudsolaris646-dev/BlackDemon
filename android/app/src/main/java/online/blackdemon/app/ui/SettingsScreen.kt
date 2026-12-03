@@ -91,7 +91,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
             // ── шапка: статус и срок
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(BDColors.Red.copy(alpha = 0.28f), Color(0x14FFFFFF))))
+                    .background(Brush.linearGradient(listOf(BDColors.Red.copy(alpha = 0.22f), Color(0x0FFFD27A))))
                     .border(1.dp, BDColors.Red.copy(alpha = 0.45f), RoundedCornerShape(22.dp)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -273,7 +273,7 @@ private fun ToggleRow(title: String, sub: String, on: Boolean, set: (Boolean) ->
             Text(title, color = Color.White, fontSize = 15.sp)
             Text(sub, color = BDColors.Text2, fontSize = 12.sp)
         }
-        Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = BDColors.Red, checkedThumbColor = Color.White,
+        Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = BDColors.Red, checkedThumbColor = BDColors.OnGold,
             uncheckedTrackColor = Color(0x29FFFFFF), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent))
     }
 }
@@ -293,8 +293,8 @@ private fun NavRow(icon: ImageVector, title: String, value: String?, onClick: ()
 private fun Pill(text: String, m: Modifier = Modifier, filled: Boolean = false, onClick: () -> Unit) {
     Box(
         m.height(44.dp).clip(RoundedCornerShape(14.dp))
-            .then(if (filled) Modifier.background(BDColors.Red) else Modifier.background(Color(0x14FFFFFF)).border(1.dp, Color(0x29FFFFFF), RoundedCornerShape(14.dp)))
+            .then(if (filled) Modifier.background(BDColors.Glow) else Modifier.background(Color(0x14FFFFFF)).border(1.dp, Color(0x29FFFFFF), RoundedCornerShape(14.dp)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    ) { Text(text, color = if (filled) BDColors.OnGold else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }

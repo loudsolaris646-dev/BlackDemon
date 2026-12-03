@@ -73,7 +73,7 @@ private fun NoticeItem(n: Notice, onRemove: () -> Unit) {
         state = state,
         enableDismissFromStartToEnd = false,
         backgroundContent = {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(BDColors.Red).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(BDColors.Danger).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
                 Icon(Icons.Outlined.Delete, null, tint = Color.White)
             }
         },

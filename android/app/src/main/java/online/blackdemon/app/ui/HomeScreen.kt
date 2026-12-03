@@ -71,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,14 +97,18 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 androidx.compose.foundation.Image(
                     androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(44.dp),
                 )
-                Text(BrandName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
-                    maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(BrandName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                        maxLines = 1, softWrap = false)
+                    Spacer(Modifier.height(3.dp))
+                    HornetPlate()
+                }
                 Box(
-                    Modifier.size(42.dp).glass(CircleShape).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) },
+                    Modifier.size(width = 46.dp, height = 42.dp).glass(HexCardShape(12.dp)).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(21.dp), tint = Color.White)
-                    if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(BDColors.Red))
+                    Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(21.dp), tint = BDColors.Gold)
+                    if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(BDColors.Eye))
                 }
             }
             s.update?.let { u -> UpdateBanner(u.versionName, u.changelog, s.updateProgress) { vm.installUpdate() } }
@@ -121,11 +126,12 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             )
             Text(
                 when (s.status) {
-                    "connected" -> "Защищено · " + (if (s.selected.isEmpty()) "BlackDemon" else groupTitle(s.selected))
-                    "connecting" -> "Пробиваем путь…"
-                    else -> "Не защищено · нажми, чтобы исчезнуть"
+                    "connected" -> "Ты под щитом" + (if (s.selected.isEmpty()) "" else " · Гнездо " + groupTitle(s.selected)) +
+                        (onlineOf(s, s.selected)?.let { " · в рое $it" } ?: "")
+                    "connecting" -> "Рой вылетает…"
+                    else -> "Щит опущен · нажми, чтобы укрыться"
                 },
-                color = if (s.connected) BDColors.EmberSoft else BDColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                color = if (s.connected) BDColors.Gold else BDColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -187,20 +193,30 @@ private fun RankCard(s: UiState, onRenew: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (active) "Ранг активен" else "Ранг истёк", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(a?.tariff?.let { "Ранг: $it" } ?: if (active) "Ты в рое" else "Щит снят", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    when { !active -> "Продли, чтобы снова стать невидимым"; days != null -> "осталось ${daysWord(days)}"; else -> "без ограничения по сроку" },
+                    when { !active -> "Продли, чтобы снова встать под щит"; days != null -> "под щитом ещё ${daysWord(days)}"; else -> "без ограничения по сроку" },
                     color = BDColors.Text2, fontSize = 12.sp,
                 )
             }
             Box(
-                Modifier.clip(RoundedCornerShape(50)).background(BDColors.Red).clickable(onClick = onRenew)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) { Text("Продлить", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Modifier.clip(HexCardShape(10.dp)).background(BDColors.Glow).clickable(onClick = onRenew)
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+            ) { Text("Продлить", color = BDColors.OnGold, fontSize = 12.sp, fontWeight = FontWeight.Black) }
         }
-        Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x1AFFFFFF))) {
-            Box(Modifier.fillMaxWidth(frac).height(5.dp).clip(RoundedCornerShape(3.dp))
-                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFC8230F), BDColors.Red, Color(0xFFFF7A4D)))))
+        Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(7.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x14FFFFFF))) {
+            // осиные полосы
+            Box(Modifier.fillMaxWidth(frac).height(7.dp).clip(RoundedCornerShape(3.dp)).drawBehind {
+                drawRect(BDColors.Stripe2)
+                val w = 6.dp.toPx(); var x = -size.height
+                while (x < size.width) {
+                    drawPath(androidx.compose.ui.graphics.Path().apply {
+                        moveTo(x, size.height); lineTo(x + w, size.height); lineTo(x + w + size.height, 0f); lineTo(x + size.height, 0f); close()
+                    }, BDColors.Red)
+                    x += w * 1.8f
+                }
+            })
         }
     }
 }
@@ -224,7 +240,7 @@ private fun StatCards(s: UiState) {
 
 @Composable
 private fun StatCard(m: Modifier, value: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, iconTint: Color, valueColor: Color) {
-    Column(m.glass(RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 9.dp)) {
+    Column(m.glass(HexCardShape(12.dp)).padding(horizontal = 16.dp, vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
             Box(Modifier.size(22.dp).border(1.dp, Color(0x29FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
@@ -249,15 +265,15 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
             val ping = s.pings[g]
             val ok = isUp(s, g)
             Column(
-                Modifier.width(158.dp).alpha(if (ok) 1f else 0.45f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (sel) BDColors.Red.copy(alpha = 0.16f) else Color(0x12FFFFFF))
-                    .border(1.dp, if (sel) BDColors.Red.copy(alpha = 0.75f) else Color(0x1AFFFFFF), RoundedCornerShape(18.dp))
+                Modifier.width(160.dp).alpha(if (ok) 1f else 0.45f)
+                    .clip(HexCardShape(14.dp))
+                    .background(if (sel) BDColors.Red.copy(alpha = 0.18f) else Color(0x10FFD27A))
+                    .border(1.dp, if (sel) BDColors.Red.copy(alpha = 0.85f) else Color(0x24FFB300), HexCardShape(14.dp))
                     .clickable(enabled = ok) { choose(g) }
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
             ) {
-                Text(if (g == "wl") "Мост" else "Круг ${roman(i + 1)}", color = BDColors.EmberSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.border(1.dp, BDColors.Neon.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp))
+                Text(if (g == "wl") "МОСТ" else "ГНЕЗДО ${roman(i + 1)}", color = if (sel) BDColors.OnGold else BDColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (sel) BDColors.Red else BDColors.Red.copy(alpha = 0.18f)).padding(horizontal = 7.dp, vertical = 2.dp))
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (g != "wl") { Text(groupFlag(g), fontSize = 15.sp); Spacer(Modifier.width(6.dp)) }
                     Text(if (g == "wl") "Белые списки" else groupTitle(g), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
@@ -269,7 +285,7 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
                     Spacer(Modifier.width(5.dp))
                     val online = onlineOf(s, g)
                     Text(
-                        if (!ok) "недоступен" else listOfNotNull(ping?.let { "$it мс" }, online?.let { "$it онлайн" }).joinToString(" · ").ifEmpty { "…" },
+                        if (!ok) "недоступен" else listOfNotNull(ping?.let { "$it мс" }, online?.let { "$it в рое" }).joinToString(" · ").ifEmpty { "…" },
                         color = c, fontSize = 11.5.sp, maxLines = 1,
                     )
                 }
@@ -287,13 +303,13 @@ private fun BottomNav(onCircles: () -> Unit, onApps: () -> Unit, onProfile: () -
     Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier.height(52.dp).clip(RoundedCornerShape(26.dp))
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xE62A100C), Color(0xF2120908))))
-                .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(26.dp)).padding(horizontal = 6.dp),
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xEB281C06), Color(0xF50E0A04))))
+                .border(1.dp, Color(0x38FFB300), RoundedCornerShape(26.dp)).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            NavItem(Icons.Outlined.Home, "Главная", true) {}
-            NavItem(Icons.Outlined.Language, "Круги", false, onCircles)
+            NavItem(Icons.Outlined.Shield, "Щит", true) {}
+            NavItem(Icons.Outlined.Language, "Гнёзда", false, onCircles)
             NavItem(Icons.Outlined.Apps, "Без VPN", false, onApps)
             NavItem(Icons.Outlined.Person, "Профиль", false, onProfile)
         }
@@ -304,15 +320,15 @@ private fun BottomNav(onCircles: () -> Unit, onApps: () -> Unit, onProfile: () -
 private fun NavItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
-            .then(if (active) Modifier.background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFFF2D55), BDColors.Red, Color(0xFFFF7A3D)))) else Modifier)
+            .then(if (active) Modifier.background(BDColors.Glow) else Modifier)
             .clickable(onClickLabel = label, onClick = onClick)
             .padding(horizontal = if (active) 14.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, label, Modifier.size(20.dp), tint = if (active) Color.White else BDColors.Text2)
+        Icon(icon, label, Modifier.size(20.dp), tint = if (active) BDColors.OnGold else BDColors.Text2)
         if (active) {
             Spacer(Modifier.width(6.dp))
-            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(label, color = BDColors.OnGold, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
         }
     }
 }
@@ -483,11 +499,11 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
     }
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Круги", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Text("Гнёзда", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
 
         }
         Text(
-            "Выбери круг или просто подключайся — демон сам знает дорогу.",
+            "Выбери гнездо или просто жми щит — рой сам найдёт дорогу.",
             color = BDColors.Text2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
         )
         LazyColumn(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -511,7 +527,7 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                     Text(groupFlag(g), fontSize = 26.sp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${roman(s.groups.indexOf(g) + 1)} · ${groupTitle(g)}", fontWeight = FontWeight.SemiBold)
+                        Text("Гнездо ${roman(s.groups.indexOf(g) + 1)} · ${groupTitle(g)}", fontWeight = FontWeight.SemiBold)
                         if (sub.isNotEmpty()) Text(sub, color = BDColors.Text2, fontSize = 12.sp)
                     }
                     PingLive(s.pings[g], measured = s.pings.containsKey(g), bars = true)
