@@ -90,7 +90,9 @@ object PanelApi {
             },
             plans = (0 until (plans?.length() ?: 0)).map {
                 val p = plans!!.getJSONObject(it)
-                Plan(p.optString("code"), p.optString("title"), p.optInt("days"), p.optInt("stars"), p.optString("url"))
+                Plan(p.optString("code"), p.optString("title"), p.optInt("days"), p.optInt("stars"), p.optString("url"),
+                    p.optInt("per_month"), p.optInt("discount"),
+                    rub = p.optInt("price_rub", p.optInt("rub")), yoomoneyUrl = p.optString("yoomoney_url"))
             },
             renewUrl = j.optString("renew_url", BD.BOT_URL),
             balance = balanceOf(j),
@@ -114,8 +116,8 @@ object PanelApi {
     }
 
     /** Тарифы из бота (GET /v1/plans). null — API недоступно. */
-    suspend fun plans(): List<Plan>? {
-        val (code, body) = get("/v1/plans", null)
+    suspend fun plans(sub: String? = null): List<Plan>? {
+        val (code, body) = get("/v1/plans", sub)  // с ключом сервер добавляет ссылку оплаты ЮMoney
         if (code != 200) return null
         val arr = runCatching { JSONObject(body).optJSONArray("plans") }.getOrNull() ?: return null
         return (0 until arr.length()).map {

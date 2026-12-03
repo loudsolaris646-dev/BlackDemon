@@ -821,7 +821,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun loadPlansNow() = viewModelScope.launch { loadPlans() }
 
     private suspend fun loadPlans() {
-        PanelApi.plans()?.let { plans = it; publish() }
+        PanelApi.plans(sub.link?.shortId)?.let { plans = it; publish() }
     }
     fun installUpdate() = viewModelScope.launch {
         val u = update ?: return@launch
