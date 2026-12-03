@@ -1,0 +1,292 @@
+"""
+Telegram-бот BlackDemon в стиле «Затмение» — напрямую через Bot API (long polling), без сторонних библиотек.
+
+Меню: 🌑 Профиль · 🔥 Ранги · 📲 Приложение · 💳 Баланс · 🆘 Поддержка
+Оплата: звёзды Telegram (XTR), картой через ЮMoney, с баланса.
+Админ: /stats, /broadcast <текст>, /give <tg_id> <дней>, /addbal <tg_id> <₽>
+"""
+import asyncio
+import html
+import json
+import logging
+import secrets
+
+from . import config, db, remna, service
+from .service import tg_call
+
+log = logging.getLogger("blackdemon.bot")
+
+
+def kb(rows: list[list[tuple[str, str]]]) -> dict:
+    """Инлайн-клавиатура: ("текст", "cb:данные") или ("текст", "https://ссылка")."""
+    return {"inline_keyboard": [[{"text": t, **({"url": d} if d.startswith(("http", "tg:")) else {"callback_data": d})}
+                                 for t, d in row] for row in rows]}
+
+
+MENU = kb([
+    [("🌑 Профиль", "profile"), ("🔥 Ранги", "plans")],
+    [("📲 Приложение", "app"), ("💳 Баланс", "balance")],
+    [("🆘 Поддержка", config.SUPPORT_URL)],
+])
+BACK = [("← В меню", "menu")]
+
+
+def gb(b: int) -> str:
+    return f"{b / 1073741824:.1f} ГБ"
+
+
+async def latest_version() -> str:
+    try:
+        m = json.loads((config.DATA_DIR / "apk" / "latest.json").read_text())
+        return f"{m.get('versionName')} (сборка {m.get('versionCode')})"
+    except (OSError, ValueError):
+        return "—"
+
+
+# ── экраны ────────────────────────────────────────────────────
+
+async def screen_menu(u: dict) -> tuple[str, dict]:
+    days = remna.days_left(u)
+    state = "🌑 <b>Ты в тени.</b>" if remna.status(u) == "ACTIVE" else "☀️ <b>Ты на виду.</b>"
+    left = "без ограничения по сроку" if days is None else f"в тени ещё <b>{days}</b> дн."
+    return (f"<b>B L A C K D E M O N</b>\n<i>Мир светит. Тебя не видно.</i>\n\n{state}\n{left}\n\n"
+            f"Выбери, что нужно 👇"), MENU
+
+
+async def screen_profile(u: dict) -> tuple[str, dict]:
+    acc = service.account(u)
+    days = remna.days_left(u)
+    used, limit = remna.used_bytes(u), remna.limit_bytes(u)
+    text = (
+        "🌑 <b>Профиль</b>\n\n"
+        f"💰 Баланс: <b>{acc['balance']} ₽</b>\n"
+        f"🔥 Ранг: <b>{html.escape(service.tariff_title(acc, u))}</b>\n"
+        f"⏳ Дней осталось: <b>{'∞' if days is None else days}</b>\n"
+        f"📊 Трафик: <b>{gb(used)}</b> из {gb(limit) if limit else '∞'}\n\n"
+        "🔐 <b>Личный кабинет</b>\n"
+        f"Логин: <code>{acc['login']}</code>\n"
+        f"Пароль: <tg-spoiler><code>{html.escape(service.password(acc))}</code></tg-spoiler>\n"
+        f"Вход: {config.SITE_URL}/cabinet\n\n"
+        f"🔗 Ссылка подписки:\n<code>{remna.sub_url(u)}</code>\n\n"
+        f"📲 Актуальная версия приложения: {await latest_version()}"
+    )
+    return text, kb([
+        [("🔥 Продлить", "plans"), ("💳 Пополнить", "balance")],
+        [("🖥 Кабинет", f"{config.SITE_URL}/cabinet"), ("📲 В приложение", f"{config.APP_URL}/import/{u.get('shortUuid')}")],
+        BACK,
+    ])
+
+
+async def screen_plans(u: dict) -> tuple[str, dict]:
+    lines = ["🔥 <b>Ранги</b>\nНовый срок добавляется к текущему.\n"]
+    rows = []
+    for p in config.PLANS:
+        disc = f" · −{p['discount']}%" if p["discount"] else ""
+        lines.append(f"<b>{html.escape(p['title'])}</b> — {p['rub']} ₽ / {p['stars']} ⭐{disc}")
+        rows.append([(f"{p['title']} · {p['rub']} ₽", f"plan:{p['code']}")])
+    rows.append(BACK)
+    return "\n".join(lines), kb(rows)
+
+
+async def screen_plan(u: dict, code: str) -> tuple[str, dict]:
+    p = config.plan(code)
+    if not p:
+        return await screen_plans(u)
+    acc = service.account(u)
+    rows = [[(f"⭐ Звёздами · {p['stars']} ⭐", f"stars:{code}")]]
+    ym = service.ym_link(f"p:{acc['panel_id']}:{code}:{secrets.token_hex(3)}", p["rub"], f"BlackDemon · {p['title']}")
+    if ym:
+        rows.append([(f"💳 Картой (ЮMoney) · {p['rub']} ₽", ym)])
+    if acc["balance"] >= p["rub"]:
+        rows.append([(f"💰 С баланса · {p['rub']} ₽", f"bal:{code}")])
+    rows.append([("← Ранги", "plans")])
+    return (f"🔥 <b>{html.escape(p['title'])}</b>\n{p['days']} дней тени.\n\n"
+            f"Цена: <b>{p['rub']} ₽</b> или <b>{p['stars']} ⭐</b>\nБаланс: {acc['balance']} ₽\n\nКак оплатить?"), kb(rows)
+
+
+async def screen_balance(u: dict) -> tuple[str, dict]:
+    acc = service.account(u)
+    rows = []
+    links = [(s, service.ym_link(f"t:{acc['panel_id']}:{secrets.token_hex(3)}", s, "BlackDemon · баланс")) for s in (100, 300, 500, 1000)]
+    if links[0][1]:
+        rows.append([(f"{s} ₽", l) for s, l in links[:2]])
+        rows.append([(f"{s} ₽", l) for s, l in links[2:]])
+    rows.append(BACK)
+    note = "Пополни картой через ЮMoney — деньги зачислятся автоматически." if links[0][1] else "Пополнение картой скоро появится."
+    return f"💳 <b>Баланс: {acc['balance']} ₽</b>\n\n{note}\nС баланса можно оплатить любой ранг.", kb(rows)
+
+
+async def screen_app(u: dict) -> tuple[str, dict]:
+    return (f"📲 <b>Приложение BlackDemon</b>\nВерсия: {await latest_version()}\n\n"
+            "1. Скачай и установи приложение.\n2. Нажми «Добавить подписку» — она подключится в одно касание.\n"
+            "3. Коснись солнца — и ты в тени."), kb([
+        [("⬇️ Скачать для Android", f"{config.APP_URL}/downloads/blackdemon-latest.apk")],
+        [("➕ Добавить подписку", f"{config.APP_URL}/import/{u.get('shortUuid')}")],
+        [("🔗 Ссылка для других клиентов", "sublink")],
+        BACK,
+    ])
+
+
+SCREENS = {"menu": screen_menu, "profile": screen_profile, "plans": screen_plans, "balance": screen_balance, "app": screen_app}
+
+
+# ── обработка апдейтов ───────────────────────────────────────
+
+async def show(chat_id: int, screen: tuple[str, dict], edit_id: int | None = None):
+    text, markup = screen
+    if edit_id:
+        r = await tg_call("editMessageText", {"chat_id": chat_id, "message_id": edit_id, "text": text, "parse_mode": "HTML",
+                                               "reply_markup": markup, "disable_web_page_preview": True})
+        if r and r.get("ok"):
+            return
+    await service.tg_send(chat_id, text, reply_markup=markup)
+
+
+async def send_invoice(chat_id: int, u: dict, code: str):
+    p = config.plan(code)
+    if not p:
+        return
+    await tg_call("sendInvoice", {
+        "chat_id": chat_id, "title": f"BlackDemon · {p['title']}", "description": f"{p['days']} дней тени. Срок добавится к текущему.",
+        "payload": f"plan:{remna.uid(u)}:{code}", "currency": "XTR", "provider_token": "",
+        "prices": [{"label": p["title"], "amount": p["stars"]}],
+    })
+
+
+async def on_message(m: dict):
+    chat = m["chat"]["id"]
+    frm = m.get("from") or {}
+    tg = frm.get("id")
+    text = (m.get("text") or "").strip()
+
+    if "successful_payment" in m:
+        sp = m["successful_payment"]
+        _, pid, code = sp["invoice_payload"].split(":")
+        u = await remna.user_by_id(int(pid))
+        if u:
+            await service.apply_plan(u, code, "stars", sp["total_amount"], "XTR", "tg:" + sp["telegram_payment_charge_id"])
+        return
+
+    if tg in config.ADMIN_IDS and text.startswith("/"):
+        if await admin(chat, text):
+            return
+
+    u = await service.user_for_tg(tg, frm.get("username"))
+    if text.startswith("/start"):
+        arg = text.split(maxsplit=1)[1] if " " in text else ""
+        if arg.startswith("buy_"):
+            return await show(chat, await screen_plan(u, arg[4:]))
+        if arg == "renew":
+            return await show(chat, await screen_plans(u))
+        return await show(chat, await screen_menu(u))
+    if text in ("/profile", "/me"):
+        return await show(chat, await screen_profile(u))
+    if text == "/plans":
+        return await show(chat, await screen_plans(u))
+    await show(chat, await screen_menu(u))
+
+
+async def on_callback(c: dict):
+    tg = c["from"]["id"]
+    data = c.get("data") or ""
+    msg = c.get("message") or {}
+    chat, mid = msg.get("chat", {}).get("id", tg), msg.get("message_id")
+    await tg_call("answerCallbackQuery", {"callback_query_id": c["id"]})
+    u = await service.user_for_tg(tg, c["from"].get("username"))
+    if data in SCREENS:
+        return await show(chat, await SCREENS[data](u), mid)
+    if data.startswith("plan:"):
+        return await show(chat, await screen_plan(u, data[5:]), mid)
+    if data.startswith("stars:"):
+        return await send_invoice(chat, u, data[6:])
+    if data.startswith("bal:"):
+        ok, text = await service.buy_from_balance(u, data[4:])
+        await service.tg_send(chat, ("🌑 " if ok else "⚠️ ") + text)
+        return await show(chat, await screen_profile(await remna.user_by_id(remna.uid(u))))
+    if data == "sublink":
+        return await service.tg_send(chat, f"🔗 Подписка (v2rayNG, Hiddify, Streisand и др.):\n<code>{remna.sub_url(u)}</code>")
+
+
+async def on_pre_checkout(q: dict):
+    ok = q.get("currency") == "XTR" and q.get("invoice_payload", "").startswith("plan:")
+    await tg_call("answerPreCheckoutQuery", {"pre_checkout_query_id": q["id"], "ok": ok,
+                                             **({} if ok else {"error_message": "Платёж не распознан"})})
+
+
+async def admin(chat: int, text: str) -> bool:
+    cmd, *args = text.split(maxsplit=1)
+    rest = args[0] if args else ""
+    if cmd == "/stats":
+        n = db.one("SELECT COUNT(*) c FROM accounts")["c"]
+        pays = db.one("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN currency='RUB' THEN amount END),0) r, "
+                      "COALESCE(SUM(CASE WHEN currency='XTR' THEN amount END),0) s FROM payments WHERE kind='plan'")
+        await service.tg_send(chat, f"📊 Аккаунтов: {n}\nОплат: {pays['c']} · {pays['r']} ₽ · {pays['s']} ⭐")
+        return True
+    if cmd == "/broadcast" and rest:
+        title, _, body = rest.partition("\n")
+        db.ex("INSERT INTO notices(title,body,level,created_at) VALUES(?,?,?,?)", title.strip(), body.strip() or title.strip(), "info", db.now())
+        ids = [r["tg_id"] for r in db.q("SELECT DISTINCT tg_id FROM accounts WHERE tg_id IS NOT NULL")]
+        sent = 0
+        for i in ids:
+            r = await service.tg_send(i, f"🌑 <b>{html.escape(title.strip())}</b>\n{html.escape(body.strip())}")
+            sent += bool(r and r.get("ok"))
+            await asyncio.sleep(0.05)
+        await service.tg_send(chat, f"Отправлено: {sent} из {len(ids)}. В приложении появится в уведомлениях.")
+        return True
+    if cmd == "/give" and rest:
+        tg, days = rest.split()[:2]
+        u = await service.user_for_tg(int(tg))
+        await remna.extend(u, int(days))
+        await service.tg_send(chat, f"✅ +{days} дн. пользователю {tg}")
+        await service.tg_send(int(tg), f"🎁 Тебе добавлено <b>{days}</b> дн. тени.")
+        return True
+    if cmd == "/addbal" and rest:
+        tg, rub = rest.split()[:2]
+        u = await service.user_for_tg(int(tg))
+        service.account(u, int(tg))
+        await service.topup(remna.uid(u), int(rub), "admin", f"admin:{tg}:{secrets.token_hex(4)}")
+        await service.tg_send(chat, f"✅ +{rub} ₽ на баланс {tg}")
+        return True
+    return False
+
+
+async def handle(upd: dict):
+    try:
+        if "message" in upd:
+            await on_message(upd["message"])
+        elif "callback_query" in upd:
+            await on_callback(upd["callback_query"])
+        elif "pre_checkout_query" in upd:
+            await on_pre_checkout(upd["pre_checkout_query"])
+    except Exception:  # noqa: BLE001
+        log.exception("update %s", upd.get("update_id"))
+        chat = (upd.get("message") or {}).get("chat", {}).get("id") or (upd.get("callback_query") or {}).get("from", {}).get("id")
+        if chat:
+            await service.tg_send(chat, "⚠️ Тень дрогнула — попробуй ещё раз через минуту.")
+
+
+async def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    db.conn()
+    # если раньше бот работал через вебхук — снимаем его, иначе getUpdates не получит сообщений
+    await tg_call("deleteWebhook", {"drop_pending_updates": False})
+    await tg_call("setMyCommands", {"commands": [
+        {"command": "start", "description": "Меню"}, {"command": "profile", "description": "Профиль"},
+        {"command": "plans", "description": "Ранги и оплата"}]})
+    await tg_call("setMyDescription", {"description": "BlackDemon — мир светит, тебя не видно. Быстрый VPN без логов."})
+    offset = int(db.kv_get("tg_offset", "0"))
+    log.info("бот запущен")
+    while True:
+        r = await tg_call("getUpdates", {"offset": offset, "timeout": 30,
+                                          "allowed_updates": ["message", "callback_query", "pre_checkout_query"]})
+        if not r or not r.get("ok"):
+            await asyncio.sleep(3)
+            continue
+        for upd in r["result"]:
+            offset = upd["update_id"] + 1
+            db.kv_set("tg_offset", str(offset))
+            asyncio.create_task(handle(upd))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

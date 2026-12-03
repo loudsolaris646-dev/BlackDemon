@@ -1,0 +1,75 @@
+{% extends "base.html" %}{% block title %}Кабинет — BlackDemon{% endblock %}
+{% block navbtn %}<a class="btn ghost small" href="/cabinet/logout">Выйти</a>{% endblock %}
+{% block body %}
+{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+{% if paid %}<div class="msg">Платёж принят — подписка продлится в течение минуты.</div>{% endif %}
+<div class="glass card" style="padding:26px;display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+  <img src="/static/eclipse.svg" style="width:84px" alt="">
+  <div style="flex:1;min-width:220px">
+    <div class="caps">{% if status == 'ACTIVE' %}Ты в тени{% else %}Ты на виду{% endif %}</div>
+    <div style="font-size:26px;font-weight:800">{{ tariff }}</div>
+    <div style="color:var(--pink)">{% if days is none %}без ограничения по сроку{% else %}осталось {{ days }} дн.{% endif %}</div>
+  </div>
+  <a class="btn" href="#ranks">Продлить</a>
+</div>
+
+<div class="cols" style="margin-top:16px">
+ <div class="glass card">
+  <div class="caps" style="margin-bottom:6px">Подписка</div>
+  <div class="row"><span class="k">Баланс</span><span class="v">{{ acc.balance }} ₽</span></div>
+  <div class="row"><span class="k">Ранг</span><span class="v">{{ tariff }}</span></div>
+  <div class="row"><span class="k">Дней осталось</span><span class="v">{{ '∞' if days is none else days }}</span></div>
+  <div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span class="k">Трафик</span>
+    <span class="v">{{ '%.1f'|format(used/1073741824) }} ГБ / {% if limit %}{{ '%.0f'|format(limit/1073741824) }} ГБ{% else %}∞{% endif %}</span></div>
+    {% if limit %}<div class="bar"><i style="width:{{ [100, (used*100/limit)|round]|min }}%"></i></div>{% endif %}</div>
+  <div class="row"><span class="k">Ссылка подписки</span><button class="copy" onclick="cp('{{ sub }}',this)">Скопировать</button></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+    <a class="btn small" href="{{ import_url }}">Открыть в приложении</a>
+    <a class="btn ghost small" href="{{ app }}">Скачать приложение</a>
+  </div>
+ </div>
+ <div class="glass card">
+  <div class="caps" style="margin-bottom:6px">Вход в кабинет</div>
+  <div class="row"><span class="k">Логин</span><span class="v">{{ acc.login }}</span></div>
+  <div class="row"><span class="k">Пароль</span><span class="v"><span id="pw" style="filter:blur(5px);cursor:pointer" onclick="this.style.filter='none'">{{ password }}</span></span></div>
+  <form method="post" action="/cabinet/password" style="margin-top:10px">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Новый пароль</label><input name="new" type="password" minlength="6" autocomplete="new-password" required>
+    <button class="btn ghost small" style="margin-top:10px">Сменить пароль</button>
+  </form>
+ </div>
+</div>
+
+<h2 id="ranks" style="margin:34px 0 4px">Ранги</h2>
+<p style="color:var(--mut);margin:0">Новый срок добавляется к текущему. Оплата картой через ЮMoney, звёздами Telegram в боте или с баланса.</p>
+<div class="grid">
+{% for p in plans %}
+ <div class="glass card">
+  {% if p.discount %}<span class="badge">−{{ p.discount }}%</span>{% endif %}
+  <h3 style="margin-top:8px">{{ p.title }}</h3>
+  <div class="price">{{ p.rub }} ₽</div>
+  <p>{{ p.days }} дней · <span class="stars">{{ p.stars }} ⭐</span></p>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
+   {% if p.ym %}<a class="btn small" href="{{ p.ym }}">Картой · ЮMoney</a>{% endif %}
+   <a class="btn ghost small" href="{{ bot }}?start=buy_{{ p.code }}">Звёздами в боте</a>
+   {% if acc.balance >= p.rub %}<form method="post" action="/cabinet/buy"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ p.code }}"><button class="btn ghost small" style="width:100%">С баланса</button></form>{% endif %}
+  </div>
+ </div>
+{% endfor %}
+</div>
+
+<div class="cols">
+ <div class="glass card">
+  <div class="caps" style="margin-bottom:8px">Пополнить баланс</div>
+  {% if topups[0][1] %}<div style="display:flex;gap:8px;flex-wrap:wrap">{% for s, link in topups %}<a class="btn ghost small" href="{{ link }}">{{ s }} ₽</a>{% endfor %}</div>
+  {% else %}<p style="color:var(--mut)">Оплата картой скоро появится. Пока — звёздами в <a href="{{ bot }}">боте</a>.</p>{% endif %}
+ </div>
+ <div class="glass card">
+  <div class="caps" style="margin-bottom:6px">Устройства · {{ devices|length }} из {{ user.hwidDeviceLimit or 3 }}</div>
+  {% for d in devices %}
+   <div class="row"><span>{{ d.deviceModel or d.platform or 'Устройство' }} <span class="k" style="font-size:12px">{{ d.osVersion or '' }}</span></span>
+   <form method="post" action="/cabinet/device"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="hwid" value="{{ d.hwid }}"><button class="copy">Отвязать</button></form></div>
+  {% else %}<p style="color:var(--mut)">Пока ни одного устройства.</p>{% endfor %}
+ </div>
+</div>
+{% endblock %}

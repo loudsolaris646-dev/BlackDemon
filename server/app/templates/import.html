@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Добавить подписку — BlackDemon{% endblock %}
+{% block body %}
+<section class="hero">
+  <div class="ecl" style="width:min(220px,60vw)"><img src="/static/eclipse.svg" alt=""></div>
+  <h1 style="font-size:38px">Уйти в тень</h1>
+  <p class="lead">Нажми кнопку — подписка добавится в приложение BlackDemon.</p>
+  <a class="btn" id="open" href="blackdemon://import/{{ sid }}">Открыть в приложении</a>
+  <p style="margin-top:18px"><a href="/downloads/blackdemon-latest.apk">Нет приложения? Скачать APK</a></p>
+</section>
+<script>setTimeout(()=>{location.href='blackdemon://import/{{ sid }}'},300)</script>
+{% endblock %}

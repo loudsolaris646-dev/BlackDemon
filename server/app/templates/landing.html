@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block body %}
+<section class="hero">
+  <div class="ecl"><img src="/static/eclipse.svg" alt="Затмение BlackDemon"></div>
+  <div class="caps">Мир светит · тебя не видно</div>
+  <h1>Уйди в тень<br>за одно касание</h1>
+  <p class="lead">BlackDemon прячет твой трафик, обходит блокировки и сам выбирает самый быстрый портал. Без логов, без настроек.</p>
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+    <a class="btn" href="{{ app }}">Скачать для Android</a>
+    <a class="btn ghost" href="{{ bot }}">Получить доступ в боте</a>
+  </div>
+</section>
+<div class="grid">
+  <div class="card glass"><h3>🌑 Невидимость</h3><p>Современные протоколы маскируют трафик — сеть видит обычный HTTPS.</p></div>
+  <div class="card glass"><h3>⚡ Скорость</h3><p>Два ядра (sing-box и Xray) и автовыбор портала по пингу, скорости и нагрузке.</p></div>
+  <div class="card glass"><h3>🔓 Свободный мир</h3><p>Обход белых списков мобильных операторов и блокировок сайтов.</p></div>
+  <div class="card glass"><h3>📲 Одно касание</h3><p>Подписка обновляется сама, приложение само знает лучший путь.</p></div>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+# HTTPS-сертификаты Let's Encrypt выпускаются автоматически.
+{
+	email {$ACME_EMAIL}
+}
+
+blackdemon.online, www.blackdemon.online {
+	encode zstd gzip
+	reverse_proxy web:8000
+}
+
+api.layersync.online {
+	encode zstd gzip
+	reverse_proxy web:8000
+}
+
+app.blackdemon.online {
+	encode zstd gzip
+	reverse_proxy web:8000
+}
+
+# sub.layersync.online — подписки. Сейчас они отдаются панелью Remnawave на её сервере.
+# Если хочешь, чтобы домен смотрел на этот VDS, раскомментируй блок и задай SUB_UPSTREAM
+# (адрес страницы подписок панели, например https://srv-data-sync.pro:443 или http://IP_панели:3010).
+# Пока блок закомментирован — НЕ переводи DNS sub.layersync.online на этот сервер.
+#
+# sub.layersync.online {
+# 	reverse_proxy {$SUB_UPSTREAM} {
+# 		header_up Host {upstream_hostport}
+# 		header_up X-Forwarded-Proto https
+# 	}
+# }
