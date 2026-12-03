@@ -8,7 +8,9 @@ import org.json.JSONObject
 
 data class Device(val hwid: String, val model: String, val platform: String, val osVersion: String, val addedAt: String?)
 data class Plan(val code: String, val title: String, val days: Int, val stars: Int, val url: String,
-                val perMonth: Int = 0, val discount: Int = 0)
+                val perMonth: Int = 0, val discount: Int = 0,
+                val rub: Int = 0,               // цена в рублях для оплаты картой через ЮMoney
+                val yoomoneyUrl: String = "")   // готовая ссылка оплаты от сервера (приоритетнее)
 
 /** Аккаунт из панели Remnawave (через api.layersync.online). */
 data class Account(
@@ -119,7 +121,8 @@ object PanelApi {
         return (0 until arr.length()).map {
             val p = arr.getJSONObject(it)
             Plan(p.optString("code"), p.optString("title"), p.optInt("days"), p.optInt("price"), p.optString("buy_url"),
-                p.optInt("per_month"), p.optInt("discount"))
+                p.optInt("per_month"), p.optInt("discount"),
+                rub = p.optInt("price_rub", p.optInt("rub")), yoomoneyUrl = p.optString("yoomoney_url"))
         }.takeIf { it.isNotEmpty() }
     }
 

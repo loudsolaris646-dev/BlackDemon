@@ -276,7 +276,7 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
     androidx.compose.foundation.lazy.LazyRow(
         Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(s.groups.size) { i ->
             val g = s.groups[i]
@@ -284,17 +284,17 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
             val ping = s.pings[g]
             val ok = isUp(s, g)
             Column(
-                Modifier.width(160.dp).alpha(if (ok) 1f else 0.45f)
-                    .glass(RoundedCornerShape(24.dp), strong = sel)
-                    .then(if (sel) Modifier.border(1.2.dp, BDColors.Red.copy(alpha = 0.85f), RoundedCornerShape(24.dp)) else Modifier)
+                Modifier.width(118.dp).alpha(if (ok) 1f else 0.45f)
+                    .glass(RoundedCornerShape(18.dp), strong = sel)
+                    .then(if (sel) Modifier.border(1.2.dp, BDColors.Red.copy(alpha = 0.85f), RoundedCornerShape(18.dp)) else Modifier)
                     .clickable(enabled = ok) { choose(g) }
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
             ) {
-                Text(if (g == "wl") "МОСТ" else "ПОРТАЛ ${roman(i + 1)}", color = if (sel) BDColors.OnGold else BDColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black,
+                Text(if (g == "wl") "МОСТ" else "ПОРТАЛ ${roman(i + 1)}", color = if (sel) BDColors.OnGold else BDColors.Gold, fontSize = 8.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (sel) BDColors.Red else BDColors.Red.copy(alpha = 0.18f)).padding(horizontal = 7.dp, vertical = 2.dp))
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (g != "wl") { Text(groupFlag(g), fontSize = 15.sp); Spacer(Modifier.width(6.dp)) }
-                    Text(if (g == "wl") "Белые списки" else groupTitle(g), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (g != "wl") { Text(groupFlag(g), fontSize = 12.sp); Spacer(Modifier.width(4.dp)) }
+                    Text(if (g == "wl") "Мост" else groupTitle(g), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -303,8 +303,8 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
                     Spacer(Modifier.width(5.dp))
                     val online = onlineOf(s, g)
                     Text(
-                        if (!ok) "недоступен" else listOfNotNull(ping?.let { "$it мс" }, online?.let { "$it в тени" }).joinToString(" · ").ifEmpty { "…" },
-                        color = c, fontSize = 11.5.sp, maxLines = 1,
+                        if (!ok) "недоступен" else ping?.let { "$it мс" } ?: "…",
+                        color = c, fontSize = 10.5.sp, maxLines = 1,
                     )
                 }
             }
