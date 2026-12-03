@@ -117,8 +117,10 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
             drawCircle(Color(0xFFFFF2F5).copy(alpha = 0.6f + 0.4f * corona), r * 1.01f, c, style = Stroke((2f + 1.5f * corona).dp.toPx()))
 
             // тень демона наползает слева направо
-            val shift = (1f - cover) * r * 2.25f
-            drawDemon(Offset(c.x - shift, c.y), r, cover, if (busy) pulse else 1f)
+            // в покое тень спрятана за краем — появляется только при нажатии
+            val shift = (1f - cover) * r * 3.2f
+            if (cover > 0.01f) drawDemon(Offset(c.x - shift, c.y), r, cover, if (busy) pulse else 1f)
+            else drawPower(c, r)
         }
         // кликабельная область — диск
         Box(
@@ -165,6 +167,15 @@ private fun DrawScope.drawDemon(m: Offset, r: Float, cover: Float, eyePulse: Flo
     drawArc(Color.White.copy(alpha = 0.28f), -50f, 280f, false, Offset(pc.x - pr, pc.y - pr), androidx.compose.ui.geometry.Size(pr * 2, pr * 2),
         style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     drawLine(Color.White.copy(alpha = 0.28f), Offset(pc.x, pc.y - pr * 1.35f), Offset(pc.x, pc.y - pr * 0.2f), 2.dp.toPx(), StrokeCap.Round)
+}
+
+/** Значок питания на открытом «солнце» — тёмный, тонкий. */
+private fun DrawScope.drawPower(c: Offset, r: Float) {
+    val pr = r * 0.3f
+    val col = Color(0xFF3C1E28).copy(alpha = 0.55f)
+    drawArc(col, -50f, 280f, false, Offset(c.x - pr, c.y - pr), androidx.compose.ui.geometry.Size(pr * 2, pr * 2),
+        style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+    drawLine(col, Offset(c.x, c.y - pr * 1.35f), Offset(c.x, c.y - pr * 0.2f), 2.5.dp.toPx(), StrokeCap.Round)
 }
 
 private fun lerpColor(a: Color, b: Color, t: Float) = Color(

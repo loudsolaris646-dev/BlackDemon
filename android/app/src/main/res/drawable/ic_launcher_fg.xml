@@ -1,6 +1,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <!-- BlackDemon: затмение — чёрный диск демона в алой короне -->
+    <group android:pivotX="54" android:pivotY="58" android:scaleX="1.13" android:scaleY="1.13">
     <path android:pathData="M22.5,58 a31.5,31.5 0 1,0 63.0,0 a31.5,31.5 0 1,0 -63.0,0 Z">
         <aapt:attr name="android:fillColor"><gradient android:type="radial" android:centerX="54" android:centerY="58" android:gradientRadius="31.5">
             <item android:offset="0.45" android:color="#E6FF3C5A"/><item android:offset="0.6" android:color="#73FF2B4A"/><item android:offset="0.8" android:color="#2E8C1A5A"/><item android:offset="1" android:color="#00000000"/></gradient></aapt:attr>
@@ -45,4 +46,5 @@
     <path android:fillColor="#FF020103" android:pathData="M59.21,44.06 C62.29,39.29 65.21,37.26 63.26,33.74 C68.29,37.71 66.79,43.00 64.24,47.24 Z M48.79,44.06 C45.71,39.29 42.79,37.26 44.74,33.74 C39.71,37.71 41.21,43.00 43.76,47.24 Z" />
     <path android:fillColor="#FF020103" android:pathData="M39.8,58 a14.2,14.2 0 1,0 28.4,0 a14.2,14.2 0 1,0 -28.4,0 Z" />
     <path android:fillColor="#FFFF2B4A" android:pathData="M55.76,57.21 L61.24,55.00 Q60.26,58.79 56.12,58.35 Z M52.24,57.21 L46.76,55.00 Q47.74,58.79 51.88,58.35 Z" />
+    </group>
 </vector>
