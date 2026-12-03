@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
@@ -19,10 +21,14 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun TopBar(title: String, back: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (back != null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
-        else androidx.compose.foundation.layout.Spacer(Modifier.width(16.dp))
-        Text(title, fontSize = if (back == null) 24.sp else 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (back != null) androidx.compose.foundation.layout.Box(
+            Modifier.size(42.dp).glass(androidx.compose.foundation.shape.CircleShape)
+                .clickable(onClickLabel = "Назад", onClick = back),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.size(20.dp), tint = BDColors.Gold) }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+        Text(title, fontSize = if (back == null) 26.sp else 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
         actions()
     }
 }

@@ -97,12 +97,8 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 androidx.compose.foundation.Image(
                     androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(44.dp),
                 )
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text(BrandName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
-                        maxLines = 1, softWrap = false)
-                    Spacer(Modifier.height(3.dp))
-                    HornetPlate()
-                }
+                Text(BrandName, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                    maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).padding(start = 4.dp))
                 Box(
                     Modifier.size(44.dp).glass(CircleShape).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) },
                     contentAlignment = Alignment.Center,

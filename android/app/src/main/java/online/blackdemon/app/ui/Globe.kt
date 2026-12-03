@@ -103,6 +103,11 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
     val amber = BDColors.Red
     val ocean = remember { ArrayList<Offset>(2000) }
     val gray = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.15f) }) }
+    // тактильный отклик: лёгкий щелчок при нажатии и «удар жала» при подключении
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    androidx.compose.runtime.LaunchedEffect(on) {
+        if (on) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+    }
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight)
@@ -159,7 +164,10 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
         Box(
             Modifier.size(shield).clip(HexShape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF2A1C04), Color(0xFF0B0804))))
-                .clickable(onClickLabel = if (on) "Отключить" else "Подключить", onClick = onClick),
+                .clickable(onClickLabel = if (on) "Отключить" else "Подключить") {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.fillMaxSize()) {

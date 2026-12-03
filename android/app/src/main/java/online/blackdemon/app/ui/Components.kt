@@ -138,19 +138,21 @@ fun Wordmark(small: Boolean = false) {
                 Modifier.size(if (small) 92.dp else 132.dp),
             )
         }
-        Text(BrandName, fontSize = if (small) 26.sp else 34.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = Color.White)
-        Spacer(Modifier.height(6.dp))
-        HornetPlate(small = small)
+        Text(BrandName, fontSize = if (small) 22.sp else 28.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = Color.White, maxLines = 1)
         Spacer(Modifier.height(10.dp))
         Text("Ты под щитом. Рой не знает границ.", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.Medium, color = BDColors.EmberSoft)
     }
 }
 
-/** BLACKDEMON: «DEMON» горит огнём. */
+/**
+ * Единое имя бренда: BLACKDEMON HORNET одной строкой.
+ * «DEMON» и «HORNET» — янтарь шершня, «BLACK» — белый; между словами — тонкий отступ, без отдельных плашек.
+ */
 val BrandName: androidx.compose.ui.text.AnnotatedString
     get() = androidx.compose.ui.text.buildAnnotatedString {
         append("BLACK")
         pushStyle(androidx.compose.ui.text.SpanStyle(color = BDColors.Red)); append("DEMON"); pop()
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = BDColors.Gold, fontWeight = FontWeight.Light)); append(" HORNET"); pop()
     }
 
 /** Плашка HORNET: осиные полосы, скошенные края. */
