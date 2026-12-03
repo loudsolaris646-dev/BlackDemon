@@ -210,7 +210,8 @@ class XrayVpnService : VpnService() {
         is UnsatisfiedLinkError, is NoClassDefFoundError, is ExceptionInInitializerError ->
             "Не удалось запустить VPN на этом устройстве. Обновите приложение."
         is SecurityException -> "Разрешите создание VPN-подключения"
-        else -> "Не удалось подключиться. Попробуйте ещё раз."
+        else -> "Не удалось подключиться" + (e.message?.lineSequence()?.firstOrNull()?.trim()?.take(140)
+            ?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ". Попробуйте ещё раз.")
     }
 
     /**

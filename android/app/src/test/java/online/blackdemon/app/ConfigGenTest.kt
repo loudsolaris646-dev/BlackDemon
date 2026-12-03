@@ -1,0 +1,77 @@
+package online.blackdemon.app
+
+import online.blackdemon.app.core.ConfigBuilder
+import online.blackdemon.app.core.NodeParser
+import online.blackdemon.app.core.RouteMode
+import online.blackdemon.app.core.Routing
+import online.blackdemon.app.core.SingBoxConfig
+import online.blackdemon.app.core.SubLink
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Проверка на реальных форматах ссылок Remnawave 3.4 для нод DE/PL/CA (5 транспортов на ноду).
+ * Конфиги пишутся в build/bd-configs — CI прогоняет их через настоящие `xray run -test` и `sing-box check`.
+ */
+class ConfigGenTest {
+    private val links = javaClass.classLoader!!.getResource("remnawave-nodes.txt")!!.readText()
+    private val out = File("build/bd-configs").apply { deleteRecursively(); mkdirs() }
+
+    @Test fun parsesAllTransports() {
+        val nodes = NodeParser.parseBody(links)
+        assertEquals(15, nodes.size)
+        assertEquals(setOf("c-DE", "c-PL", "c-CA"), nodes.map { it.group }.toSet())
+        nodes.groupBy { it.group }.values.forEach { assertEquals(5, it.size) }
+        // XHTTP: extra (xmux, паддинг) доходит до конфига клиента
+        val xh = nodes.first { it.transport.contains("xhttp") && it.port == 443 }
+        val xs = xh.outbound.getJSONObject("streamSettings").getJSONObject("xhttpSettings")
+        assertTrue(xs.has("extra"))
+        // Base64-вариант подписки разбирается так же
+        val b64 = java.util.Base64.getEncoder().encodeToString(links.toByteArray())
+        assertEquals(15, NodeParser.parseBody(b64).size)
+    }
+
+    @Test fun buildsConfigsForEveryCountryAndMode() {
+        val nodes = NodeParser.parseBody(links)
+        var n = 0
+        for (g in listOf("c-DE", "c-PL", "c-CA")) for (mobile in listOf(true, false)) for (mode in RouteMode.entries) {
+            val b = ConfigBuilder(nodes, g, mobile, Routing(mode = mode, directDomains = listOf("example.ru"), proxyDomains = listOf("example.com")), geo = true)
+            val x = b.build()
+            JSONObject(x) // валидный JSON
+            File(out, "xray-$g-${if (mobile) "mob" else "wifi"}-$mode.json").writeText(x)
+            val sb = SingBoxConfig(b).build()
+            assertNotNull("sing-box: нет серверов для $g", sb)
+            File(out, "singbox-$g-${if (mobile) "mob" else "wifi"}-$mode.json").writeText(sb!!)
+            n++
+        }
+        assertEquals(18, n)
+    }
+
+    @Test fun subscriptionLinks() {
+        fun id(s: String) = SubLink.parse(s)?.shortId
+        fun url(s: String) = SubLink.parse(s)?.url
+        assertEquals("AbCdEf123", id("https://sub.layersync.online/AbCdEf123"))
+        assertEquals("AbCdEf123", id("AbCdEf123"))
+        assertEquals("AbCdEf123", id("https://sub.layersync.online/AbCdEf123/"))
+        assertEquals("AbCdEf123", id("https://sub.layersync.online/AbCdEf123?x=1#frag"))
+        assertEquals("AbCdEf123", id("http://SUB.layersync.online/AbCdEf123"))
+        assertEquals("AbCdEf123", id("sub.layersync.online/AbCdEf123"))
+        assertEquals("AbCdEf123", id("Ваша подписка: https://sub.layersync.online/AbCdEf123 — откройте в приложении"))
+        assertEquals("AbCdEf123", id("https://sub.layersync.online/api/sub/AbCdEf123"))
+        assertEquals("https://sub.layersync.online/api/sub/AbCdEf123", url("https://sub.layersync.online/api/sub/AbCdEf123"))
+        assertEquals("AbCdEf123", id("happ://add/https://sub.layersync.online/AbCdEf123"))
+        assertEquals("AbCdEf123", id("v2raytun://import/https%3A%2F%2Fsub.layersync.online%2FAbCdEf123"))
+        assertEquals("AbCdEf123", id("https://app.blackdemon.online/import/AbCdEf123"))
+        assertEquals("AbCdEf123", id("blackdemon://import/AbCdEf123"))
+        // сохранённый путь восстанавливается
+        assertEquals("https://sub.layersync.online/api/sub/AbCdEf123", url("api/sub/AbCdEf123"))
+        // чужие домены — нет
+        assertNull(id("https://evil.example/AbCdEf123"))
+        assertNull(id("https://sub.layersync.online.evil.example/AbCdEf123"))
+    }
+}

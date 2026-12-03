@@ -95,6 +95,29 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      # Ссылки в формате Remnawave для нод DE/PL/CA (5 транспортов) → конфиги приложения →
+      # проверка настоящими Xray и sing-box. Сломанный конфиг не дойдёт до пользователей.
+      - name: Проверка конфигов (Xray + sing-box)
+        run: |
+          set -e
+          gradle -p android --no-daemon :app:testReleaseUnitTest
+          D=android/app/build/bd-configs
+          mkdir -p /tmp/xr /tmp/sb
+          curl -fsSL --retry 3 -o /tmp/xr/x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          unzip -oq /tmp/xr/x.zip -d /tmp/xr
+          cp android/app/src/main/assets/geo/*.dat /tmp/xr/
+          /tmp/xr/xray version | head -1
+          for f in $D/xray-*.json; do
+            XRAY_LOCATION_ASSET=/tmp/xr /tmp/xr/xray run -test -c "$f" > /tmp/xr/log 2>&1 || { cat /tmp/xr/log; echo "::error::Xray не принял $(basename $f)"; exit 1; }
+          done
+          echo "Xray: все $(ls $D/xray-*.json | wc -l) конфигов приняты"
+          N="sing-box-${SINGBOX_VERSION}-linux-amd64"
+          curl -fsSL --retry 3 "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/$N.tar.gz" | tar xz -C /tmp/sb
+          for f in $D/singbox-*.json; do
+            /tmp/sb/$N/sing-box check -c "$f" || { echo "::error::sing-box не принял $(basename $f)"; exit 1; }
+          done
+          echo "sing-box: все $(ls $D/singbox-*.json | wc -l) конфигов приняты"
+
       - name: Сборка APK
         env:
           BD_VERSION_CODE: ${{ github.run_number }}

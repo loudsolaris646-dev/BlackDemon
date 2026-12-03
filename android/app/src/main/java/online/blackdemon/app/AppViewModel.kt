@@ -483,7 +483,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            status = "stopped"; error = "Не удалось подключиться. Попробуйте ещё раз."; publish()
+            android.util.Log.e("BlackDemon", "connect failed", e)
+            status = "stopped"
+            error = "Не удалось подключиться" + (e.message?.lineSequence()?.firstOrNull()?.take(140)?.let { ": $it" } ?: ". Попробуйте ещё раз.")
+            publish()
         }
     }
 

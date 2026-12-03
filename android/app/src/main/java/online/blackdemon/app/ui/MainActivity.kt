@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
+import androidx.compose.material3.Text
 import online.blackdemon.app.AppViewModel
 
 enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS }
@@ -89,6 +90,37 @@ fun AppRoot(vm: AppViewModel) {
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.toast.collect { snack.showSnackbar(it) } }
     BackHandler(enabled = stack.size > 1) { back() }
+
+    // Скопировали новую ссылку подписки (например, из бота после продления) — предлагаем заменить ключ
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var offered by rememberSaveable { mutableStateOf("") }
+    var newKey by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.DisposableEffect(owner, s.hasKey, s.subUrl) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e != androidx.lifecycle.Lifecycle.Event.ON_RESUME || !s.hasKey) return@LifecycleEventObserver
+            val t = runCatching { clipboard.getText()?.text }.getOrNull() ?: return@LifecycleEventObserver
+            val l = online.blackdemon.app.core.SubLink.parse(t) ?: return@LifecycleEventObserver
+            if (l.url != s.subUrl && l.url != offered) { offered = l.url; newKey = t }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    newKey?.let { k ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { newKey = null },
+            title = { Text("Новая ссылка подписки") },
+            text = { Text("В буфере обмена ссылка подписки, отличная от текущей. Заменить ключ в приложении?") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    newKey = null
+                    scope.launch { vm.importKey(k)?.let { msg -> snack.showSnackbar(msg) } }
+                }) { Text("Заменить") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { newKey = null }) { Text("Оставить") } },
+        )
+    }
     GlassBackground {
         Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Color.Transparent, contentColor = Color.White) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {

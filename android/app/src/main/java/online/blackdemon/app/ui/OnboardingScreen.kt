@@ -49,6 +49,23 @@ fun OnboardingScreen(s: UiState, vm: AppViewModel) {
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var pasteError by remember { mutableStateOf<String?>(null) }
+    var manual by remember { mutableStateOf("") }
+    // Ключ уже скопирован из бота — подхватываем сам, без нажатий (при открытии и при возврате в приложение)
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var lastClip by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val t = runCatching { clipboard.getText()?.text }.getOrNull()
+                if (t != null && t != lastClip && online.blackdemon.app.core.SubLink.parse(t) != null && !s.busy) {
+                    lastClip = t
+                    scope.launch { pasteError = vm.importKey(t) }
+                }
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
 
     Column(
         Modifier.fillMaxSize().padding(24.dp),
@@ -79,6 +96,18 @@ fun OnboardingScreen(s: UiState, vm: AppViewModel) {
             else Icon(Icons.Outlined.ContentPaste, null)
             Text("  Вставить ключ из буфера", fontSize = 16.sp)
         }
+        Spacer(Modifier.height(12.dp))
+        // запасной путь: вставить ключ вручную (если буфер недоступен)
+        androidx.compose.material3.OutlinedTextField(
+            manual, { manual = it; pasteError = null }, Modifier.fillMaxWidth(),
+            singleLine = true, placeholder = { Text("или вставьте ссылку сюда", color = BDColors.Text2) },
+            shape = RoundedCornerShape(16.dp),
+            trailingIcon = {
+                if (manual.isNotBlank()) androidx.compose.material3.TextButton(
+                    onClick = { scope.launch { pasteError = vm.importKey(manual) } }, enabled = !s.busy,
+                ) { Text("Добавить") }
+            },
+        )
         (pasteError ?: s.error)?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, color = BDColors.Orange, textAlign = TextAlign.Center)

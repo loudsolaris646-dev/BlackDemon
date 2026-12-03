@@ -50,7 +50,7 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
         link = l
         try {
             refresh()
-            prefs.subId = l.shortId
+            prefs.subId = l.path
         } catch (e: Exception) {
             link = prev
             throw e
