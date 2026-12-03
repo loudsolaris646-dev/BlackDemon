@@ -2,7 +2,10 @@ package online.blackdemon.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,15 +35,18 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import online.blackdemon.app.AppViewModel
 import online.blackdemon.app.BuildConfig
 import online.blackdemon.app.UiState
@@ -74,6 +80,8 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                     trailingContent = { Switch(s.mobileBoost, { vm.setMobileBoost(it) }, colors = sw) }, colors = colors,
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            Group { EngineRow() }
             Spacer(Modifier.height(12.dp))
             Group {
                 ListItem(
@@ -142,6 +150,34 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
         confirmButton = { TextButton(onClick = { confirm = false; back?.invoke(); vm.logout() }) { Text("Удалить") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
     )
+}
+
+/** Выбор ядра: Авто (sing-box → Xray), sing-box, Xray. */
+@Composable
+private fun EngineRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var engine by remember { mutableStateOf(online.blackdemon.app.vpn.XrayVpnService.engine(ctx)) }
+    val active by online.blackdemon.app.vpn.VpnStatusBus.engine.collectAsState()
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text("Ядро", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Text(
+            (active?.let { "Сейчас работает: $it. " } ?: "") +
+                if (engine == "auto") "Авто: sing-box, при сбое — Xray." else "Применится при следующем подключении.",
+            color = BDColors.Text2, fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("auto" to "Авто", "singbox" to "sing-box", "xray" to "Xray").forEach { (id, title) ->
+                val on = engine == id
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) BDColors.Red else Color(0x14FFFFFF))
+                        .clickable { engine = id; online.blackdemon.app.vpn.XrayVpnService.setEngine(ctx, id) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(title, color = Color.White, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+            }
+        }
+    }
 }
 
 @Composable

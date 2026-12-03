@@ -36,6 +36,14 @@ class XrayVpnService : VpnService() {
         const val EXTRA_CONFIG = "config"
         const val EXTRA_TUNNEL = "tunnel"
         const val EXTRA_MTU = "mtu"
+        const val EXTRA_SINGBOX = "singbox"
+        /** Ядро: auto — sing-box, при сбое сам переходит на Xray; singbox / xray — только выбранное. */
+        const val ENGINE_AUTO = "auto"
+        const val ENGINE_SINGBOX = "singbox"
+        const val ENGINE_XRAY = "xray"
+        fun engine(ctx: Context) = ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).getString("engine", ENGINE_AUTO) ?: ENGINE_AUTO
+        fun setEngine(ctx: Context, e: String) =
+            ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).edit().putString("engine", e).remove("sb_failed_at").apply()
         private const val CHANNEL = "vpn"
         private const val NOTIF_ID = 1
 
@@ -69,9 +77,10 @@ class XrayVpnService : VpnService() {
         fun setBypassApps(ctx: Context, apps: Set<String>) =
             ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).edit().putStringSet("bypass", apps).apply()
 
-        fun start(ctx: Context, config: String?, tunnel: String? = null, mtu: Int = 1500) {
+        fun start(ctx: Context, config: String?, tunnel: String? = null, mtu: Int = 1500, singbox: String? = null) {
             val i = Intent(ctx, XrayVpnService::class.java).setAction(ACTION_START)
             if (config != null) i.putExtra(EXTRA_CONFIG, config).putExtra(EXTRA_TUNNEL, tunnel).putExtra(EXTRA_MTU, mtu)
+                .putExtra(EXTRA_SINGBOX, singbox ?: "")
             ctx.startForegroundService(i)
         }
 
@@ -88,6 +97,7 @@ class XrayVpnService : VpnService() {
 
         /** Реальная задержка через запущенное ядро (мс) или null. */
         fun measureDelay(url: String): Int? = runCatching {
+            if (SingBox.running) return@runCatching SingBox.probe(url, 5_000)
             core?.takeIf { it.isRunning }?.measureDelay(url)?.toInt()?.takeIf { it > 0 }
         }.getOrNull()
 
@@ -110,6 +120,10 @@ class XrayVpnService : VpnService() {
         val config = intent?.getStringExtra(EXTRA_CONFIG)?.also { configFile(this).writeText(it) }
             ?: configFile(this).takeIf { it.exists() }?.readText()
         intent?.getStringExtra(EXTRA_TUNNEL)?.let { tunnelFile(this).writeText(it) }
+        intent?.getStringExtra(EXTRA_SINGBOX)?.let { sb ->
+            // пустая строка — для этой страны sing-box не подходит (например, только XHTTP)
+            if (sb.isEmpty()) SingBox.configFile(this).delete() else SingBox.configFile(this).writeText(sb)
+        }
         val mtu = intent?.getIntExtra(EXTRA_MTU, 0)?.takeIf { it > 0 }?.also { prefs.edit().putInt("mtu", it).apply() }
             ?: prefs.getInt("mtu", 1500)
         if (config == null || !tunnelFile(this).exists()) { stopSelf(); return START_NOT_STICKY }
@@ -129,14 +143,9 @@ class XrayVpnService : VpnService() {
                 envReady = true; online.blackdemon.app.data.Optimizer.envReady = true
             }
             ensureGeo(this)
-            // 1. Ядро Xray
-            val c = Libv2ray.newCoreController(object : CoreCallbackHandler {
-                override fun startup(): Long = 0
-                override fun shutdown(): Long = 0
-                override fun onEmitStatus(code: Long, msg: String?): Long = 0
-            })
-            c.startLoop(config, 0) // 0 — TUN обслуживает hev-socks5-tunnel, а не встроенный tun Xray
-            core = c
+            // 1. Ядро: sing-box или Xray (оба слушают 127.0.0.1:10808)
+            val used = startEngine(config)
+            VpnStatusBus.engine.value = used
             // 2. TUN-интерфейс
             val b = Builder()
                 .setSession("BlackDemon")
@@ -190,11 +199,42 @@ class XrayVpnService : VpnService() {
         else -> "Не удалось подключиться. Попробуйте ещё раз."
     }
 
+    /**
+     * Запускает ядро и возвращает его имя.
+     * Авто: сначала sing-box (быстрее поднимается и легче), проверяем настоящий запрос через него;
+     * не прошёл — гасим и запускаем Xray, а sing-box пропускаем 10 минут, чтобы не терять время на каждом подключении.
+     */
+    private fun startEngine(config: String): String {
+        val prefs = getSharedPreferences("vpn", MODE_PRIVATE)
+        val engine = engine(this)
+        val sbReady = SingBox.available(this) && SingBox.configFile(this).exists()
+        val recentlyFailed = System.currentTimeMillis() - prefs.getLong("sb_failed_at", 0) < 10 * 60_000
+        if (engine == ENGINE_SINGBOX && !sbReady) error("sing-box недоступен для этой страны")
+        if (sbReady && (engine == ENGINE_SINGBOX || engine == ENGINE_AUTO && !recentlyFailed)) {
+            val ok = SingBox.start(this) && (engine == ENGINE_SINGBOX || SingBox.probe(online.blackdemon.app.core.BD.URL_TEST, 6_000) != null)
+            if (ok) { prefs.edit().remove("sb_failed_at").apply(); return "sing-box" }
+            SingBox.stop()
+            if (engine == ENGINE_SINGBOX) error("sing-box не подключился")
+            prefs.edit().putLong("sb_failed_at", System.currentTimeMillis()).apply()
+            android.util.Log.w("BlackDemon", "sing-box не прошёл проверку — переключаемся на Xray")
+        }
+        val c = Libv2ray.newCoreController(object : CoreCallbackHandler {
+            override fun startup(): Long = 0
+            override fun shutdown(): Long = 0
+            override fun onEmitStatus(code: Long, msg: String?): Long = 0
+        })
+        c.startLoop(config, 0) // 0 — TUN обслуживает hev-socks5-tunnel, а не встроенный tun Xray
+        core = c
+        return "Xray"
+    }
+
     @Synchronized
     private fun stopCore() {
         if (tproxyOn) { runCatching { TProxy.TProxyStopService() }; tproxyOn = false }
         runCatching { core?.stopLoop() }
         core = null
+        SingBox.stop()
+        VpnStatusBus.engine.value = null
         runCatching { tun?.close() }
         tun = null
         netCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }

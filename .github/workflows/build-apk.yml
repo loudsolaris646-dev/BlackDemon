@@ -10,7 +10,7 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, blackdemon-xray]
+    branches: [main, blackdemon-xray, singbox-test]
     paths: ["android/**", "scripts/**", ".github/workflows/build-apk.yml"]
 
 permissions:
@@ -19,6 +19,8 @@ permissions:
 # Видимая версия приложения. versionCode по-прежнему = номер сборки, поэтому обновления ставятся поверх 1.0.x.
 env:
   APP_VERSION: "0.7"
+  # Второе ядро: sing-box (бинарник для Android из официальных релизов SagerNet)
+  SINGBOX_VERSION: "1.12.25"
 
 jobs:
   build:
@@ -46,6 +48,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/build_xray_libs.sh
+
+      - name: Ядро sing-box (arm64-v8a, armeabi-v7a)
+        run: |
+          set -e
+          for pair in "arm64:arm64-v8a" "arm:armeabi-v7a"; do
+            A=${pair%%:*}; ABI=${pair##*:}
+            N="sing-box-${SINGBOX_VERSION}-android-$A"
+            curl -fsSL --retry 3 -o "$N.tar.gz" "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/$N.tar.gz"
+            tar xzf "$N.tar.gz"
+            mkdir -p "android/app/src/main/jniLibs/$ABI"
+            install -m 755 "$N/sing-box" "android/app/src/main/jniLibs/$ABI/libsingbox.so"
+          done
+          ls -la android/app/src/main/jniLibs/*/
 
       - name: Российские списки маршрутизации (geoip/geosite)
         run: bash scripts/build_geo.sh || echo "::warning::Не удалось обновить списки — используются файлы из репозитория"
