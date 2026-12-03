@@ -37,7 +37,7 @@ async def miniapp_msg(chat: int, u: dict, page: str = "home"):
     days = remna.days_left(u)
     state = "🌑 <b>Ты в тени.</b>" if remna.status(u) == "ACTIVE" else "☀️ <b>Ты на виду.</b>"
     left = "без ограничения по сроку" if days is None else f"в тени ещё <b>{days}</b> дн."
-    hint = {"ranks": "Выбери ранг и способ оплаты 👇", "app": "Скачай приложение и добавь подписку 👇"}.get(page, "Всё управление — в приложении BlackDemon 👇")
+    hint = {"ranks": "Выбери ранг и способ оплаты 👇", "app": "Скачай приложение и добавь подписку 👇"}.get(page, "Жми кнопку — всё внутри 👇")
     await service.tg_send(chat, f"<b>B L A C K D E M O N</b>\n<i>Мир светит. Тебя не видно.</i>\n\n{state}\n{left}\n\n{hint}",
                           reply_markup=miniapp_kb(page, "🔥 Выбрать ранг" if page == "ranks" else "🌑 Открыть BlackDemon"))
 

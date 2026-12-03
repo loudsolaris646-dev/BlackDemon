@@ -70,7 +70,9 @@ const H = (t) => tg?.HapticFeedback?.impactOccurred(t || 'light');
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const gb = (b) => (b / 1073741824).toFixed(1) + ' ГБ';
-let D = null, page = new URLSearchParams(location.search).get('p') || 'home';
+// вкладка: ?p= в адресе (кнопка в боте) или start_param из ссылки t.me/бот?startapp=ranks
+const START = tg?.initDataUnsafe?.start_param || '';
+let D = null, page = new URLSearchParams(location.search).get('p') || (['home','ranks','app','me'].includes(START) ? START : 'home');
 
 async function api(path, body) {
   const r = await fetch('/miniapp/api/' + path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Init-Data': tg?.initData || ''},

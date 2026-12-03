@@ -41,6 +41,11 @@ SUB_URL = env("SUB_URL", "https://sub.layersync.online").rstrip("/")
 SUPPORT_URL = env("SUPPORT_URL", "https://t.me/BlackDemonSupport")
 BOT_URL = f"https://t.me/{BOT_USERNAME}"
 
+
+def miniapp_link(page: str = "") -> str:
+    """Прямая ссылка: открывает главный Mini App бота сразу, минуя чат (нужно включить в @BotFather)."""
+    return f"{BOT_URL}?startapp={page}" if page else f"{BOT_URL}?startapp"
+
 # Оплата ЮMoney (кошелёк 4100… и секрет HTTP-уведомлений из настроек кошелька)
 YOOMONEY_WALLET = env("YOOMONEY_WALLET")
 YOOMONEY_SECRET = env("YOOMONEY_SECRET")

@@ -65,7 +65,13 @@ docker compose logs -f bot web        # проверить, что всё под
 Пользователь подтверждается подписью Telegram (initData) — подделать чужой профиль нельзя.
 Новый пользователь получает `TRIAL_DAYS` пробных дней.
 
-В @BotFather ничего настраивать не нужно. По желанию: *Bot Settings → Configure Mini App* — укажи тот же адрес, чтобы Mini App открывался по ссылке `t.me/BlackDemonkvn_bot/app`.
+**Чтобы Mini App открывался сразу, без чата** — включи «главный Mini App» в @BotFather (один раз):
+`/mybots` → бот → *Bot Settings* → *Configure Mini App* → *Enable Mini App* → адрес `https://blackdemon.online/miniapp`.
+После этого:
+- в профиле бота и на стартовом экране чата появится кнопка **«Открыть»** — новый пользователь жмёт её вместо /start;
+- все ссылки сайта, кабинета и приложения ведут на `t.me/BlackDemonkvn_bot?startapp=…` и открывают Mini App сразу на нужной вкладке
+  (`?startapp=ranks` — ранги, `app` — скачать, `me` — профиль).
+Само сообщение /start по правилам Telegram не может открыть Mini App без нажатия — поэтому в ответе одна большая кнопка.
 
 Команды админа:
 - `/stats` — аккаунты и оплаты

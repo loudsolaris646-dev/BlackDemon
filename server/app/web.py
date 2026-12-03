@@ -31,7 +31,8 @@ APK_DIR = config.DATA_DIR / "apk"
 
 
 def render(name: str, http_status: int = 200, **ctx) -> HTMLResponse:
-    base = {"site": config.SITE_URL, "api": config.API_URL, "app": config.APP_URL, "bot": config.BOT_URL,
+    base = {"site": config.SITE_URL, "api": config.API_URL, "app": config.APP_URL, "bot": config.miniapp_link(),
+            "bot_ranks": config.miniapp_link("ranks"),
             "support": config.SUPPORT_URL, "latest": latest_manifest()}
     return HTMLResponse(jinja.get_template(name).render(**base, **ctx), status_code=http_status)
 
@@ -79,7 +80,7 @@ def plans_json(user: dict | None) -> list[dict]:
     out = []
     for p in config.PLANS:
         item = {"code": p["code"], "title": p["title"], "days": p["days"], "price": p["stars"], "stars": p["stars"],
-                "buy_url": f"{config.BOT_URL}?start=buy_{p['code']}", "url": f"{config.BOT_URL}?start=buy_{p['code']}",
+                "buy_url": config.miniapp_link("ranks"), "url": config.miniapp_link("ranks"),
                 "per_month": p["per_month"], "discount": p["discount"], "price_rub": p.get("rub", 0)}
         if user and config.YOOMONEY_WALLET and p.get("rub"):
             item["yoomoney_url"] = f"{config.API_URL}/pay/ym/{user['shortUuid']}/{p['code']}"
@@ -118,7 +119,7 @@ async def v1_account(req: Request):
                      "platform": d.get("platform") or "", "os_version": d.get("osVersion") or "",
                      "added_at": d.get("createdAt")} for d in devs],
         "plans": plans_json(u),
-        "renew_url": f"{config.BOT_URL}?start=renew",
+        "renew_url": config.miniapp_link("ranks"),
         "balance": acc["balance"], "currency": "RUB",
         "tariff": service.tariff_title(acc, u),
         "cabinet": {"login": acc["login"], "password": service.password(acc), "url": f"{config.SITE_URL}/cabinet"},
