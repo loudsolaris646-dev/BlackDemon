@@ -61,7 +61,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
     val sw = SwitchDefaults.colors(checkedTrackColor = BDColors.Gold, checkedThumbColor = BDColors.OnGold)
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Настройки", back)
+        TopBar("Профиль", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Group {
                 ListItem(

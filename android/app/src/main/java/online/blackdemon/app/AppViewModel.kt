@@ -416,6 +416,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             connectJob?.cancel(); netJob?.cancel(); routeJob?.cancel()
             connectAfterPermission = false
+            // ручной выбор страны действует до отключения — следующее подключение снова выбирает лучшую
+            if (pinned) { pinned = false; prefs.putBool("pinned", false) }
             disconnect()
             status = "stopped"; connectedAt = null; publish()
         }
@@ -425,15 +427,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (sub.nodes.isEmpty()) {
             refreshSub()
             if (sub.nodes.isEmpty()) return
+        } else {
+            // Свежая подписка перед каждым подключением: новые серверы, продление, отключённые ноды.
+            // Не успели за 2,5 с (плохая сеть) — подключаемся по сохранённой, подписка обновится в фоне.
+            status = "connecting"; error = null; publish()
+            if (withTimeoutOrNull(2_500) { refreshSub(silent = true) } == null)
+                viewModelScope.launch { refreshSub(silent = true) }
         }
         val acc = account
         if (acc != null && !acc.active && statusText.containsKey(acc.status)) {
-            error = statusText[acc.status]; publish(); return
+            status = "stopped"; error = statusText[acc.status]; publish(); return
         }
         if (sub.info.expired) {
-            error = "Подписка закончилась. Продлите её в боте."; publish(); return
+            status = "stopped"; error = "Подписка закончилась. Продлите её в боте."; publish(); return
         }
         VpnService.prepare(ctx)?.let { intent ->
+            status = "stopped"; publish()
             connectAfterPermission = true
             _vpnPermission.tryEmit(intent)
             return
@@ -678,10 +687,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return !pings.containsKey(g) || pings[g] != null
     }
 
-    /** Лучшая страна: доступная, с минимальным пингом. Мост — только если страны недоступны. */
+    /** Скорость загрузки по странам (байт/с, сглаженная), замеряется во время работы VPN. */
+    private val groupSpeed = mutableMapOf<String, Double>()
+
+    /**
+     * Оценка страны (меньше — лучше): пинг + нагрузка серверов − бонус за скорость.
+     *  • нагрузка: пользователи онлайн на один сервер, до +120 мс;
+     *  • скорость: каждые 10 Мбит/с — минус 15 мс, до −90 мс.
+     * Пользователь видит только итог — страну, к которой подключились.
+     */
+    private fun score(g: String): Double {
+        val ping = pings[g] ?: return Double.MAX_VALUE
+        val stat = nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]
+        val load = stat?.let { (it.online.toDouble() / it.nodes.coerceAtLeast(1)) * 0.6 }?.coerceAtMost(120.0) ?: 0.0
+        val mbps = (groupSpeed[g] ?: 0.0) * 8 / 1_000_000
+        val bonus = (mbps / 10 * 15).coerceAtMost(90.0)
+        return ping + load - bonus
+    }
+
+    /** Лучшая страна: доступная, по пингу, нагрузке и скорости. Мост — только если страны недоступны. */
     private fun bestGroup(): String? {
         val gs = groups
-        val best = gs.filter { it != "wl" && isAvailable(it) && pings[it] != null }.minByOrNull { pings[it]!! }
+        val best = gs.filter { it != "wl" && isAvailable(it) && pings[it] != null }.minByOrNull { score(it) }
         if (best != null) return best
         if (isAvailable("wl") && pings["wl"] != null) return "wl"
         return gs.firstOrNull { isAvailable(it) } ?: gs.firstOrNull()
@@ -706,8 +733,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         deadStrikes = 0
         if (pinned) return
         if (!connected) { applySelected(best); return } // без VPN просто показываем лучшую
-        val cur = pings[selected]; val b = pings[best]
-        if (cur != null && b != null && b < cur * 0.7 && cur - b >= 40) {
+        val cur = score(selected); val b = score(best)
+        if (cur != Double.MAX_VALUE && b != Double.MAX_VALUE && b < cur * 0.7 && cur - b >= 40) {
             if (++betterStrikes >= 5) applySelected(best) // ~30 с стабильно лучше — переходим
         } else betterStrikes = 0
     }
@@ -767,6 +794,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (rx < 0 || tx < 0) return
         if (lastRx >= 0) {
             downHist.addLast((rx - lastRx).coerceAtLeast(0)); upHist.addLast((tx - lastTx).coerceAtLeast(0))
+            // скорость страны: учитываем только реальную загрузку (>256 КБ/с), простой не портит оценку
+            val d = downHist.last()
+            if (d > 256 * 1024 && selected.isNotEmpty()) {
+                val old = groupSpeed[selected]
+                groupSpeed[selected] = if (old == null) d.toDouble() else old * 0.8 + d * 0.2
+            }
             while (downHist.size > 40) downHist.removeFirst()
             while (upHist.size > 40) upHist.removeFirst()
             publish()

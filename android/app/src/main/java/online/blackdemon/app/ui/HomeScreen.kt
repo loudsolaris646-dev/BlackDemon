@@ -4,6 +4,8 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
@@ -87,99 +89,64 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(s.connected) { while (s.connected) { now = System.currentTimeMillis(); delay(1000) } }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        // ── шапка: маска + BLACKDEMON слева, разделы справа
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), null,
-                Modifier.size(44.dp),
-            )
-            Text(BrandName, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
-                maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
-            Row(Modifier.glass(RoundedCornerShape(22.dp)), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { open(Screen.NOTICES) }, Modifier.size(40.dp)) {
-                    BadgedBox(badge = { if (s.unread > 0) Badge(containerColor = BDColors.Red, contentColor = Color.White) { Text("${s.unread}") } }) {
-                        Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(21.dp), tint = Color.White)
-                    }
-                }
-                IconButton(onClick = { open(Screen.ACCOUNT) }, Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.AccountCircle, "Кабинет", Modifier.size(21.dp), tint = Color.White)
-                }
-                IconButton(onClick = { open(Screen.SETTINGS) }, Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.Settings, "Настройки", Modifier.size(21.dp), tint = Color.White)
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
+            // ── шапка: маска + BLACKDEMON, справа уведомления
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), null, Modifier.size(44.dp),
+                )
+                Text(BrandName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                    maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(42.dp).glass(CircleShape).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(21.dp), tint = Color.White)
+                    if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(BDColors.Red))
                 }
             }
-        }
-        s.update?.let { u -> UpdateBanner(u.versionName, u.changelog, s.updateProgress) { vm.installUpdate() } }
-        s.error?.let { ErrorBanner(it) { vm.dismissError() } }
+            s.update?.let { u -> UpdateBanner(u.versionName, u.changelog, s.updateProgress) { vm.installUpdate() } }
+            s.error?.let { ErrorBanner(it) { vm.dismissError() } }
 
-        // ── статус, заголовок и кнопка
-        Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            StatusPill(s.status)
-            Spacer(Modifier.height(14.dp))
+            RankCard(s) { open(Screen.PLANS) }
+            StatCards(s)
+
+            // ── таймер и состояние
             Text(
-                when (s.status) { "connected" -> "Ты невидим."; "connecting" -> "Пробиваем путь…"; else -> "Ты на виду." },
-                fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1,
+                if (s.connected && s.connectedAt != null) elapsed(now - s.connectedAt) else "00:00:00",
+                color = if (s.connected) Color.White else Color(0x66FFFFFF), fontSize = 42.sp, fontWeight = FontWeight.Light,
+                letterSpacing = 1.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
             )
-            Spacer(Modifier.height(4.dp))
             Text(
                 when (s.status) {
-                    "connected" -> "Блокировка? Не смеши."
-                    "connecting" -> "Демон ищет самый быстрый круг"
-                    else -> "Нажми — и исчезни"
+                    "connected" -> "Защищено · " + (if (s.selected.isEmpty()) "BlackDemon" else groupTitle(s.selected))
+                    "connecting" -> "Пробиваем путь…"
+                    else -> "Не защищено · нажми, чтобы исчезнуть"
                 },
-                color = if (s.connected) BDColors.EmberSoft else BDColors.Text2, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                color = if (s.connected) BDColors.EmberSoft else BDColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(6.dp))
-            PowerButton(s.status) { vm.toggle() }
-        }
-        if (s.whitelistMode && s.connected) {
-            Hint(Icons.Outlined.Shield, "Белые списки оператора — работаем через защищённый мост")
-            Spacer(Modifier.height(10.dp))
-        }
-
-        // ── статистика: всегда на месте, без подключения — прочерки
-        CompactStats(s, now)
-
-        // ── внизу: слева круг, справа приложения без VPN
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val idx = s.groups.indexOf(s.selected)
-            Row(
-                Modifier.weight(1f).height(60.dp).glass(RoundedCornerShape(20.dp))
-                    .clickable(onClickLabel = "Выбрать круг") { vm.measure(); vm.refreshNodes(); showCountries = true }
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(34.dp).clip(CircleShape).background(BDColors.Red.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                    if (s.selected.isEmpty()) Text("?", color = BDColors.Red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    else Text(groupFlag(s.selected), fontSize = 18.sp)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        (if (idx >= 0) "Круг ${roman(idx + 1)}" else "Круг") + if (s.pinned) " · вручную" else " · авто",
-                        color = BDColors.Text2, fontSize = 11.sp, maxLines = 1,
-                    )
-                    Text(if (s.selected.isEmpty()) "Выбрать" else groupTitle(s.selected), color = Color.White,
-                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = BDColors.Text2)
+            if (s.whitelistMode && s.connected) {
+                Spacer(Modifier.height(6.dp))
+                Hint(Icons.Outlined.Shield, "Белые списки оператора — работаем через защищённый мост")
             }
-            Box(
-                Modifier.size(60.dp).glass(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Приложения без VPN") { open(Screen.APPS) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Outlined.Apps, "Приложения без VPN", Modifier.size(24.dp), tint = Color.White)
-                val n = s.routing.bypassApps.size
-                if (n > 0) Box(
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp).clip(CircleShape).background(BDColors.Red),
-                    contentAlignment = Alignment.Center,
-                ) { Text(if (n > 99) "99" else "$n", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
-            }
+
+            // ── вращающийся глобус с кнопкой
+            GlobePower(s.status, { vm.toggle() }, Modifier.weight(1f).fillMaxWidth())
         }
 
-        // ── ранг (подписка): по нажатию — тарифы
-        RankLine(s) { open(Screen.PLANS) }
+        // ── круги: карусель стран (выбор лучшей — автоматически и незаметно)
+        CirclesRow(s) { g -> vm.chooseCountry(g) }
+
+        // ── нижнее меню
+        BottomNav(
+            onCircles = { vm.measure(); vm.refreshNodes(); showCountries = true },
+            onApps = { open(Screen.APPS) },
+            onProfile = { open(Screen.SETTINGS) },
+        )
     }
 
     if (showCountries) {
@@ -207,6 +174,138 @@ private fun StatusPill(status: String) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(c))
         Spacer(Modifier.width(8.dp))
         Text(text, color = if (status == "connected") BDColors.EmberSoft else Color(0xFFB9B1AB), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Карточка ранга: дни до окончания, полоска срока, «Продлить». */
+@Composable
+private fun RankCard(s: UiState, onRenew: () -> Unit) {
+    val a = s.account
+    val days = a?.daysLeft ?: s.subInfo.expireMs?.let { ((it - System.currentTimeMillis()) / 86_400_000).toInt() }
+    val active = (a?.active ?: true) && (days == null || days >= 0)
+    val frac = if (days == null) 1f else (days / 30f).coerceIn(0.03f, 1f)
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (active) "Ранг активен" else "Ранг истёк", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    when { !active -> "Продли, чтобы снова стать невидимым"; days != null -> "осталось ${daysWord(days)}"; else -> "без ограничения по сроку" },
+                    color = BDColors.Text2, fontSize = 12.sp,
+                )
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(BDColors.Red).clickable(onClick = onRenew)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) { Text("Продлить", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
+        Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x1AFFFFFF))) {
+            Box(Modifier.fillMaxWidth(frac).height(5.dp).clip(RoundedCornerShape(3.dp))
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFC8230F), BDColors.Red, Color(0xFFFF7A4D)))))
+        }
+    }
+}
+
+private fun daysWord(n: Int): String {
+    val m10 = n % 10; val m100 = n % 100
+    val w = when { m10 == 1 && m100 != 11 -> "день"; m10 in 2..4 && m100 !in 12..14 -> "дня"; else -> "дней" }
+    return "$n $w"
+}
+
+/** Три карточки: загрузка, отдача, пинг. */
+@Composable
+private fun StatCards(s: UiState) {
+    val ping = s.pings[s.selected]
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatCard(Modifier.weight(1f), if (s.connected) fmtSpeed(s.speedDown) else "—", "Загрузка", Icons.Rounded.ArrowDownward, BDColors.Green, Color.White)
+        StatCard(Modifier.weight(1f), if (s.connected) fmtSpeed(s.speedUp) else "—", "Отдача", Icons.Rounded.ArrowUpward, BDColors.EmberSoft, Color.White)
+        StatCard(Modifier.weight(1f), ping?.let { "$it мс" } ?: "—", "Пинг", Icons.Outlined.Speed, Color.White, ping?.let { pingColor(it) } ?: Color.White)
+    }
+}
+
+@Composable
+private fun StatCard(m: Modifier, value: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, iconTint: Color, valueColor: Color) {
+    Column(m.glass(RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+            Box(Modifier.size(22.dp).border(1.dp, Color(0x29FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(12.dp), tint = iconTint)
+            }
+        }
+        Text(label, color = BDColors.Text2, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/** Карусель кругов: флаг, страна, пинг и онлайн. Активный подсвечен. */
+@Composable
+private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(s.groups.size) { i ->
+            val g = s.groups[i]
+            val sel = g == s.selected
+            val ping = s.pings[g]
+            val ok = isUp(s, g)
+            Column(
+                Modifier.width(158.dp).alpha(if (ok) 1f else 0.45f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (sel) BDColors.Red.copy(alpha = 0.16f) else Color(0x12FFFFFF))
+                    .border(1.dp, if (sel) BDColors.Red.copy(alpha = 0.75f) else Color(0x1AFFFFFF), RoundedCornerShape(18.dp))
+                    .clickable(enabled = ok) { choose(g) }
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+            ) {
+                Text(if (g == "wl") "Мост" else "Круг ${roman(i + 1)}", color = BDColors.EmberSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.border(1.dp, BDColors.Neon.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp))
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (g != "wl") { Text(groupFlag(g), fontSize = 15.sp); Spacer(Modifier.width(6.dp)) }
+                    Text(if (g == "wl") "Белые списки" else groupTitle(g), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val c = if (!ok) BDColors.Text2 else pingColor(ping)
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(c))
+                    Spacer(Modifier.width(5.dp))
+                    val online = onlineOf(s, g)
+                    Text(
+                        if (!ok) "недоступен" else listOfNotNull(ping?.let { "$it мс" }, online?.let { "$it онлайн" }).joinToString(" · ").ifEmpty { "…" },
+                        color = c, fontSize = 11.5.sp, maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun isUp(s: UiState, g: String): Boolean =
+    s.nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]?.available != false && (!s.pings.containsKey(g) || s.pings[g] != null)
+
+/** Нижнее меню: Главная, Круги, Без VPN, Профиль. */
+@Composable
+private fun BottomNav(onCircles: () -> Unit, onApps: () -> Unit, onProfile: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp).fillMaxWidth().height(66.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xD9280E0A), Color(0xEB100807))))
+            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(24.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NavItem(Modifier.weight(1f), Icons.Outlined.Home, "Главная", true) {}
+        NavItem(Modifier.weight(1f), Icons.Outlined.Language, "Круги", false, onCircles)
+        NavItem(Modifier.weight(1f), Icons.Outlined.Apps, "Без VPN", false, onApps)
+        NavItem(Modifier.weight(1f), Icons.Outlined.Person, "Профиль", false, onProfile)
+    }
+}
+
+@Composable
+private fun NavItem(m: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    Column(m.fillMaxSize().clickable(onClickLabel = label, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) {
+        Icon(icon, null, Modifier.size(22.dp), tint = if (active) BDColors.Neon else BDColors.Text2)
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = if (active) BDColors.Neon else BDColors.Text2, fontSize = 11.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
     }
 }
 
@@ -377,13 +476,10 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Круги", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
-            if (s.pinned) TextButton(onClick = { vm.unpin() }) {
-                Icon(Icons.Rounded.Bolt, null, tint = BDColors.Orange); Text("Вернуть лучшую", color = BDColors.Orange)
-            }
+
         }
         Text(
-            if (s.pinned) "Круг закреплён. Если он станет недоступен, демон переключится сам."
-            else "Демон сам выбирает самый быстрый доступный круг.",
+            "Выбери круг или просто подключайся — демон сам знает дорогу.",
             color = BDColors.Text2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
         )
         LazyColumn(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -394,7 +490,6 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                 val sub = listOfNotNull(
                     if (!ok) "недоступна" else null,
                     stat?.let { "${it.online} онлайн" },
-                    if (g == s.best && ok) "лучший пинг" else null,
                     if (g == "wl") "для ограниченного моб. интернета" else null,
                 ).joinToString(" · ")
                 Row(
