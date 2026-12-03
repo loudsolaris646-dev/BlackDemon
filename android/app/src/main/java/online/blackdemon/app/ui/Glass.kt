@@ -54,9 +54,9 @@ fun GlassBackground(content: @Composable () -> Unit) {
                 radius = r, center = Offset(cx, cy),
             )
             val w = size.width; val h = size.height
-            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x66500B04))   // жар за кнопкой
-            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x26FF3B1E))
-            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x219E1A0A))
+            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x80701006))   // жар за кнопкой
+            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x33FF2D55))
+            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x2EFF9500))
         }
         content()
     }

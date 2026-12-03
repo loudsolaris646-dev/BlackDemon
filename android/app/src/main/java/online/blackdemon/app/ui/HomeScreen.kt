@@ -94,7 +94,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             // ── шапка: маска + BLACKDEMON, справа уведомления
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), null, Modifier.size(44.dp),
+                    androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(44.dp),
                 )
                 Text(BrandName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
                     maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
@@ -281,31 +281,39 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
 private fun isUp(s: UiState, g: String): Boolean =
     s.nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]?.available != false && (!s.pings.containsKey(g) || s.pings[g] != null)
 
-/** Нижнее меню: Главная, Круги, Без VPN, Профиль. */
+/** Нижнее меню: компактная «таблетка» по центру, активный пункт — с подсветкой. */
 @Composable
 private fun BottomNav(onCircles: () -> Unit, onApps: () -> Unit, onProfile: () -> Unit) {
-    Row(
-        Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp).fillMaxWidth().height(66.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xD9280E0A), Color(0xEB100807))))
-            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(24.dp)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        NavItem(Modifier.weight(1f), Icons.Outlined.Home, "Главная", true) {}
-        NavItem(Modifier.weight(1f), Icons.Outlined.Language, "Круги", false, onCircles)
-        NavItem(Modifier.weight(1f), Icons.Outlined.Apps, "Без VPN", false, onApps)
-        NavItem(Modifier.weight(1f), Icons.Outlined.Person, "Профиль", false, onProfile)
+    Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.height(52.dp).clip(RoundedCornerShape(26.dp))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xE62A100C), Color(0xF2120908))))
+                .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(26.dp)).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            NavItem(Icons.Outlined.Home, "Главная", true) {}
+            NavItem(Icons.Outlined.Language, "Круги", false, onCircles)
+            NavItem(Icons.Outlined.Apps, "Без VPN", false, onApps)
+            NavItem(Icons.Outlined.Person, "Профиль", false, onProfile)
+        }
     }
 }
 
 @Composable
-private fun NavItem(m: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    Column(m.fillMaxSize().clickable(onClickLabel = label, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center) {
-        Icon(icon, null, Modifier.size(22.dp), tint = if (active) BDColors.Neon else BDColors.Text2)
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = if (active) BDColors.Neon else BDColors.Text2, fontSize = 11.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+private fun NavItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
+            .then(if (active) Modifier.background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFFF2D55), BDColors.Red, Color(0xFFFF7A3D)))) else Modifier)
+            .clickable(onClickLabel = label, onClick = onClick)
+            .padding(horizontal = if (active) 14.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, label, Modifier.size(20.dp), tint = if (active) Color.White else BDColors.Text2)
+        if (active) {
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 

@@ -1,18 +1,18 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- BlackDemon: рогатая маска -->
+    <!-- BlackDemon v0.7: белая рогатая маска, горящие глаза -->
+    <path android:fillColor="#33000000" android:pathData="M30,26 C29,37 32,45 38.5,49.5 C37,52.5 36.5,55.5 36.5,59 C36.5,70 43,80 54,88 C65,80 71.5,70 71.5,59 C71.5,55.5 71,52.5 69.5,49.5 C76,45 79,37 78,26 C75,35 69,40.5 61.5,41.8 C59,41.2 56.5,41 54,41 C51.5,41 49,41.2 46.5,41.8 C39,40.5 33,35 30,26 Z" />
     <path android:pathData="M30,24 C29,35 32,43 38.5,47.5 C37,50.5 36.5,53.5 36.5,57 C36.5,68 43,78 54,86 C65,78 71.5,68 71.5,57 C71.5,53.5 71,50.5 69.5,47.5 C76,43 79,35 78,24 C75,33 69,38.5 61.5,39.8 C59,39.2 56.5,39 54,39 C51.5,39 49,39.2 46.5,39.8 C39,38.5 33,33 30,24 Z">
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear" android:startX="54" android:startY="24" android:endX="54" android:endY="86">
-                <item android:offset="0" android:color="#FFFF8A5C" />
-                <item android:offset="0.55" android:color="#FFFF3B1E" />
-                <item android:offset="1" android:color="#FF9E1A0A" />
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#FFFFE4DA" />
             </gradient>
         </aapt:attr>
     </path>
-    <path android:fillColor="#FF060608" android:pathData="M40.5,53.5 L51.5,59 C50.5,63.2 45.5,64.6 42.4,62.2 C40.8,60.6 40.3,57.5 40.5,53.5 Z" />
-    <path android:fillColor="#FF060608" android:pathData="M67.5,53.5 L56.5,59 C57.5,63.2 62.5,64.6 65.6,62.2 C67.2,60.6 67.7,57.5 67.5,53.5 Z" />
-    <path android:fillColor="#FFFFD2C2" android:pathData="M43,57 L49.2,60.1 C48.2,61.9 45.8,62.3 44.4,61.2 C43.5,60.2 43.1,58.8 43,57 Z" />
-    <path android:fillColor="#FFFFD2C2" android:pathData="M65,57 L58.8,60.1 C59.8,61.9 62.2,62.3 63.6,61.2 C64.5,60.2 64.9,58.8 65,57 Z" />
-    <path android:fillColor="#FF060608" android:pathData="M45.5,69.5 C50,71.8 58,71.8 62.5,69.5 C61,72.8 59.2,74.3 57.6,74.8 L56.4,78 L55,75.2 L53,75.2 L51.6,78 L50.4,74.8 C48.8,74.3 47,72.8 45.5,69.5 Z" />
+    <path android:fillColor="#FF1A0606" android:pathData="M40.5,53.5 L51.5,59 C50.5,63.2 45.5,64.6 42.4,62.2 C40.8,60.6 40.3,57.5 40.5,53.5 Z" />
+    <path android:fillColor="#FF1A0606" android:pathData="M67.5,53.5 L56.5,59 C57.5,63.2 62.5,64.6 65.6,62.2 C67.2,60.6 67.7,57.5 67.5,53.5 Z" />
+    <path android:fillColor="#FFFF4D2E" android:pathData="M43,57 L49.2,60.1 C48.2,61.9 45.8,62.3 44.4,61.2 C43.5,60.2 43.1,58.8 43,57 Z" />
+    <path android:fillColor="#FFFF4D2E" android:pathData="M65,57 L58.8,60.1 C59.8,61.9 62.2,62.3 63.6,61.2 C64.5,60.2 64.9,58.8 65,57 Z" />
+    <path android:fillColor="#FF1A0606" android:pathData="M45.5,69.5 C50,71.8 58,71.8 62.5,69.5 C61,72.8 59.2,74.3 57.6,74.8 L56.4,78 L55,75.2 L53,75.2 L51.6,78 L50.4,74.8 C48.8,74.3 47,72.8 45.5,69.5 Z" />
 </vector>

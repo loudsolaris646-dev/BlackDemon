@@ -7,24 +7,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 object BDColors {
-    val Bg = Color(0xFF050505)
+    val Bg = Color(0xFF060507)
     // стекло: полупрозрачные поверхности (Liquid Glass)
     val Card = Color(0x17FFFFFF)
     val CardHi = Color(0x29FFFFFF)
     val Sheet = Color(0xF2140C0B)   // нижние листы и диалоги — почти непрозрачные, с тёплым оттенком
     // v0.7 «Ember»: огненный акцент вместо золота. Старые имена (Red, Gold, Neon) оставлены для совместимости с экранами.
-    val Red = Color(0xFFFF3B1E)
-    val Neon = Color(0xFFFF5A36)
-    val Gold = Color(0xFFFF6A3D)
-    val GoldDeep = Color(0xFF9E1A0A)
-    val EmberSoft = Color(0xFFFFB39F)
+    val Red = Color(0xFFFF4A2B)
+    val Neon = Color(0xFFFF7A3D)
+    val Gold = Color(0xFFFF8A4C)
+    val GoldDeep = Color(0xFFC21A0A)
+    val EmberSoft = Color(0xFFFFC4B0)
     val Danger = Color(0xFFFF453A)
     val OnGold = Color(0xFFFFFFFF)  // текст на огненной заливке
     val Orange = Color(0xFFFF9F0A)
-    val Green = Color(0xFF7EE08A)
+    val Green = Color(0xFF4ADE80)
     val Yellow = Color(0xFFFFC542)
-    val Text2 = Color(0xFFA69D96)
-    val Glow = Brush.linearGradient(listOf(Color(0xFFFF7A4D), Color(0xFFFF3B1E), Color(0xFFC8230F)))
+    val Text2 = Color(0xFFB5ADA8)
+    val Glow = Brush.linearGradient(listOf(Color(0xFFFF2D55), Color(0xFFFF4A2B), Color(0xFFFF9500)))
 }
 
 fun pingColor(ms: Int?): Color = when {

@@ -133,7 +133,7 @@ fun Wordmark(small: Boolean = false) {
                 )
             )
             androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), null,
+                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null,
                 Modifier.size(if (small) 92.dp else 132.dp),
             )
         }

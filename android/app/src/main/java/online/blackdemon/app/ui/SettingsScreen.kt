@@ -96,7 +96,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_launcher_fg), null, Modifier.size(56.dp),
+                    androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(56.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {

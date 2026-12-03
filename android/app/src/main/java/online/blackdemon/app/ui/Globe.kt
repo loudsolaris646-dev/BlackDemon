@@ -110,7 +110,7 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
                 val land = i >= 4; val lvl = (i % 4 + 1) / 4f
                 drawPoints(
                     buckets[i], PointMode.Points,
-                    if (land) Color(0xFFFF7A4D).copy(alpha = (0.18f + 0.62f * lvl) * heat)
+                    if (land) Color(0xFFFF8A4C).copy(alpha = (0.22f + 0.70f * lvl) * heat)
                     else ember.copy(alpha = (0.05f + 0.10f * lvl) * heat),
                     strokeWidth = (if (land) 2.6f else 1.7f).dp.toPx(), cap = StrokeCap.Round,
                 )
@@ -129,7 +129,7 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
         Box(
             Modifier.size(coreDp).clip(CircleShape)
                 .then(
-                    if (on || busy) Modifier.background(Brush.radialGradient(listOf(Color(0xFFFF8A5C), ember, BDColors.GoldDeep)), CircleShape)
+                    if (on || busy) Modifier.background(Brush.radialGradient(listOf(Color(0xFFFFB07A), ember, BDColors.GoldDeep)), CircleShape)
                     else Modifier.background(Brush.radialGradient(listOf(Color(0xFF4A2A26), Color(0xFF1E1110))), CircleShape)
                 )
                 .clickable(onClickLabel = if (on) "Отключить" else "Подключить", onClick = onClick),
