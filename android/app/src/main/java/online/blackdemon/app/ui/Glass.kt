@@ -26,10 +26,10 @@ import kotlin.math.sin
  * под ними — тёмный фон с медленно плывущими цветными пятнами (золото и багрянец), на которых стекло «играет».
  */
 
-private val GlassFill = Brush.verticalGradient(listOf(Color(0x24FFF1D6), Color(0x10FFE0A0), Color(0x0AFFC864)))
-private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x33FFF1D6), Color(0x1AFFE0A0), Color(0x12FFC864)))
+private val GlassFill = Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color(0x0DFFFFFF), Color(0x0AC890D2)))
+private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x2BFFFFFF), Color(0x14FFFFFF), Color(0x14C890D2)))
 private val GlassEdge = Brush.linearGradient(
-    listOf(Color(0x8CFFFFFF), Color(0x1FFFFFFF), Color(0x0AFFFFFF), Color(0x4DFFD54A)),
+    listOf(Color(0x8CFFFFFF), Color(0x1FFFFFFF), Color(0x0AFFFFFF), Color(0x40FF5470)),
     start = Offset.Zero, end = Offset.Infinite,
 )
 
@@ -45,7 +45,7 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = f
         .background(if (strong) GlassFillStrong else GlassFill, shape)
         .drawWithContent {
             // преломление снизу
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x1FFFB300)), startY = size.height * 0.55f))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x1AFF2B4A)), startY = size.height * 0.6f))
             drawContent()
             // блик на изогнутом стекле
             drawRect(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x08FFFFFF), Color.Transparent), endY = size.height * 0.42f))
@@ -57,26 +57,26 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = f
 /** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
 fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
     this.clip(shape)
-        .background(Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFFFB300), Color(0xFFF09000))), shape)
+        .background(Brush.verticalGradient(listOf(Color(0xFFFF6A84), Color(0xFFFF2B4A), Color(0xFFD1102E))), shape)
         .drawWithContent {
             drawContent()
             drawRect(Brush.verticalGradient(listOf(Color(0x80FFFFFF), Color.Transparent), endY = size.height * 0.5f))
         }
-        .border(1.dp, Brush.verticalGradient(listOf(Color(0xCCFFF6D6), Color(0x33FF8A00))), shape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0xB3FFE2E8), Color(0x33FF2B4A))), shape)
 
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
 @Composable
 fun GlassBackground(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF070604))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF030205))) {
         Canvas(Modifier.fillMaxSize()) {
             fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
                 Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * 0.35f), Color.Transparent), center = Offset(cx, cy), radius = r),
                 radius = r, center = Offset(cx, cy),
             )
             val w = size.width; val h = size.height
-            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x80553300))   // янтарный жар за щитом
-            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x26FFB300))
-            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x1FFF8A00))
+            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x8C3A0718))   // алое свечение короны
+            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x338C1A5A))
+            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x2E3A0A5A))
         }
         content()
     }

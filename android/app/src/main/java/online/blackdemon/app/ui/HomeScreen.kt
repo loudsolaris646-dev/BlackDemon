@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -97,7 +98,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 androidx.compose.foundation.Image(
                     androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(44.dp),
                 )
-                Text(BrandName, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                Text(BrandName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp,
                     maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).padding(start = 4.dp))
                 Box(
                     Modifier.size(44.dp).glass(CircleShape).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) },
@@ -113,7 +114,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             val live = s.status != "stopped"
             val acc = s.account
             val expired = (acc != null && !acc.active) || s.subInfo.expired
-            // Пока щит опущен — ничего лишнего: только логотип, щит и подсказка.
+            // Пока ты на виду — ничего лишнего: только логотип, солнце и подсказка.
             // Подписка истекла — карточку ранга показываем всегда, это главное действие.
             androidx.compose.animation.AnimatedVisibility(live || expired,
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
@@ -133,9 +134,9 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     )
                     Text(
                         when (s.status) {
-                            "connected" -> "Ты под щитом" + (if (s.selected.isEmpty()) "" else " · Гнездо " + groupTitle(s.selected)) +
-                                (onlineOf(s, s.selected)?.let { " · в рое $it" } ?: "")
-                            else -> "Рой вылетает…"
+                            "connected" -> "Ты в тени" + (if (s.selected.isEmpty()) "" else " · Портал " + groupTitle(s.selected)) +
+                                (onlineOf(s, s.selected)?.let { " · в тени $it" } ?: "")
+                            else -> "Тень наползает…"
                         },
                         color = if (s.connected) BDColors.Gold else BDColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, modifier = Modifier.fillMaxWidth(),
@@ -147,13 +148,13 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 }
             }
 
-            // ── вращающийся глобус-улей с щитом
+            // ── кнопка-затмение
             GlobePower(s.status, { vm.toggle() }, Modifier.weight(1f).fillMaxWidth())
             androidx.compose.animation.AnimatedVisibility(!live,
                 enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
                 Column(Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Коснись щита", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("рой сам найдёт самое быстрое гнездо", color = BDColors.Text2, fontSize = 13.sp)
+                    Text("Ты на виду", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("Коснись солнца, чтобы уйти в тень", color = BDColors.Text2, fontSize = 13.sp)
                 }
             }
         }
@@ -211,10 +212,10 @@ private fun RankCard(s: UiState, onRenew: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(RoundedCornerShape(26.dp)).padding(horizontal = 16.dp, vertical = 13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(a?.tariff?.let { "Ранг: $it" } ?: if (active) "Ты в рое" else "Щит снят", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                Text(a?.tariff?.let { "Ранг: $it" } ?: if (active) "Ранг: Тень" else "Тень рассеялась", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    when { !active -> "Продли, чтобы снова встать под щит"; days != null -> "под щитом ещё ${daysWord(days)}"; else -> "без ограничения по сроку" },
+                    when { !active -> "Продли, чтобы снова уйти в тень"; days != null -> "в тени ещё ${daysWord(days)}"; else -> "без ограничения по сроку" },
                     color = BDColors.Text2, fontSize = 12.sp,
                 )
             }
@@ -289,7 +290,7 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
                     .clickable(enabled = ok) { choose(g) }
                     .padding(horizontal = 14.dp, vertical = 11.dp),
             ) {
-                Text(if (g == "wl") "МОСТ" else "ГНЕЗДО ${roman(i + 1)}", color = if (sel) BDColors.OnGold else BDColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black,
+                Text(if (g == "wl") "МОСТ" else "ПОРТАЛ ${roman(i + 1)}", color = if (sel) BDColors.OnGold else BDColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (sel) BDColors.Red else BDColors.Red.copy(alpha = 0.18f)).padding(horizontal = 7.dp, vertical = 2.dp))
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (g != "wl") { Text(groupFlag(g), fontSize = 15.sp); Spacer(Modifier.width(6.dp)) }
@@ -302,7 +303,7 @@ private fun CirclesRow(s: UiState, choose: (String) -> Unit) {
                     Spacer(Modifier.width(5.dp))
                     val online = onlineOf(s, g)
                     Text(
-                        if (!ok) "недоступен" else listOfNotNull(ping?.let { "$it мс" }, online?.let { "$it в рое" }).joinToString(" · ").ifEmpty { "…" },
+                        if (!ok) "недоступен" else listOfNotNull(ping?.let { "$it мс" }, online?.let { "$it в тени" }).joinToString(" · ").ifEmpty { "…" },
                         color = c, fontSize = 11.5.sp, maxLines = 1,
                     )
                 }
@@ -323,8 +324,8 @@ private fun BottomNav(onCircles: () -> Unit, onApps: () -> Unit, onProfile: () -
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            NavItem(Icons.Outlined.Shield, "Щит", true) {}
-            NavItem(Icons.Outlined.Language, "Гнёзда", false, onCircles)
+            NavItem(Icons.Outlined.DarkMode, "Тень", true) {}
+            NavItem(Icons.Outlined.Language, "Порталы", false, onCircles)
             NavItem(Icons.Outlined.Apps, "Без VPN", false, onApps)
             NavItem(Icons.Outlined.Person, "Профиль", false, onProfile)
         }
@@ -514,11 +515,11 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
     }
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Гнёзда", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Text("Порталы", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
 
         }
         Text(
-            "Выбери гнездо или просто жми щит — рой сам найдёт дорогу.",
+            "Выбери портал или просто коснись солнца — тень сама найдёт дорогу.",
             color = BDColors.Text2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
         )
         LazyColumn(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -542,7 +543,7 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                     Text(groupFlag(g), fontSize = 26.sp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Гнездо ${roman(s.groups.indexOf(g) + 1)} · ${groupTitle(g)}", fontWeight = FontWeight.SemiBold)
+                        Text("Портал ${roman(s.groups.indexOf(g) + 1)} · ${groupTitle(g)}", fontWeight = FontWeight.SemiBold)
                         if (sub.isNotEmpty()) Text(sub, color = BDColors.Text2, fontSize = 12.sp)
                     }
                     PingLive(s.pings[g], measured = s.pings.containsKey(g), bars = true)

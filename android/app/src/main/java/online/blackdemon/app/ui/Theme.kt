@@ -7,28 +7,28 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 object BDColors {
-    val Bg = Color(0xFF070604)
-    // стекло: полупрозрачные поверхности с тёплым янтарным оттенком
-    val Card = Color(0x17FFE6B0)
-    val CardHi = Color(0x29FFE6B0)
-    val Sheet = Color(0xF2140F06)
-    // BlackDemon Hornet: чёрный + янтарь шершня. Имена Red/Gold/Neon сохранены для экранов — теперь это янтарь.
-    val Red = Color(0xFFFFB300)       // главный акцент (янтарь)
-    val Neon = Color(0xFFFFC21A)
-    val Gold = Color(0xFFFFD54A)
-    val GoldDeep = Color(0xFFE08600)
-    val EmberSoft = Color(0xFFFFE08A) // текст-акцент на тёмном
-    val Eye = Color(0xFFFF2A1A)       // глаза демона — красный только для «жала» и опасности
+    val Bg = Color(0xFF030205)
+    // стекло: нейтральное, с лёгким фиолетовым отливом ночи
+    val Card = Color(0x17FFFFFF)
+    val CardHi = Color(0x29FFFFFF)
+    val Sheet = Color(0xF20D0610)
+    // BlackDemon «Затмение»: чёрный + алая корона + фиолет ночи. Имена Red/Gold/Neon сохранены для экранов.
+    val Red = Color(0xFFFF2B4A)       // корона — главный акцент
+    val Neon = Color(0xFFFF5470)
+    val Gold = Color(0xFFFF8FA3)      // светлый акцент для текста
+    val GoldDeep = Color(0xFFD1102E)
+    val EmberSoft = Color(0xFFFF8FA3)
+    val Violet = Color(0xFF8C1A5A)
+    val Eye = Color(0xFFFF2B4A)
     val Danger = Color(0xFFFF453A)
-    val OnGold = Color(0xFF140D02)    // текст на янтарной заливке — тёмный
-    val Orange = Color(0xFFFF8A00)
-    val Green = Color(0xFF9BE15D)
-    val Yellow = Color(0xFFFFD54A)
-    val Text2 = Color(0xFFB8AD98)
-    val Glow = Brush.linearGradient(listOf(Color(0xFFFFE27A), Color(0xFFFFB300), Color(0xFFFF8A00)))
-    /** Осиные полосы: янтарь/чёрный по диагонали. */
-    val Stripe1 = Color(0xFFFFC21A)
-    val Stripe2 = Color(0xFF140D02)
+    val OnGold = Color(0xFFFFFFFF)    // на алой заливке — белый текст
+    val Orange = Color(0xFFFF8A65)
+    val Green = Color(0xFF7EE0A4)
+    val Yellow = Color(0xFFFFC542)
+    val Text2 = Color(0xFFA99BB3)
+    val Glow = Brush.verticalGradient(listOf(Color(0xFFFF5470), Color(0xFFD1102E)))
+    val Stripe1 = Color(0xFFFF5470)
+    val Stripe2 = Color(0xFF2A0612)
 }
 
 fun pingColor(ms: Int?): Color = when {

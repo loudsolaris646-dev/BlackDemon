@@ -138,47 +138,21 @@ fun Wordmark(small: Boolean = false) {
                 Modifier.size(if (small) 92.dp else 132.dp),
             )
         }
-        Text(BrandName, fontSize = if (small) 22.sp else 28.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = Color.White, maxLines = 1)
+        Text(BrandName, fontSize = if (small) 22.sp else 28.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp, color = Color.White, maxLines = 1)
         Spacer(Modifier.height(10.dp))
-        Text("Ты под щитом. Рой не знает границ.", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.Medium, color = BDColors.EmberSoft)
+        Text("Мир светит. Тебя не видно.", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.Medium, color = BDColors.EmberSoft)
     }
 }
 
 /**
- * Единое имя бренда: BLACKDEMON HORNET одной строкой.
- * «DEMON» и «HORNET» — янтарь шершня, «BLACK» — белый; между словами — тонкий отступ, без отдельных плашек.
+ * Имя бренда: BLACK белым, DEMON — алой короной; в шапке набирается с широкой разрядкой.
  */
 val BrandName: androidx.compose.ui.text.AnnotatedString
     get() = androidx.compose.ui.text.buildAnnotatedString {
         append("BLACK")
         pushStyle(androidx.compose.ui.text.SpanStyle(color = BDColors.Red)); append("DEMON"); pop()
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = BDColors.Gold, fontWeight = FontWeight.Light)); append(" HORNET"); pop()
     }
 
-/** Плашка HORNET: осиные полосы, скошенные края. */
-@Composable
-fun HornetPlate(small: Boolean = true) {
-    val h = if (small) 16.dp else 26.dp
-    Box(
-        Modifier.height(h).clip(androidx.compose.foundation.shape.GenericShape { s, _ ->
-            val c = s.height * 0.45f
-            moveTo(c, 0f); lineTo(s.width, 0f); lineTo(s.width - c, s.height); lineTo(0f, s.height); close()
-        }).drawBehind {
-            drawRect(BDColors.Red)
-            val w = 6.dp.toPx(); var x = -size.height
-            while (x < size.width) {
-                drawPath(androidx.compose.ui.graphics.Path().apply {
-                    moveTo(x, size.height); lineTo(x + w, size.height); lineTo(x + w + size.height, 0f); lineTo(x + size.height, 0f); close()
-                }, BDColors.Neon)
-                x += w * 2
-            }
-        }.padding(horizontal = if (small) 10.dp else 18.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("HORNET", color = BDColors.OnGold, fontSize = if (small) 9.sp else 15.sp, fontWeight = FontWeight.Black,
-            letterSpacing = if (small) 4.sp else 9.sp, maxLines = 1)
-    }
-}
 
 /** Номер «круга» римскими цифрами: 1 → I, 4 → IV. */
 fun roman(n: Int): String {
