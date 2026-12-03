@@ -104,6 +104,17 @@ class XrayVpnService : VpnService() {
         }.getOrNull()
 
         @Volatile private var core: CoreController? = null
+
+        /** Туннель реально поднят: TUN создан и ядро работает. Источник правды для экрана. */
+        @Volatile var up = false
+            private set
+
+        /** Фактическое состояние VPN (а не последнее событие на шине). */
+        fun realStatus(): String = when {
+            up && (SingBox.running || core?.isRunning == true) -> "connected"
+            VpnStatusBus.status.value == "connecting" -> "connecting"
+            else -> "stopped"
+        }
         @Volatile private var envReady = false
     }
 
@@ -168,6 +179,7 @@ class XrayVpnService : VpnService() {
             TProxy.TProxyStartService(tunnelFile(this).absolutePath, pfd.fd)
             tproxyOn = true
             watchNetwork()
+            up = true
             VpnStatusBus.post("connected")
         } catch (e: Throwable) {
             stopCore()
@@ -232,6 +244,7 @@ class XrayVpnService : VpnService() {
 
     @Synchronized
     private fun stopCore() {
+        up = false
         if (tproxyOn) { runCatching { TProxy.TProxyStopService() }; tproxyOn = false }
         runCatching { core?.stopLoop() }
         core = null
@@ -244,7 +257,8 @@ class XrayVpnService : VpnService() {
     }
 
     private fun stopAll() {
-        Thread { stopCore(); VpnStatusBus.post("stopped") }.start()
+        // «stopped» — только если за это время не успели запустить VPN заново (иначе экран врал «не защищено»)
+        Thread { stopCore(); if (!up) VpnStatusBus.post("stopped") }.start()
         stopForegroundCompat()
         stopSelf()
     }
