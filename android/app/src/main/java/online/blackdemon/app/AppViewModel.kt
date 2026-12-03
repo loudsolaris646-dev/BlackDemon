@@ -201,7 +201,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { net.kind.drop(1).collect { onNetChange() } }
         viewModelScope.launch { startup() }
         // живой пинг — каждые 6 с
-        loop(6_000) { if (foreground || connected) measureNow() }
+        loop(6_000) {
+            // страховка: экран не должен расходиться с реальным состоянием VPN
+            val real = VpnStatusBus.status.value
+            if (status != real && connectJob?.isActive != true) onStatus(real)
+            if (foreground || connected) measureNow()
+        }
         // ноды из панели — каждые 15 с
         loop(15_000) { if (foreground) nodesNow() }
         // версии панели — каждые 60 с
@@ -447,6 +452,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 true
             }
+            // Сервис мог уже быть «connected» до нажатия: StateFlow не присылает то же значение повторно,
+            // и экран навсегда оставался в «Подключение». Берём фактическое состояние сервиса.
+            if (VpnStatusBus.status.value == "connected") { onStatus("connected"); return }
             if (ok == null) {
                 disconnect()
                 status = "stopped"; connectedAt = null
