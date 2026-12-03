@@ -435,7 +435,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         status = "connecting"; error = null; publish()
         try {
-            connectInner()
+            // Сторож: подключение не может «висеть» бесконечно — 30 с на всё, потом честная ошибка
+            val ok = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+                connectInner()
+                if (status == "connecting") {
+                    var seen = false
+                    VpnStatusBus.status.first {
+                        if (it == "connecting") seen = true
+                        it == "connected" || (seen && it == "stopped")
+                    }
+                }
+                true
+            }
+            if (ok == null) {
+                disconnect()
+                status = "stopped"; connectedAt = null
+                error = "Круг не ответил за ${CONNECT_TIMEOUT_MS / 1000} с. Выбери другой круг или попробуй ещё раз."
+                publish()
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -443,6 +460,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val CONNECT_TIMEOUT_MS = 30_000L
     private var wlCheckedAt = 0L
     private var wlCheckedNet = ""
 

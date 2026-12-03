@@ -234,7 +234,7 @@ private fun RankLine(s: UiState, onClick: () -> Unit) {
 /** Компактная статистика: загрузка, пинг, онлайн (как в макете). */
 @Composable
 private fun CompactStats(s: UiState, now: Long) {
-    val ping = if (s.connected) s.pings[s.selected] else null
+    val ping = s.pings[s.selected]   // живой пинг виден и до подключения — сразу понятно, жив ли круг
     Row(
         Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
