@@ -27,6 +27,22 @@ class ConfigBuilder(
     companion object {
         const val SOCKS_PORT = 10808
 
+        /**
+         * Порядок транспортов до первых проверок (под профили нод BlackDemon):
+         * Reality Vision → Reality XHTTP → XHTTP/TLS → gRPC → HTTPUpgrade (дальше решают реальные проверки).
+         */
+        fun transportPriority(kind: String): Int {
+            val k = kind.removePrefix("vless-").removePrefix("vmess-").removePrefix("trojan-")
+            return when {
+                k.startsWith("reality") && (k.endsWith("tcp") || k.endsWith("raw")) -> 0
+                k.startsWith("reality") && k.endsWith("xhttp") -> 1
+                k.endsWith("xhttp") -> 2
+                k.endsWith("grpc") -> 3
+                k.endsWith("httpupgrade") || k.endsWith("ws") -> 4
+                else -> 5
+            }
+        }
+
         /** Отпечаток сервера+транспорта для кэша проверок. */
         fun fp(n: Node): String = "${n.host}:${n.port}:${n.transport}:${n.outbound.toString().hashCode()}"
 
@@ -73,7 +89,7 @@ class ConfigBuilder(
             compareBy<Node>(
                 { val f = fp(it); when { !rank.containsKey(f) -> 1; rank[f] == null -> 2; else -> 0 } },
                 { rank[fp(it)] ?: Int.MAX_VALUE },
-                { if (mobile && !it.transport.endsWith("tcp")) 1 else 0 },
+                { transportPriority(it.transport) },
             )
         )
     }
@@ -88,7 +104,7 @@ class ConfigBuilder(
             compareBy<Node>(
                 { val f = fp(it); when { !rank.containsKey(f) -> 1; rank[f] == null -> 2; else -> 0 } },
                 { rank[fp(it)] ?: Int.MAX_VALUE },
-                { if (mobile && !it.transport.endsWith("tcp")) 1 else 0 },
+                { transportPriority(it.transport) },
             )
         )
 

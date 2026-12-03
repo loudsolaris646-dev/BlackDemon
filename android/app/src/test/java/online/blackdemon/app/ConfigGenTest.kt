@@ -41,6 +41,7 @@ class ConfigGenTest {
         var n = 0
         for (g in listOf("c-DE", "c-PL", "c-CA")) for (mobile in listOf(true, false)) for (mode in RouteMode.entries) {
             val b = ConfigBuilder(nodes, g, mobile, Routing(mode = mode, directDomains = listOf("example.ru"), proxyDomains = listOf("example.com")), geo = true)
+            assertTrue("первым — Reality Vision", b.members().first().transport.endsWith("reality-tcp"))
             val x = b.build()
             JSONObject(x) // валидный JSON
             File(out, "xray-$g-${if (mobile) "mob" else "wifi"}-$mode.json").writeText(x)
