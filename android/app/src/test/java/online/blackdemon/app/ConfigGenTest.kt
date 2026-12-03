@@ -20,7 +20,7 @@ import java.io.File
  */
 class ConfigGenTest {
     private val links = javaClass.classLoader!!.getResource("remnawave-nodes.txt")!!.readText()
-    private val out = File("build/bd-configs").apply { deleteRecursively(); mkdirs() }
+    private val out = File("build/bd-configs").apply { mkdirs() }
 
     @Test fun parsesAllTransports() {
         val nodes = NodeParser.parseBody(links)

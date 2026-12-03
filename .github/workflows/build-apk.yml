@@ -100,8 +100,10 @@ jobs:
       - name: Проверка конфигов (Xray + sing-box)
         run: |
           set -e
-          gradle -p android --no-daemon :app:testReleaseUnitTest
+          rm -rf android/app/build/bd-configs
+          gradle -p android --no-daemon :app:testReleaseUnitTest --rerun-tasks -x lint
           D=android/app/build/bd-configs
+          ls $D | head -40
           mkdir -p /tmp/xr /tmp/sb
           curl -fsSL --retry 3 -o /tmp/xr/x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
           unzip -oq /tmp/xr/x.zip -d /tmp/xr
