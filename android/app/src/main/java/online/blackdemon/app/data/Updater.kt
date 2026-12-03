@@ -51,17 +51,20 @@ object Updater {
 
     suspend fun check(): AppUpdate? = withContext(Dispatchers.IO) {
         val found = coroutineScope {
-            listOf(BD.UPDATE_MANIFEST_GITHUB, BD.UPDATE_MANIFEST).map { src -> async { runCatching { fetch(src) }.getOrNull() } }.awaitAll()
+            listOf(BD.UPDATE_MANIFEST, BD.UPDATE_MANIFEST_GITHUB).map { src ->
+                async { UpdateNet.clients().firstNotNullOfOrNull { c -> runCatching { fetch(c, src) }.getOrNull() } }
+            }.awaitAll()
         }.filterNotNull()
         val best = found.maxByOrNull { it.versionCode } ?: return@withContext null
         // Адреса APK из всех источников одной и той же версии — чем больше зеркал, тем надёжнее
         val urls = found.filter { it.versionCode == best.versionCode && it.sha256 == best.sha256 }
             .flatMap { it.urls }.distinct()
+            .sortedBy { if (Uri.parse(it).host == BD.APP_HOST) 0 else 1 } // своё зеркало первым — GitHub режут чаще
         best.copy(urls = urls).takeIf { it.versionCode > BuildConfig.VERSION_CODE && it.urls.isNotEmpty() }
     }
 
-    private fun fetch(src: String): AppUpdate? {
-        val body = Net.http.newCall(Request.Builder().url(src).header("Cache-Control", "no-cache").build()).execute().use {
+    private fun fetch(client: okhttp3.OkHttpClient, src: String): AppUpdate? {
+        val body = client.newCall(Request.Builder().url(src).header("Cache-Control", "no-cache").build()).execute().use {
             if (it.code != 200) return null
             it.body?.string().orEmpty()
         }
@@ -99,10 +102,11 @@ object Updater {
         if (file.exists() && sha256(file) == u.sha256) return@withContext file
         ctx.cacheDir.listFiles { f: File -> f.name.startsWith("blackdemon-") && f.name.endsWith(".apk") }?.forEach { it.delete() }
         var last: Exception? = null
-        for (url in u.urls) {
+        val clients = UpdateNet.clients()
+        for (client in clients) for (url in u.urls) {
             try {
                 val md = MessageDigest.getInstance("SHA-256")
-                Net.http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                client.newCall(Request.Builder().url(url).build()).execute().use { r ->
                     if (r.code != 200) throw Exception("HTTP ${r.code}")
                     val body = r.body ?: throw Exception("пустой ответ")
                     val total = body.contentLength().takeIf { it > 0 } ?: u.size
@@ -127,7 +131,12 @@ object Updater {
             }
             file.delete()
         }
-        throw Exception("Не удалось скачать обновление" + (last?.message?.let { ": $it" } ?: ""))
+        android.util.Log.w("BlackDemon", "update download failed", last)
+        throw Exception(
+            if (clients.size == 1 && last is java.io.IOException)
+                "Не удалось скачать обновление: сервер обновлений недоступен в вашей сети. Включите VPN и нажмите «Проверить» ещё раз."
+            else "Не удалось скачать обновление. Проверьте интернет и попробуйте ещё раз."
+        )
     }
 
     /** Проверка подписи скачанного APK до установки. */

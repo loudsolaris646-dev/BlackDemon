@@ -1,6 +1,7 @@
 package online.blackdemon.app
 
 import online.blackdemon.app.core.ConfigBuilder
+import online.blackdemon.app.core.ConfigHealer
 import online.blackdemon.app.core.NodeParser
 import online.blackdemon.app.core.RouteMode
 import online.blackdemon.app.core.Routing
@@ -74,5 +75,22 @@ class ConfigGenTest {
         // чужие домены — нет
         assertNull(id("https://evil.example/AbCdEf123"))
         assertNull(id("https://sub.layersync.online.evil.example/AbCdEf123"))
+    }
+
+    @Test fun healerDropsBrokenServerAndStripsFields() {
+        val nodes = NodeParser.parseBody(links)
+        val b = ConfigBuilder(nodes, "c-DE", true, Routing(mode = RouteMode.entries.first()), geo = true)
+        val x = JSONObject(b.build())
+        val outs = x.getJSONArray("outbounds")
+        val before = (0 until outs.length()).count { outs.getJSONObject(it).optString("tag").startsWith("out-") }
+        // 1) ошибка с тегом — уходит только этот сервер
+        val (h1, s1) = ConfigHealer.heal(x.toString(), "infra/conf: failed to build outbound config with tag out-1 > bad", 0)!!
+        val o1 = JSONObject(h1).getJSONArray("outbounds")
+        assertEquals(before - 1, (0 until o1.length()).count { o1.getJSONObject(it).optString("tag").startsWith("out-") })
+        assertEquals(0, s1)
+        // 2) ошибка без тега — у серверов остаются только базовые поля
+        val (h2, _) = ConfigHealer.heal(x.toString(), "infra/conf/serial: failed to parse json config > infra/conf: unknown", 0)!!
+        assertTrue(!h2.contains("\"extra\""))
+        File(out, "xray-healed.json").writeText(h2)
     }
 }

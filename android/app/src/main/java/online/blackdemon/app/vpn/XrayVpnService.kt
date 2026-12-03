@@ -210,7 +210,8 @@ class XrayVpnService : VpnService() {
         is UnsatisfiedLinkError, is NoClassDefFoundError, is ExceptionInInitializerError ->
             "Не удалось запустить VPN на этом устройстве. Обновите приложение."
         is SecurityException -> "Разрешите создание VPN-подключения"
-        else -> "Не удалось подключиться" + (e.message?.lineSequence()?.firstOrNull()?.trim()?.take(140)
+        else -> if (e.message.orEmpty().contains("config", ignoreCase = true))
+            "Настройки серверов не подошли. Обновите подписку в профиле и подключитесь снова." else "Не удалось подключиться" + (e.message?.lineSequence()?.firstOrNull()?.trim()?.take(140)
             ?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ". Попробуйте ещё раз.")
     }
 
@@ -238,7 +239,23 @@ class XrayVpnService : VpnService() {
             override fun shutdown(): Long = 0
             override fun onEmitStatus(code: Long, msg: String?): Long = 0
         })
-        c.startLoop(config, 0) // 0 — TUN обслуживает hev-socks5-tunnel, а не встроенный tun Xray
+        // 0 — TUN обслуживает hev-socks5-tunnel, а не встроенный tun Xray.
+        // Ядро не приняло конфиг → лечим (убираем сервер/поле, которое мешает) и пробуем снова.
+        var cfg = config
+        var step = 0
+        var tries = 0
+        while (true) {
+            try {
+                c.startLoop(cfg, 0); break
+            } catch (e: Exception) {
+                val msg = e.message.orEmpty()
+                android.util.Log.w("BlackDemon", "Xray отклонил конфиг (шаг $step): $msg")
+                runCatching { c.stopLoop() }
+                val healed = (if (tries++ < 10) online.blackdemon.app.core.ConfigHealer.heal(cfg, msg, step) else null)
+                    ?: throw e
+                cfg = healed.first; step = healed.second
+            }
+        }
         core = c
         return "Xray"
     }
