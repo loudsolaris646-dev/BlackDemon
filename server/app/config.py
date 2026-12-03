@@ -49,7 +49,9 @@ YOOMONEY_SECRET = env("YOOMONEY_SECRET")
 SECRET_KEY = env("SECRET_KEY", "change-me")
 DATA_DIR = Path(env("DATA_DIR", "/data"))
 GITHUB_REPO = env("GITHUB_REPO", "loudsolaris646-dev/BlackDemon")
-PLANS_FILE = Path(env("PLANS_FILE", str(Path(__file__).parent.parent / "plans.json")))
+# Свои тарифы кладём в data/plans.json — автообновление из GitHub их не трогает.
+_own_plans = DATA_DIR / "plans.json"
+PLANS_FILE = Path(env("PLANS_FILE", str(_own_plans if _own_plans.exists() else Path(__file__).parent.parent / "plans.json")))
 
 
 def load_plans() -> list[dict]:

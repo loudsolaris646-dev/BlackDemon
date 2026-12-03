@@ -1,8 +1,8 @@
 """
 Telegram-бот BlackDemon в стиле «Затмение» — напрямую через Bot API (long polling), без сторонних библиотек.
 
-Меню: 🌑 Профиль · 🔥 Ранги · 📲 Приложение · 💳 Баланс · 🆘 Поддержка
-Оплата: звёзды Telegram (XTR), картой через ЮMoney, с баланса.
+Вместо кнопочного меню — Mini App ({SITE_URL}/miniapp): кнопка в сообщении и кнопка меню чата.
+Оплата: звёзды Telegram (XTR), картой через ЮMoney, с баланса — всё внутри Mini App.
 Админ: /stats, /broadcast <текст>, /give <tg_id> <дней>, /addbal <tg_id> <₽>
 """
 import asyncio
@@ -21,6 +21,25 @@ def kb(rows: list[list[tuple[str, str]]]) -> dict:
     """Инлайн-клавиатура: ("текст", "cb:данные") или ("текст", "https://ссылка")."""
     return {"inline_keyboard": [[{"text": t, **({"url": d} if d.startswith(("http", "tg:")) else {"callback_data": d})}
                                  for t, d in row] for row in rows]}
+
+
+MINIAPP_URL = f"{config.SITE_URL}/miniapp"
+
+
+def miniapp_kb(page: str = "home", label: str = "🌑 Открыть BlackDemon") -> dict:
+    return {"inline_keyboard": [
+        [{"text": label, "web_app": {"url": f"{MINIAPP_URL}?p={page}"}}],
+        [{"text": "🆘 Поддержка", "url": config.SUPPORT_URL}],
+    ]}
+
+
+async def miniapp_msg(chat: int, u: dict, page: str = "home"):
+    days = remna.days_left(u)
+    state = "🌑 <b>Ты в тени.</b>" if remna.status(u) == "ACTIVE" else "☀️ <b>Ты на виду.</b>"
+    left = "без ограничения по сроку" if days is None else f"в тени ещё <b>{days}</b> дн."
+    hint = {"ranks": "Выбери ранг и способ оплаты 👇", "app": "Скачай приложение и добавь подписку 👇"}.get(page, "Всё управление — в приложении BlackDemon 👇")
+    await service.tg_send(chat, f"<b>B L A C K D E M O N</b>\n<i>Мир светит. Тебя не видно.</i>\n\n{state}\n{left}\n\n{hint}",
+                          reply_markup=miniapp_kb(page, "🔥 Выбрать ранг" if page == "ranks" else "🌑 Открыть BlackDemon"))
 
 
 MENU = kb([
@@ -172,18 +191,14 @@ async def on_message(m: dict):
             return
 
     u = await service.user_for_tg(tg, frm.get("username"))
-    if text.startswith("/start"):
-        arg = text.split(maxsplit=1)[1] if " " in text else ""
-        if arg.startswith("buy_"):
-            return await show(chat, await screen_plan(u, arg[4:]))
-        if arg == "renew":
-            return await show(chat, await screen_plans(u))
-        return await show(chat, await screen_menu(u))
+    arg = text.split(maxsplit=1)[1] if text.startswith("/start") and " " in text else ""
+    if arg.startswith("buy_") or arg == "renew" or text == "/plans":
+        return await miniapp_msg(chat, u, "ranks")
+    if text in ("/app",):
+        return await miniapp_msg(chat, u, "app")
     if text in ("/profile", "/me"):
-        return await show(chat, await screen_profile(u))
-    if text == "/plans":
-        return await show(chat, await screen_plans(u))
-    await show(chat, await screen_menu(u))
+        return await miniapp_msg(chat, u, "me")
+    await miniapp_msg(chat, u)
 
 
 async def on_callback(c: dict):
@@ -193,6 +208,9 @@ async def on_callback(c: dict):
     chat, mid = msg.get("chat", {}).get("id", tg), msg.get("message_id")
     await tg_call("answerCallbackQuery", {"callback_query_id": c["id"]})
     u = await service.user_for_tg(tg, c["from"].get("username"))
+    if data in SCREENS or data.startswith(("plan:", "bal:")):
+        # старые кнопки из прошлых сообщений — переводим в Mini App
+        return await miniapp_msg(chat, u, {"plans": "ranks", "app": "app", "profile": "me"}.get(data, "ranks" if ":" in data else "home"))
     if data in SCREENS:
         return await show(chat, await SCREENS[data](u), mid)
     if data.startswith("plan:"):
@@ -270,9 +288,11 @@ async def main():
     db.conn()
     # если раньше бот работал через вебхук — снимаем его, иначе getUpdates не получит сообщений
     await tg_call("deleteWebhook", {"drop_pending_updates": False})
+    # кнопка меню чата открывает Mini App
+    await tg_call("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "BlackDemon", "web_app": {"url": MINIAPP_URL}}})
     await tg_call("setMyCommands", {"commands": [
-        {"command": "start", "description": "Меню"}, {"command": "profile", "description": "Профиль"},
-        {"command": "plans", "description": "Ранги и оплата"}]})
+        {"command": "start", "description": "Открыть BlackDemon"}, {"command": "plans", "description": "Ранги и оплата"},
+        {"command": "app", "description": "Скачать приложение"}, {"command": "profile", "description": "Профиль"}]})
     await tg_call("setMyDescription", {"description": "BlackDemon — мир светит, тебя не видно. Быстрый VPN без логов."})
     offset = int(db.kv_get("tg_offset", "0"))
     log.info("бот запущен")

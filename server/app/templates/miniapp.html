@@ -1,0 +1,186 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>BlackDemon</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#030205;--red:#ff2b4a;--pink:#ff8fa3;--text:#f3eef6;--mut:#a99bb3;--ok:#7ee0a4;--gold:#ffd36a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{background:radial-gradient(90% 45% at 50% 0%,#2a0612 0%,#0d0410 45%,#030205 85%) fixed;min-height:100vh;padding-bottom:96px}
+.wrap{padding:14px 16px}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.035));border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22);border-radius:24px}
+.card{padding:16px;margin-top:12px}
+.caps{letter-spacing:4px;font-size:11px;color:var(--mut);font-weight:700;text-transform:uppercase}
+.hero{text-align:center;padding:6px 0 4px}
+.ecl{width:150px;height:150px;margin:0 auto;position:relative}
+.ecl svg{width:100%;height:100%;filter:drop-shadow(0 0 26px rgba(255,43,74,.6));animation:p 4s ease-in-out infinite}
+.off .ecl svg{filter:drop-shadow(0 0 22px rgba(255,220,200,.35))}
+@keyframes p{50%{filter:drop-shadow(0 0 46px rgba(255,43,74,.9))}}
+h1{margin:6px 0 0;font-size:28px;font-weight:800}
+.sub{color:var(--pink);font-weight:600}
+.bar{height:7px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#d1102e,#ff2b4a,#ff8fa3)}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.chip{padding:12px 8px;text-align:center;border-radius:20px}
+.chip b{display:block;font-size:16px}.chip span{font-size:10.5px;color:var(--mut);letter-spacing:1px;text-transform:uppercase}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px 18px;border-radius:999px;border:0;
+  font:700 15px Inter,system-ui,sans-serif;color:#fff;cursor:pointer;background:linear-gradient(180deg,#ff6a84,#ff2b4a 55%,#d1102e);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 8px 24px rgba(255,43,74,.35);margin-top:10px}
+.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.btn.sm{padding:10px 14px;font-size:13px;margin-top:8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.row:last-child{border-bottom:0}
+.row .k{color:var(--mut)}.row .v{font-weight:700;text-align:right;word-break:break-all}
+.link{color:var(--pink);font-weight:700;font-size:13px;background:none;border:0;padding:0;cursor:pointer}
+.plan{padding:16px;margin-top:12px;position:relative}
+.plan .t{font-size:17px;font-weight:800}.plan .pr{font-size:26px;font-weight:800;margin-top:2px}
+.badge{position:absolute;top:14px;right:14px;padding:3px 9px;border-radius:999px;background:var(--red);font-size:11px;font-weight:800}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tabs{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:5px;
+  border-radius:30px;background:linear-gradient(180deg,rgba(40,20,30,.85),rgba(12,6,10,.95));border:1px solid rgba(255,255,255,.18);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 10px 30px rgba(0,0,0,.5);backdrop-filter:blur(14px)}
+.tab{padding:9px 2px;border-radius:24px;color:var(--mut);font-weight:700;font-size:11.5px;border:0;background:none;cursor:pointer;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tab i{font-style:normal;font-size:17px}
+.tab.on{color:#fff;background:linear-gradient(180deg,#ff6a84,#ff2b4a 55%,#d1102e);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.page{display:none}.page.on{display:block;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.spoiler{filter:blur(5px);cursor:pointer;transition:filter .2s}
+.muted{color:var(--mut);font-size:13px}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);padding:10px 16px;border-radius:16px;background:rgba(20,10,16,.95);
+  border:1px solid rgba(255,255,255,.18);font-weight:600;opacity:0;transition:opacity .2s;z-index:9;pointer-events:none}
+.toast.on{opacity:1}
+.skel{height:120px;border-radius:24px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.09),rgba(255,255,255,.04));background-size:200% 100%;animation:sk 1.2s infinite;margin-top:12px}
+@keyframes sk{to{background-position:-200% 0}}
+</style></head><body>
+<div class="wrap" id="app">
+  <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+</div>
+<div class="tabs" id="tabs" style="display:none">
+  <button class="tab on" data-p="home"><i>🌑</i>Тень</button>
+  <button class="tab" data-p="ranks"><i>🔥</i>Ранги</button>
+  <button class="tab" data-p="app"><i>📲</i>Скачать</button>
+  <button class="tab" data-p="me"><i>👤</i>Профиль</button>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+try { tg.setHeaderColor('#030205'); tg.setBackgroundColor('#030205'); } catch (e) {}
+const H = (t) => tg?.HapticFeedback?.impactOccurred(t || 'light');
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const gb = (b) => (b / 1073741824).toFixed(1) + ' ГБ';
+let D = null, page = new URLSearchParams(location.search).get('p') || 'home';
+
+async function api(path, body) {
+  const r = await fetch('/miniapp/api/' + path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Init-Data': tg?.initData || ''},
+    body: JSON.stringify(body || {})});
+  if (r.status === 401) throw new Error('auth');
+  return r.json();
+}
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 1800); }
+function copy(t) { navigator.clipboard?.writeText(t).then(() => { toast('Скопировано'); H('soft'); }, () => toast(t)); }
+function openUrl(u) { H(); if (!u) return; u.startsWith('https://t.me/') ? tg.openTelegramLink(u) : tg.openLink(u); }
+
+const ECL = (on) => `<svg viewBox="0 0 108 108"><defs><radialGradient id="g" cx="54" cy="60" r="44" gradientUnits="userSpaceOnUse">
+  <stop offset=".4" stop-color="${on ? '#ff3c5a' : '#ffe6d8'}" stop-opacity=".9"/><stop offset=".6" stop-color="${on ? '#ff2b4a' : '#ffc8b8'}" stop-opacity=".4"/>
+  <stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><circle cx="54" cy="60" r="44" fill="url(#g)"/>
+  ${on ? `<circle cx="54" cy="60" r="19" fill="none" stroke="#fff2f5" stroke-width="2"/>
+  <path fill="#020103" d="M60.6,42.3 C64.5,36.3 68.2,33.7 65.7,29.2 C72.1,34.3 70.2,41 67,46.4 Z M47.4,42.3 C43.5,36.3 39.8,33.7 42.3,29.2 C35.9,34.3 37.8,41 41,46.4 Z"/>
+  <circle cx="54" cy="60" r="18.2" fill="#020103"/><path fill="#ff2b4a" d="M56.2,59 L63.2,56.2 Q62,61 56.7,60.4 Z M51.8,59 L44.8,56.2 Q46,61 51.3,60.4 Z"/>`
+  : `<circle cx="54" cy="60" r="19" fill="#fff6f0"/>`}</svg>`;
+
+function render() {
+  const d = D, pct = d.limit ? Math.min(100, d.used * 100 / d.limit) : 0;
+  const daysTxt = d.days === null ? 'без ограничения по сроку' : `в тени ещё ${d.days} дн.`;
+  const frac = d.days === null ? 100 : Math.max(3, Math.min(100, d.days / 30 * 100));
+  $('#app').innerHTML = `
+  <section class="page" id="home">
+    <div class="hero ${d.active ? '' : 'off'}"><div class="ecl">${ECL(d.active)}</div>
+      <div class="caps">${d.active ? 'Мир светит · тебя не видно' : 'Ты на виду'}</div>
+      <h1>${d.active ? 'Ты в тени' : 'Тень рассеялась'}</h1>
+      <div class="sub">${d.active ? daysTxt : 'продли ранг, чтобы снова исчезнуть'}</div></div>
+    <div class="glass card"><div style="display:flex;justify-content:space-between"><b>${esc(d.tariff)}</b><span class="muted">${d.days ?? '∞'} дн.</span></div>
+      <div class="bar"><i style="width:${frac}%"></i></div>
+      <button class="btn" onclick="go('ranks')">${d.active ? 'Продлить тень' : 'Вернуться в тень'}</button></div>
+    <div class="chips">
+      <div class="glass chip"><b>${d.balance} ₽</b><span>баланс</span></div>
+      <div class="glass chip"><b>${gb(d.used)}</b><span>трафик</span></div>
+      <div class="glass chip"><b>${d.devices.length}/${d.device_limit}</b><span>устройства</span></div></div>
+    <button class="btn ghost" onclick="openUrl('${d.import}')">📲 Подключить в приложении</button>
+  </section>
+
+  <section class="page" id="ranks">
+    <div class="caps" style="margin-top:6px">Ранги · срок добавляется к текущему</div>
+    ${d.plans.map(p => `<div class="glass plan">${p.discount ? `<span class="badge">−${p.discount}%</span>` : ''}
+      <div class="t">${esc(p.title)}</div><div class="pr">${p.rub} ₽</div>
+      <div class="muted">${p.days} дней · <span style="color:var(--gold)">${p.stars} ⭐</span>${p.days > 31 ? ` · ${p.per_month_rub} ₽/мес` : ''}</div>
+      <div class="two"><button class="btn sm" onclick="stars('${p.code}')">⭐ Звёзды</button>
+      ${p.ym ? `<button class="btn sm ghost" onclick="openUrl('${p.ym}')">💳 Карта</button>` : `<button class="btn sm ghost" disabled style="opacity:.4">💳 Скоро</button>`}</div>
+      ${p.can_balance ? `<button class="btn sm ghost" onclick="buy('${p.code}')">💰 С баланса · ${p.rub} ₽</button>` : ''}</div>`).join('')}
+    <div class="glass card"><div class="caps">Пополнить баланс · ${d.balance} ₽</div>
+      ${d.topups[0].ym ? `<div class="chips" style="grid-template-columns:repeat(4,1fr)">${d.topups.map(t => `<button class="btn sm ghost" onclick="openUrl('${t.ym}')">${t.sum} ₽</button>`).join('')}</div>`
+        : '<p class="muted">Оплата картой скоро появится.</p>'}</div>
+  </section>
+
+  <section class="page" id="app">
+    <div class="hero"><div class="ecl" style="width:120px;height:120px">${ECL(true)}</div><h1 style="font-size:24px">BlackDemon для Android</h1>
+      <div class="muted">Версия ${esc(d.version)}</div></div>
+    <button class="btn" onclick="openUrl('${d.apk}')">⬇️ Скачать приложение</button>
+    <button class="btn ghost" onclick="openUrl('${d.import}')">➕ Добавить подписку в приложение</button>
+    <div class="glass card"><div class="caps">Для других клиентов</div>
+      <div class="row"><span class="k">Ссылка подписки</span><button class="link" onclick="copy('${d.sub}')">Скопировать</button></div>
+      <p class="muted" style="margin:6px 0 0">v2rayNG, Hiddify, Streisand, Happ — вставь ссылку как подписку.</p></div>
+  </section>
+
+  <section class="page" id="me">
+    <div class="glass card"><div class="caps">Подписка</div>
+      <div class="row"><span class="k">Ранг</span><span class="v">${esc(d.tariff)}</span></div>
+      <div class="row"><span class="k">Дней осталось</span><span class="v">${d.days ?? '∞'}</span></div>
+      <div class="row"><span class="k">Баланс</span><span class="v">${d.balance} ₽</span></div>
+      <div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span class="k">Трафик</span>
+        <span class="v">${gb(d.used)} / ${d.limit ? gb(d.limit) : '∞'}</span></div>${d.limit ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div></div>
+    <div class="glass card"><div class="caps">Личный кабинет</div>
+      <div class="row"><span class="k">Логин</span><span class="v">${esc(d.login)} <button class="link" onclick="copy('${esc(d.login)}')">⧉</button></span></div>
+      <div class="row"><span class="k">Пароль</span><span class="v"><span class="spoiler" onclick="this.style.filter='none'">${esc(d.password)}</span>
+        <button class="link" onclick="copy('${esc(d.password)}')">⧉</button></span></div>
+      <button class="btn sm ghost" onclick="openUrl('${d.cabinet}')">🖥 Открыть кабинет</button></div>
+    <div class="glass card"><div class="caps">Устройства · ${d.devices.length} из ${d.device_limit}</div>
+      ${d.devices.length ? d.devices.map(x => `<div class="row"><span>${esc(x.model)} <span class="muted">${esc(x.os)}</span></span>
+        <button class="link" onclick="unbind('${esc(x.hwid)}')">Отвязать</button></div>`).join('') : '<p class="muted">Пока ни одного устройства.</p>'}</div>
+    <button class="btn ghost" onclick="openUrl('${d.support}')">🆘 Поддержка</button>
+  </section>`;
+  $('#tabs').style.display = 'grid';
+  go(page, true);
+}
+
+function go(p, silent) {
+  page = p; if (!silent) H('soft');
+  document.querySelectorAll('.page').forEach(e => e.classList.toggle('on', e.id === p));
+  document.querySelectorAll('.tab').forEach(e => e.classList.toggle('on', e.dataset.p === p));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => go(b.dataset.p));
+
+async function load() {
+  try { D = await api('me'); render(); }
+  catch (e) { $('#app').innerHTML = `<div class="glass card" style="margin-top:40px;text-align:center"><h1 style="font-size:22px">Открой из бота</h1>
+    <p class="muted">Mini App работает внутри Telegram.</p></div>`; }
+}
+async function stars(code) {
+  H('medium');
+  const r = await api('invoice', {plan: code});
+  if (!r.link) return toast('Не удалось создать счёт');
+  tg.openInvoice(r.link, (st) => { if (st === 'paid') { tg.HapticFeedback?.notificationOccurred('success'); toast('Ты в тени 🌑'); setTimeout(load, 1500); } });
+}
+async function buy(code) {
+  H('medium'); const r = await api('buy', {plan: code}); toast(r.message || 'Готово');
+  if (r.ok) { tg.HapticFeedback?.notificationOccurred('success'); load(); }
+}
+async function unbind(hwid) {
+  tg.showConfirm('Отвязать устройство?', async (yes) => { if (!yes) return; const r = await api('device', {hwid}); toast(r.ok ? 'Отвязано' : 'Не получилось'); load(); });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D) load(); });
+load();
+</script>
+</body></html>

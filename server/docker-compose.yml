@@ -1,4 +1,7 @@
 # BlackDemon: сайт, личный кабинет, API приложения, сайт обновлений и Telegram-бот на одном VDS.
+# Репозиторий клонируется в REPO_DIR (по умолчанию /opt/BlackDemon) — так автообновление
+# пересобирает контейнеры с теми же путями, что и при ручном запуске.
+name: blackdemon
 services:
   web:
     build: .
@@ -6,7 +9,6 @@ services:
     env_file: .env
     volumes:
       - ./data:/data
-      - ./plans.json:/srv/plans.json:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 30s
@@ -19,7 +21,6 @@ services:
     command: ["python", "-m", "app.bot"]
     volumes:
       - ./data:/data
-      - ./plans.json:/srv/plans.json:ro
     depends_on: [web]
 
   caddy:
@@ -32,6 +33,18 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [web]
+
+  # Автообновление из GitHub (ветка server): git pull + пересборка web и bot
+  updater:
+    image: docker:27-cli
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REPO_DIR: ${REPO_DIR:-/opt/BlackDemon}
+    entrypoint: ["/bin/sh", "${REPO_DIR:-/opt/BlackDemon}/server/updater.sh"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${REPO_DIR:-/opt/BlackDemon}:${REPO_DIR:-/opt/BlackDemon}
 
 volumes:
   caddy_data:

@@ -20,7 +20,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainT
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import config, db, remna, service
+from . import config, db, miniapp, remna, service
 from .http import request as http_request
 
 log = logging.getLogger("blackdemon.web")
@@ -334,6 +334,10 @@ async def mirror_loop():
         await asyncio.sleep(600)
 
 
+async def miniapp_page(req: Request):
+    return render("miniapp.html")
+
+
 async def health(req: Request):
     return PlainTextResponse("ok")
 
@@ -366,6 +370,9 @@ routes = [
     Route("/update/latest.json", update_json),
     Route("/downloads/{name}", download),
     Route("/import/{sid}", import_page),
+    # Telegram Mini App
+    Route("/miniapp", miniapp_page),
+    *miniapp.routes,
     Mount("/static", StaticFiles(directory=HERE / "static"), name="static"),
 ]
 
