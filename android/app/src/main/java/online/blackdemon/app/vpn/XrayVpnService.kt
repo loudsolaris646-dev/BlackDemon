@@ -41,7 +41,9 @@ class XrayVpnService : VpnService() {
         const val ENGINE_AUTO = "auto"
         const val ENGINE_SINGBOX = "singbox"
         const val ENGINE_XRAY = "xray"
-        fun engine(ctx: Context) = ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).getString("engine", ENGINE_AUTO) ?: ENGINE_AUTO
+        /** Выбор ядра скрыт от пользователя: приложение всегда решает само (sing-box, при сбое — Xray). */
+        @Suppress("UNUSED_PARAMETER")
+        fun engine(ctx: Context) = ENGINE_AUTO
         fun setEngine(ctx: Context, e: String) =
             ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).edit().putString("engine", e).remove("sb_failed_at").apply()
         private const val CHANNEL = "vpn"

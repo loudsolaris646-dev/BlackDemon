@@ -21,6 +21,12 @@ data class Account(
     val devices: List<Device>,
     val plans: List<Plan>,
     val renewUrl: String,
+    // Профиль как в боте. Поля необязательные: появятся, когда API начнёт их отдавать.
+    val balance: String? = null,      // «150 ₽»
+    val tariff: String? = null,       // название тарифа
+    val cabinetLogin: String? = null,
+    val cabinetPassword: String? = null,
+    val cabinetUrl: String? = null,
 ) {
     val active get() = status == "ACTIVE"
 }
@@ -85,7 +91,24 @@ object PanelApi {
                 Plan(p.optString("code"), p.optString("title"), p.optInt("days"), p.optInt("stars"), p.optString("url"))
             },
             renewUrl = j.optString("renew_url", BD.BOT_URL),
+            balance = balanceOf(j),
+            tariff = str(j, "tariff") ?: str(j, "plan_title") ?: j.optJSONObject("plan")?.let { str(it, "title") } ?: str(j, "plan"),
+            cabinetLogin = j.optJSONObject("cabinet")?.let { str(it, "login") } ?: str(j, "cabinet_login") ?: str(j, "login"),
+            cabinetPassword = j.optJSONObject("cabinet")?.let { str(it, "password") } ?: str(j, "cabinet_password") ?: str(j, "password"),
+            cabinetUrl = j.optJSONObject("cabinet")?.let { str(it, "url") } ?: str(j, "cabinet_url"),
         )
+    }
+
+    private fun str(j: JSONObject, k: String): String? =
+        if (!j.has(k) || j.isNull(k)) null else j.opt(k)?.takeIf { it !is JSONObject && it !is org.json.JSONArray }?.toString()?.takeIf { it.isNotBlank() }
+
+    /** Баланс: число (рубли) или готовая строка; валюта — из currency, по умолчанию ₽. */
+    private fun balanceOf(j: JSONObject): String? {
+        val v = str(j, "balance") ?: return null
+        val cur = str(j, "currency") ?: "₽"
+        val n = v.toDoubleOrNull() ?: return v
+        val txt = if (n % 1.0 == 0.0) "%,d".format(n.toLong()).replace(',', ' ') else "%.2f".format(n)
+        return "$txt ${if (cur.equals("RUB", true)) "₽" else cur}"
     }
 
     /** Тарифы из бота (GET /v1/plans). null — API недоступно. */

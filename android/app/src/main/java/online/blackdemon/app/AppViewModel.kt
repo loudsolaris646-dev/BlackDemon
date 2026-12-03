@@ -54,6 +54,7 @@ data class UiState(
     val ready: Boolean = false,
     val hasKey: Boolean = false,
     val maskedKey: String = "",
+    val subUrl: String = "",
     val status: String = "stopped",      // stopped | connecting | connected
     val error: String? = null,
     val busy: Boolean = false,
@@ -105,6 +106,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toast: SharedFlow<String> = _toast
+    fun showToast(text: String) { _toast.tryEmit(text) }
 
     // ── состояние ────────────────────────────────────────────
     private var status = VpnStatusBus.status.value
@@ -174,7 +176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun publish() {
         _ui.value = UiState(
-            ready = true, hasKey = sub.link != null, maskedKey = sub.link?.masked ?: "",
+            ready = true, hasKey = sub.link != null, maskedKey = sub.link?.masked ?: "", subUrl = sub.link?.url ?: "",
             status = status, error = error, busy = busy, groups = groups, selected = selected, pinned = pinned,
             best = bestGroup(), pings = pings, nodeStats = nodeStats, account = account, subInfo = sub.info,
             subUpdatedAt = sub.updatedAt, notices = notices.items, unread = notices.unread, update = update,
