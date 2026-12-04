@@ -1,5 +1,9 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -89,7 +93,7 @@ fun AppRoot(vm: AppViewModel) {
     }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.toast.collect { snack.showSnackbar(it) } }
-    BackHandler(enabled = stack.size > 1) { back() }
+    BackHandler(enabled = false) { back() }
 
     // Скопировали новую ссылку подписки (например, из бота после продления) — предлагаем заменить ключ
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -127,19 +131,63 @@ fun AppRoot(vm: AppViewModel) {
                 when {
                     !s.ready -> Unit
                     !s.hasKey -> OnboardingScreen(s, vm)
-                    else -> AnimatedContent(screen, label = "screen") { sc ->
-                        when (sc) {
-                            Screen.HOME -> HomeScreen(s, vm, open)
-                            Screen.PLANS -> PlansScreen(s, vm, back)
-                            Screen.ACCOUNT -> AccountScreen(s, vm, openPlans = { open(Screen.PLANS) }, back = back)
-                            Screen.NOTICES -> NotificationsScreen(s, vm, back = back)
-                            Screen.SETTINGS -> SettingsScreen(s, vm, open = open, back = back)
-                            Screen.ROUTING -> RoutingScreen(s, vm, open = open, back = back)
-                            Screen.APPS -> AppsScreen(s, vm, back = back)
+                    else -> {
+                        // Главный экран всегда под рукой; разделы открываются поверх — всплывающим окном
+                        HomeScreen(s, vm, open)
+                        if (screen != Screen.HOME) PopupSheet(onClose = {
+                            if (screen == Screen.NOTICES) vm.markNoticesRead()
+                            stack = listOf(Screen.HOME.name)
+                        }, onBack = back) {
+                            AnimatedContent(screen, label = "screen") { sc ->
+                                when (sc) {
+                                    Screen.HOME -> Unit
+                                    Screen.PLANS -> PlansScreen(s, vm, back)
+                                    Screen.ACCOUNT -> AccountScreen(s, vm, openPlans = { open(Screen.PLANS) }, back = back)
+                                    Screen.NOTICES -> NotificationsScreen(s, vm, back = back)
+                                    Screen.SETTINGS -> SettingsScreen(s, vm, open = open, back = back)
+                                    Screen.ROUTING -> RoutingScreen(s, vm, open = open, back = back)
+                                    Screen.APPS -> AppsScreen(s, vm, back = back)
+                                }
+                            }
                         }
                     }
-                }
             }
         }
     }
+}
+
+
+/**
+ * Всплывающее окно для разделов меню: выезжает снизу на ~90% экрана, смахивается вниз,
+ * «Назад» внутри возвращает на предыдущий раздел, с первого — закрывает окно.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PopupSheet(onClose: () -> Unit, onBack: () -> Unit, content: @Composable () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = BDColors.Sheet,
+        contentColor = Color.White,
+        scrimColor = Color(0xB3000000),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        dragHandle = {
+            Box(Modifier.padding(top = 8.dp, bottom = 2.dp).size(width = 36.dp, height = 4.dp)
+                .background(Color(0x40FFFFFF), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+        },
+        properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+    ) {
+        BackHandler { onBack() }
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) { Compact { content() } }
+    }
+}
+
+/** Компактный режим: всё в окне чуть мельче — меньше прокрутки, больше видно сразу. */
+@Composable
+fun Compact(scale: Float = 0.94f, content: @Composable () -> Unit) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * scale, d.fontScale),
+        content = content,
+    )
 }

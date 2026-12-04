@@ -77,6 +77,12 @@ fun BlackDemonTheme(content: @Composable () -> Unit) {
             onSurfaceVariant = BDColors.Text2,
         ),
         typography = interTypography(),
-        content = content,
-    )
+    ) {
+        // компактный шрифт во всём приложении (−10%), с учётом системного масштаба пользователя
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale * 0.9f),
+            content = content,
+        )
+    }
 }

@@ -186,7 +186,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             onDismissRequest = { showCountries = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
             containerColor = BDColors.Sheet,
-        ) { CountriesSheet(s, vm) { showCountries = false } }
+        ) { Compact { CountriesSheet(s, vm) { showCountries = false } } }
     }
 }
 
