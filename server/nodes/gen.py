@@ -6,13 +6,10 @@ NODES = {
     "pl": {"name": "Польша", "domain": "s2.layersync.online"},
     "ca": {"name": "Канада", "domain": "s1.layersync.online"},
 }
-# Сайт-маскировка на самой ноде (self-steal): nginx отдаёт лёгкую статику с настоящим сертификатом домена ноды.
-# Активная проверка ТСПУ видит обычный сайт sX.layersync.online, а не VPN. Статика — почти ноль нагрузки на VDS.
-MASK = "127.0.0.1:9443"
-# Второй вариант маскировки — чужой крупный сайт (на случай, если оператор пускает только известные SNI).
-ALT_DEST = "www.google.com:443"
-ALT_SNI = ["www.google.com"]
-
+# Маскировка без нагрузки на VDS: Reality «одалживает» TLS у крупного чужого сайта (dest), своего сайта на ноде нет.
+# Reality обязан достучаться до dest при КАЖДОМ подключении — поэтому только надёжные сайты с TLS 1.3 + X25519 + h2.
+MAIN_DEST, MAIN_SNI = "www.microsoft.com:443", ["www.microsoft.com"]          # 443 и 8443 — проверенная классика
+WL_DEST, WL_SNI = "vk.com:443", ["vk.com", "m.vk.com"]                      # 2053 — имя из белых списков операторов РФ
 
 def reality(server_names, dest, short_ids):
     return {
@@ -28,7 +25,7 @@ def reality(server_names, dest, short_ids):
 
 def profile(code, n):
     dom = n["domain"]
-    sids = ["", "6ba85179e30d4fc2", "a1"]
+    sids = ["", "6ba85179e30d4fc2"]
     sniff = {"enabled": True, "destOverride": ["http", "tls", "quic"], "routeOnly": True}
     xhttp = {
         "mode": "auto",                       # клиент сам выберет packet-up/stream-up — дробит поток против «заморозки 16 КБ»
@@ -43,13 +40,13 @@ def profile(code, n):
     return {
         "log": {"loglevel": "warning"},
         "inbounds": [
-            {   # 1. основной: Reality + Vision на 443, маскировка — свой сайт ноды
+            {   # 1. основной: Reality + Vision на 443, маскировка под www.microsoft.com
                 "tag": f"{code.upper()}_REALITY_TCP",
                 "listen": "0.0.0.0", "port": 443, "protocol": "vless",
                 "settings": {"clients": [], "decryption": "none"},
                 "streamSettings": {
                     "network": "raw", "security": "reality",
-                    "realitySettings": reality([dom], MASK, sids),
+                    "realitySettings": reality(MAIN_SNI, MAIN_DEST, sids),
                     "rawSettings": {"acceptProxyProtocol": False},
                     "sockopt": {"tcpFastOpen": True, "tcpKeepAliveIdle": 30, "tcpNoDelay": True},
                 },
@@ -61,19 +58,19 @@ def profile(code, n):
                 "settings": {"clients": [], "decryption": "none"},
                 "streamSettings": {
                     "network": "xhttp", "security": "reality",
-                    "realitySettings": reality([dom], MASK, sids),
+                    "realitySettings": reality(MAIN_SNI, MAIN_DEST, sids),
                     "xhttpSettings": xhttp,
                     "sockopt": {"tcpFastOpen": True, "tcpNoDelay": True},
                 },
                 "sniffing": sniff,
             },
-            {   # 3. запасной: Reality с SNI крупного сайта на 2053 — если оператор пропускает только «известные» имена
+            {   # 3. для мобильных белых списков: Reality с SNI vk.com на 2053 — оператор пропускает «свои» имена
                 "tag": f"{code.upper()}_REALITY_ALT",
                 "listen": "0.0.0.0", "port": 2053, "protocol": "vless",
                 "settings": {"clients": [], "decryption": "none"},
                 "streamSettings": {
                     "network": "raw", "security": "reality",
-                    "realitySettings": reality(ALT_SNI, ALT_DEST, sids),
+                    "realitySettings": reality(WL_SNI, WL_DEST, sids),
                     "sockopt": {"tcpFastOpen": True, "tcpNoDelay": True},
                 },
                 "sniffing": sniff,
