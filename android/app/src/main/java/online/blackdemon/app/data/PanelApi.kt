@@ -2,7 +2,9 @@ package online.blackdemon.app.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import online.blackdemon.app.core.BD
 import org.json.JSONObject
 
@@ -29,9 +31,17 @@ data class Account(
     val cabinetLogin: String? = null,
     val cabinetPassword: String? = null,
     val cabinetUrl: String? = null,
+    // Как в Mini App: пополнение баланса, оплата звёздами, поддержка
+    val balanceRub: Int = 0,
+    val topups: List<Topup> = emptyList(),
+    val starsUrl: String = BD.miniApp("ranks"),
+    val miniAppUrl: String = BD.miniApp("me"),
+    val supportUrl: String = "",
 ) {
     val active get() = status == "ACTIVE"
 }
+
+data class Topup(val sum: Int, val url: String)
 
 data class SyncState(val status: String, val userVersion: Int, val globalVersion: Int, val refresh: Boolean, val lastNoticeId: Int)
 
@@ -100,6 +110,14 @@ object PanelApi {
             cabinetLogin = j.optJSONObject("cabinet")?.let { str(it, "login") } ?: str(j, "cabinet_login") ?: str(j, "login"),
             cabinetPassword = j.optJSONObject("cabinet")?.let { str(it, "password") } ?: str(j, "cabinet_password") ?: str(j, "password"),
             cabinetUrl = j.optJSONObject("cabinet")?.let { str(it, "url") } ?: str(j, "cabinet_url"),
+            balanceRub = j.optDouble("balance", 0.0).toInt(),
+            topups = j.optJSONArray("topups")?.let { a ->
+                (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                    .map { Topup(it.optInt("sum"), it.optString("url")) }.filter { it.sum > 0 && it.url.startsWith("https://") }
+            }.orEmpty(),
+            starsUrl = str(j, "stars_url") ?: BD.miniApp("ranks"),
+            miniAppUrl = str(j, "miniapp_url") ?: BD.miniApp("me"),
+            supportUrl = str(j, "support_url").orEmpty(),
         )
     }
 
@@ -156,5 +174,18 @@ object PanelApi {
         val req = Request.Builder().url("${BD.API_BASE}/v1/devices/${java.net.URLEncoder.encode(hwid, "UTF-8")}")
             .header("X-Sub-Id", sub).delete().build()
         runCatching { Net.http.newCall(req).execute().use { it.code == 200 } }.getOrDefault(false)
+    }
+
+    /** Покупка ранга с баланса (как кнопка «С баланса» в Mini App). */
+    suspend fun buy(ctx: android.content.Context, sub: String, plan: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("plan", plan).toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url("${BD.API_BASE}/v1/buy")
+            .header("X-Sub-Id", sub).header("X-Hwid", DeviceInfo.hwid(ctx)).post(body).build()
+        runCatching {
+            Net.http.newCall(req).execute().use { r ->
+                val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                (r.code == 200 && j.optBoolean("ok")) to j.optString("message").ifEmpty { if (r.code == 200) "Готово" else "Не получилось, попробуйте позже" }
+            }
+        }.getOrDefault(false to "Нет связи с сервером")
     }
 }

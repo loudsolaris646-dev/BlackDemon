@@ -115,9 +115,18 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 InfoRow(Icons.Outlined.WorkspacePremium, "Тариф", a?.tariff ?: if (active) "Активен" else "Нет активного")
                 InfoRow(Icons.Outlined.EventAvailable, "Дней осталось", days?.toString() ?: "∞")
                 TrafficRow(a?.usedBytes ?: 0, a?.limitBytes ?: 0)
+                var topup by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill("Продлить", Modifier.weight(1f), filled = true) { open(Screen.PLANS) }
-                    Pill("Пополнить баланс", Modifier.weight(1f)) { uri.openUri(BD.miniApp("ranks")) }
+                    Pill("Пополнить баланс", Modifier.weight(1f)) {
+                        if (a?.topups.isNullOrEmpty()) uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) else topup = !topup
+                    }
+                }
+                // суммы пополнения картой (ЮMoney), как в Mini App
+                androidx.compose.animation.AnimatedVisibility(topup && a != null) {
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        a?.topups?.forEach { t -> Pill("+${t.sum} ₽", Modifier.weight(1f)) { uri.openUri(t.url) } }
+                    }
                 }
             }
 
@@ -192,8 +201,8 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 NavRow(Icons.Outlined.Devices, "Устройства", a?.let { "${it.devices.size} из ${it.deviceLimit}" }) { open(Screen.ACCOUNT) }
                 NavRow(Icons.Outlined.DataUsage, "Приложения без VPN",
                     if (s.routing.bypassApps.isEmpty()) "все через VPN" else "${s.routing.bypassApps.size}") { open(Screen.APPS) }
-                NavRow(Icons.Outlined.SupportAgent, "Поддержка", null) { uri.openUri(BD.SUPPORT_URL) }
-                NavRow(Icons.Outlined.Language, "Бот и сайт", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(BD.MINIAPP) }
+                NavRow(Icons.Outlined.SupportAgent, "Поддержка", null) { uri.openUri(a?.supportUrl?.takeIf { it.isNotBlank() } ?: BD.SUPPORT_URL) }
+                NavRow(Icons.Outlined.Language, "Бот и сайт", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
             }
 
             Spacer(Modifier.height(14.dp))

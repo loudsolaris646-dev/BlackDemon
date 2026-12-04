@@ -10,5 +10,6 @@ class BlackDemonApp : Application() {
         Notifier.init(this)
         UpdateNotify.init(this)
         UpdateWorker.schedule(this) // фоновая проверка обновлений
+        online.blackdemon.app.update.SubWorker.schedule(this) // фоновое обновление подписки
     }
 }

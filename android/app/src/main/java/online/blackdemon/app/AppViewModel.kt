@@ -86,6 +86,7 @@ data class UiState(
     val downHistory: List<Long> = emptyList(),
     val upHistory: List<Long> = emptyList(),
     val notifyStatus: Boolean = true,
+    val buying: String? = null,             // код ранга, который сейчас покупается с баланса
 ) {
     val connected get() = status == "connected"
 }
@@ -186,6 +187,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             plans = plans.ifEmpty { account?.plans.orEmpty() },
             speedDown = downHist.lastOrNull() ?: 0, speedUp = upHist.lastOrNull() ?: 0,
             downHistory = downHist.toList(), upHistory = upHist.toList(), notifyStatus = notifyStatus,
+            buying = buying,
         )
     }
 
@@ -258,6 +260,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // подписка: при каждом возвращении, если не обновлялась 10 мин
         if (sub.needsRefresh || System.currentTimeMillis() - sub.updatedAt > 600_000) refreshSub(silent = true)
         syncNow()
+        // баланс/ранг могли измениться в боте или после оплаты — профиль всегда свежий
+        runCatching { fetchAccount() }
         nodesNow()
         measureNow()
     }
@@ -347,6 +351,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _toast.tryEmit(if (ok) "Устройство отвязано" else "Не удалось отвязать")
         if (ok) refreshAccount()
     }
+
+    /** Ранг с баланса — как в Mini App. Срок продлевается в панели, подписка подтягивается сразу. */
+    private var buying: String? = null
+
+    fun buyFromBalance(plan: String) = viewModelScope.launch {
+        val link = sub.link ?: return@launch
+        if (buying != null) return@launch
+        buying = plan; publish()
+        val (ok, msg) = PanelApi.buy(ctx, link.shortId, plan)
+        buying = null
+        _toast.tryEmit(if (ok) "🌑 $msg" else msg)
+        if (ok) { runCatching { fetchAccount() }; refreshSub(silent = true) }
+        publish()
+    }
+
 
     // ── подписка ─────────────────────────────────────────────
     /** null — успех, иначе текст ошибки. */
@@ -709,13 +728,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      *  • скорость: каждые 10 Мбит/с — минус 15 мс, до −90 мс.
      * Пользователь видит только итог — страну, к которой подключились.
      */
+    private companion object {
+        const val MOBILE_PRIORITY = "c-CA"
+        const val MOBILE_PRIORITY_BONUS = 150.0
+    }
+
     private fun score(g: String): Double {
         val ping = pings[g] ?: return Double.MAX_VALUE
         val stat = nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]
         val load = stat?.let { (it.online.toDouble() / it.nodes.coerceAtLeast(1)) * 0.6 }?.coerceAtMost(120.0) ?: 0.0
         val mbps = (groupSpeed[g] ?: 0.0) * 8 / 1_000_000
         val bonus = (mbps / 10 * 15).coerceAtMost(90.0)
-        return ping + load - bonus
+        // Мобильная сеть: Канада настроена под операторов — она первая, пока не хуже других заметно
+        // (бонус 150 мс: уступает, только если другая страна стабильно быстрее или Канада недоступна).
+        val mobilePrio = if (net.isMobile && g == MOBILE_PRIORITY) MOBILE_PRIORITY_BONUS else 0.0
+        return ping + load - bonus - mobilePrio
     }
 
     /** Лучшая страна: доступная, по пингу, нагрузке и скорости. Мост — только если страны недоступны. */
@@ -766,7 +793,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             delay(1_500)
             if (net.kind.value == NetKind.NONE) return@launch
             optimizer.invalidate(); wlCheckedAt = 0
-            if (connected) restart()
+            // Wi-Fi ↔ мобильная: приоритет стран другой — выбираем заново (если страна не закреплена);
+            // applySelected сам перезапускает ядро, иначе перезапускаем здесь
+            val pick = if (pinned) null else bestGroup()?.takeIf { it != selected && isAvailable(it) }
+            if (pick != null) applySelected(pick) else if (connected) restart()
             measureNow()
             probeTransports(force = true)
         }

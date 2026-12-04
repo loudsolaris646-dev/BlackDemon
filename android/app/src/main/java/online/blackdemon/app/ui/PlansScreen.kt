@@ -65,6 +65,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                 Perk(Icons.Outlined.Public, "Все\nстраны", Modifier.weight(1f))
                 Perk(Icons.Outlined.Devices, "До ${s.account?.deviceLimit ?: 3}\nустройств", Modifier.weight(1f))
             }
+            s.account?.let { a -> BalanceCard(a, uri::openUri) }
             val plans = s.plans
             if (plans.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = BDColors.Red) }
@@ -76,10 +77,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                 Column(
                     Modifier.fillMaxWidth().padding(bottom = 10.dp).glass(shape, strong = best)
                         .then(if (best) Modifier.border(1.5.dp, Brush.linearGradient(listOf(BDColors.Red, BDColors.Orange)), shape) else Modifier)
-                        .clickable {
-                            // есть оплата картой — даём выбор; иначе сразу бот (звёзды Telegram)
-                            if (yoomoneyLink(p, subId) != null) payFor = p else uri.openUri(BD.miniApp("ranks"))
-                        }
+                        .clickable { payFor = p }
                         .padding(18.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -123,22 +121,75 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
         }
     }
     payFor?.let { p ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { payFor = null },
-            containerColor = BDColors.Sheet,
-            title = { Text("Оплата · ${p.title}") },
-            text = { Text("Как удобнее оплатить?", color = BDColors.Text2) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { payFor = null; yoomoneyLink(p, subId)?.let { uri.openUri(it) } }) {
-                    Text("Картой · ЮMoney" + if (p.rub > 0) " · ${p.rub} ₽" else "", color = BDColors.Red, fontWeight = FontWeight.Bold)
+        val a = s.account
+        val stars = a?.starsUrl ?: BD.miniApp("ranks")
+        androidx.compose.ui.window.Dialog(onDismissRequest = { payFor = null }) {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp), strong = true).padding(20.dp)) {
+                Text("Ранг «${p.title}»", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("${p.days} дней тени. Срок добавится к текущему.", color = BDColors.Text2, fontSize = 13.sp)
+                Spacer(Modifier.height(16.dp))
+                if (a != null && p.rub > 0) {
+                    val enough = a.balanceRub >= p.rub
+                    PayOption(
+                        "С баланса · ${p.rub} ₽",
+                        if (enough) "Сейчас на балансе ${a.balance ?: "${a.balanceRub} ₽"}" else "Не хватает ${p.rub - a.balanceRub} ₽ — пополните ниже",
+                        enabled = enough, loading = s.buying == p.code, accent = true,
+                    ) { vm.buyFromBalance(p.code); payFor = null }
                 }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { payFor = null; uri.openUri(BD.miniApp("ranks")) }) {
-                    Text("Звёзды Telegram · ${p.stars} ⭐", color = Color.White)
+                yoomoneyLink(p, subId)?.let { link ->
+                    PayOption("Картой · ЮMoney${if (p.rub > 0) " · ${p.rub} ₽" else ""}", "Visa, Mastercard, МИР") { payFor = null; uri.openUri(link) }
                 }
-            },
-        )
+                PayOption("Звёзды Telegram · ${p.stars} ⭐", "Откроется Mini App в Telegram") { payFor = null; uri.openUri(stars) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PayOption(title: String, sub: String, enabled: Boolean = true, loading: Boolean = false, accent: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            .background(if (accent && enabled) Brush.linearGradient(listOf(BDColors.GoldDeep, BDColors.Red)) else Brush.linearGradient(listOf(Color(0x14FFFFFF), Color(0x0AFFFFFF))), shape)
+            .border(1.dp, Color(0x22FFFFFF), shape)
+            .clickable(enabled = enabled && !loading, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (enabled) Color.White else BDColors.Text2)
+            Text(sub, fontSize = 12.sp, color = if (accent && enabled) Color(0xDDFFFFFF) else BDColors.Text2)
+        }
+        if (loading) CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), color = Color.White, strokeWidth = 2.dp)
+    }
+}
+
+/** Баланс и пополнение картой — как в Mini App. */
+@Composable
+fun BalanceCard(a: online.blackdemon.app.data.Account, open: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp).glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Баланс", color = BDColors.Text2, fontSize = 12.sp)
+                Text(a.balance ?: "${a.balanceRub} ₽", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            a.tariff?.let { Text(it, color = BDColors.Neon, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        }
+        if (a.topups.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text("Пополнить картой", color = BDColors.Text2, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth()) {
+                a.topups.forEach { t ->
+                    Text(
+                        "+${t.sum} ₽", fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.weight(1f).padding(horizontal = 3.dp)
+                            .border(1.dp, BDColors.Red.copy(alpha = .55f), RoundedCornerShape(12.dp))
+                            .clickable { open(t.url) }.padding(vertical = 8.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

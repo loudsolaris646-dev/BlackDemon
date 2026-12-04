@@ -73,7 +73,20 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
         when { on -> 1f; busy -> 0.72f; else -> 0f }, tween(if (on) 700 else 1100, easing = FastOutSlowInEasing), label = "cover",
     )
     val haptic = LocalHapticFeedback.current
-    LaunchedEffect(on) { if (on) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+    // ударная волна в момент, когда защита встала (0 → 1 за 1,4 с)
+    val wave = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(on) {
+        if (on) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            wave.snapTo(0f); wave.animateTo(1f, tween(1_400, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        }
+    }
+    // щит: появляется после подключения, сканирующий луч обходит его по кругу
+    val shield by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 900 else 400), label = "shield")
+    val scan by t.animateFloat(0f, 360f, infiniteRepeatable(tween(4_200, easing = LinearEasing)), label = "scan")
+    // подключение: орбиты «захвата» сходятся к диску
+    val orbit by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1_300, easing = LinearEasing)), label = "orbit")
+    val busyA by animateFloatAsState(if (busy) 1f else 0f, tween(350), label = "busy")
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight)
@@ -112,6 +125,19 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
                 }
             }
 
+            // щит защиты: шестигранные сегменты вокруг короны, по ним бежит сканирующий свет
+            if (shield > 0.01f) drawShield(c, r * 1.62f, shield, scan, pulse)
+            // подключение: три дуги-орбиты вращаются и сжимаются к диску
+            if (busyA > 0.01f) for (i in 0 until 3) {
+                val rr = r * (1.28f + 0.12f * i + 0.06f * sin(flicker * 2 + i))
+                val start = orbit * (if (i % 2 == 0) 1f else -1.4f) + i * 120f
+                drawArc(
+                    Brush.sweepGradient(listOf(Color.Transparent, Color(0xFFFF5470).copy(alpha = 0.9f * busyA), Color.Transparent), c),
+                    start, 70f, false, Offset(c.x - rr, c.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2),
+                    style = Stroke((2.4f - 0.5f * i).dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+
             // диск солнца и кольцо света
             drawCircle(Brush.radialGradient(listOf(Color(0xFFFFFBF7), Color(0xFFFFE0D2), Color(0xFFFFB4A4)), c, r), r, c)
             drawCircle(Color(0xFFFFF2F5).copy(alpha = 0.6f + 0.4f * corona), r * 1.01f, c, style = Stroke((2f + 1.5f * corona).dp.toPx()))
@@ -121,6 +147,15 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
             val shift = (1f - cover) * r * 3.2f
             if (cover > 0.01f) drawDemon(Offset(c.x - shift, c.y), r, cover, if (busy) pulse else 1f)
             else drawPower(c, r)
+
+            // ударная волна подключения: два алых кольца расходятся от диска
+            if (wave.value < 1f) for (k in 0 until 2) {
+                val w = ((wave.value - k * 0.18f) / 0.82f).coerceIn(0f, 1f)
+                if (w <= 0f || w >= 1f) continue
+                val rr = r * (1f + 2.1f * w)
+                drawCircle(Color(0xFFFF2B4A).copy(alpha = (1f - w) * 0.75f), rr, c, style = Stroke((6f * (1f - w) + 1f).dp.toPx()))
+                drawCircle(Brush.radialGradient(listOf(Color.Transparent, Color(0xFFFF5470).copy(alpha = 0.18f * (1f - w)), Color.Transparent), c, rr * 1.1f), rr * 1.1f, c)
+            }
         }
         // кликабельная область — диск
         Box(
@@ -130,6 +165,29 @@ fun GlobePower(status: String, onClick: () -> Unit, modifier: Modifier = Modifie
                 },
         )
     }
+}
+
+/** Щит: 12 сегментов по кругу, сканирующий свет и мягкое дыхание — «защищено». */
+private fun DrawScope.drawShield(c: Offset, rr: Float, a: Float, scan: Float, pulse: Float) {
+    val seg = 12
+    val gap = 6f
+    val sweep = 360f / seg - gap
+    for (i in 0 until seg) {
+        val start = i * 360f / seg - 90f + gap / 2
+        val mid = start + sweep / 2 + 90f
+        // насколько сегмент близко к лучу сканера
+        var d = ((mid - scan) % 360f + 360f) % 360f
+        if (d > 180f) d = 360f - d
+        val lit = (1f - d / 70f).coerceIn(0f, 1f)
+        val alpha = a * (0.16f + 0.08f * pulse + 0.66f * lit)
+        drawArc(
+            Color(0xFFFF2B4A).copy(alpha = alpha), start, sweep * a, false,
+            Offset(c.x - rr, c.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2),
+            style = Stroke((2f + 2.2f * lit).dp.toPx(), cap = StrokeCap.Butt),
+        )
+    }
+    // внутренняя тонкая окружность щита
+    drawCircle(Color(0xFFFF8FA3).copy(alpha = 0.10f * a), rr * 0.93f, c, style = Stroke(1.dp.toPx()))
 }
 
 /** Чёрный диск демона с рогами и глазами. */

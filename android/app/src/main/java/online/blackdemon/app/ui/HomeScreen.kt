@@ -1,5 +1,11 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.ui.graphics.lerp
+
+import androidx.compose.material.icons.outlined.VisibilityOff
+
+import androidx.compose.material.icons.outlined.Bolt
+
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -141,6 +147,7 @@ fun HomeScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                         color = if (s.connected) BDColors.Gold else BDColors.Text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, modifier = Modifier.fillMaxWidth(),
                     )
+                    ProtectionLayers(s.connected, s.netKind == online.blackdemon.app.data.NetKind.MOBILE)
                     if (s.whitelistMode && s.connected) {
                         Spacer(Modifier.height(6.dp))
                         Hint(Icons.Outlined.Shield, "Белые списки оператора — работаем через защищённый мост")
@@ -548,6 +555,41 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                     }
                     PingLive(s.pings[g], measured = s.pings.containsKey(g), bars = true)
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * Слои защиты загораются по очереди после подключения: шифрование → лучший портал → маскировка.
+ * Всё выбирается автоматически — пользователь видит только результат.
+ */
+@Composable
+private fun ProtectionLayers(on: Boolean, mobile: Boolean) {
+    val layers = listOf(
+        Icons.Outlined.Shield to "Шифрование",
+        Icons.Outlined.Bolt to if (mobile) "Мобильный режим" else "Лучший портал",
+        Icons.Outlined.VisibilityOff to "Маскировка",
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        layers.forEachIndexed { i, (icon, label) ->
+            val lit by androidx.compose.animation.core.animateFloatAsState(
+                if (on) 1f else 0f,
+                androidx.compose.animation.core.tween(450, delayMillis = if (on) 250 + i * 280 else 0),
+                label = "layer$i",
+            )
+            val c = BDColors.Red
+            Row(
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(c.copy(alpha = 0.04f + 0.12f * lit))
+                    .border(1.dp, c.copy(alpha = 0.15f + 0.45f * lit), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, Modifier.size(13.dp), tint = lerp(BDColors.Text2, BDColors.Neon, lit))
+                Spacer(Modifier.width(5.dp))
+                Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = lerp(BDColors.Text2, Color.White, lit), maxLines = 1)
             }
         }
     }
