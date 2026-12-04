@@ -17,10 +17,12 @@
         "security": "reality",
         "realitySettings": {
           "show": false,
-          "dest": "www.microsoft.com:443",
+          "dest": "vk.com:443",
           "xver": 0,
           "serverNames": [
-            "www.microsoft.com"
+            "vk.com",
+            "m.vk.com",
+            "id.vk.com"
           ],
           "privateKey": "ВСТАВЬТЕ_ПРИВАТНЫЙ_КЛЮЧ_НОДЫ",
           "shortIds": [
@@ -62,10 +64,12 @@
         "security": "reality",
         "realitySettings": {
           "show": false,
-          "dest": "www.microsoft.com:443",
+          "dest": "vk.com:443",
           "xver": 0,
           "serverNames": [
-            "www.microsoft.com"
+            "vk.com",
+            "m.vk.com",
+            "id.vk.com"
           ],
           "privateKey": "ВСТАВЬТЕ_ПРИВАТНЫЙ_КЛЮЧ_НОДЫ",
           "shortIds": [
@@ -100,7 +104,7 @@
       }
     },
     {
-      "tag": "DE_REALITY_ALT",
+      "tag": "DE_REALITY_WIFI",
       "listen": "0.0.0.0",
       "port": 2053,
       "protocol": "vless",
@@ -113,11 +117,10 @@
         "security": "reality",
         "realitySettings": {
           "show": false,
-          "dest": "vk.com:443",
+          "dest": "www.microsoft.com:443",
           "xver": 0,
           "serverNames": [
-            "vk.com",
-            "m.vk.com"
+            "www.microsoft.com"
           ],
           "privateKey": "ВСТАВЬТЕ_ПРИВАТНЫЙ_КЛЮЧ_НОДЫ",
           "shortIds": [
@@ -169,6 +172,28 @@
         "type": "field",
         "protocol": [
           "bittorrent"
+        ],
+        "outboundTag": "BLOCK"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "geosite:category-ru",
+          "geosite:category-gov-ru",
+          "geosite:category-bank-ru",
+          "geosite:yandex",
+          "geosite:vk",
+          "geosite:mailru",
+          "regexp:\\.ru$",
+          "regexp:\\.su$",
+          "regexp:\\.xn--p1ai$"
+        ],
+        "outboundTag": "BLOCK"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "geoip:ru"
         ],
         "outboundTag": "BLOCK"
       }

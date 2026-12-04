@@ -2,14 +2,16 @@
 import json
 
 NODES = {
-    "de": {"name": "Германия", "domain": "s3.layersync.online"},
-    "pl": {"name": "Польша", "domain": "s2.layersync.online"},
-    "ca": {"name": "Канада", "domain": "s1.layersync.online"},
+    "pl": {"name": "Польша", "domain": "s1.layersync.online"},
+    "de": {"name": "Германия", "domain": "s2.layersync.online"},   # лимит 50 ТБ/мес
+    "ca": {"name": "Канада", "domain": "s3.layersync.online"},
 }
 # Маскировка без нагрузки на VDS: Reality «одалживает» TLS у крупного чужого сайта (dest), своего сайта на ноде нет.
-# Reality обязан достучаться до dest при КАЖДОМ подключении — поэтому только надёжные сайты с TLS 1.3 + X25519 + h2.
-MAIN_DEST, MAIN_SNI = "www.microsoft.com:443", ["www.microsoft.com"]          # 443 и 8443 — проверенная классика
-WL_DEST, WL_SNI = "vk.com:443", ["vk.com", "m.vk.com"]                      # 2053 — имя из белых списков операторов РФ
+# Reality обращается к dest при КАЖДОМ подключении — только надёжные сайты с TLS 1.3 + X25519 + h2.
+# Приоритет — мобильные сети: на 443 и 8443 имя из российских белых списков (vk.com) — ТСПУ его пропускает
+# даже в режиме белых списков; 2053 — классическая маскировка под microsoft для Wi-Fi/домашнего интернета.
+WL_DEST, WL_SNI = "vk.com:443", ["vk.com", "m.vk.com", "id.vk.com"]
+WIFI_DEST, WIFI_SNI = "www.microsoft.com:443", ["www.microsoft.com"]
 
 def reality(server_names, dest, short_ids):
     return {
@@ -40,13 +42,13 @@ def profile(code, n):
     return {
         "log": {"loglevel": "warning"},
         "inbounds": [
-            {   # 1. основной: Reality + Vision на 443, маскировка под www.microsoft.com
+            {   # 1. основной (мобильные сети): Reality + Vision на 443, маскировка под vk.com
                 "tag": f"{code.upper()}_REALITY_TCP",
                 "listen": "0.0.0.0", "port": 443, "protocol": "vless",
                 "settings": {"clients": [], "decryption": "none"},
                 "streamSettings": {
                     "network": "raw", "security": "reality",
-                    "realitySettings": reality(MAIN_SNI, MAIN_DEST, sids),
+                    "realitySettings": reality(WL_SNI, WL_DEST, sids),
                     "rawSettings": {"acceptProxyProtocol": False},
                     "sockopt": {"tcpFastOpen": True, "tcpKeepAliveIdle": 30, "tcpNoDelay": True},
                 },
@@ -58,19 +60,19 @@ def profile(code, n):
                 "settings": {"clients": [], "decryption": "none"},
                 "streamSettings": {
                     "network": "xhttp", "security": "reality",
-                    "realitySettings": reality(MAIN_SNI, MAIN_DEST, sids),
+                    "realitySettings": reality(WL_SNI, WL_DEST, sids),
                     "xhttpSettings": xhttp,
                     "sockopt": {"tcpFastOpen": True, "tcpNoDelay": True},
                 },
                 "sniffing": sniff,
             },
-            {   # 3. для мобильных белых списков: Reality с SNI vk.com на 2053 — оператор пропускает «свои» имена
-                "tag": f"{code.upper()}_REALITY_ALT",
+            {   # 3. Wi-Fi/домашний интернет: Reality + Vision на 2053, маскировка под www.microsoft.com
+                "tag": f"{code.upper()}_REALITY_WIFI",
                 "listen": "0.0.0.0", "port": 2053, "protocol": "vless",
                 "settings": {"clients": [], "decryption": "none"},
                 "streamSettings": {
                     "network": "raw", "security": "reality",
-                    "realitySettings": reality(WL_SNI, WL_DEST, sids),
+                    "realitySettings": reality(WIFI_SNI, WIFI_DEST, sids),
                     "sockopt": {"tcpFastOpen": True, "tcpNoDelay": True},
                 },
                 "sniffing": sniff,
@@ -85,6 +87,12 @@ def profile(code, n):
             "rules": [
                 {"type": "field", "ip": ["geoip:private"], "outboundTag": "BLOCK"},
                 {"type": "field", "protocol": ["bittorrent"], "outboundTag": "BLOCK"},   # торренты — бан хостера и расход 50 ТБ
+                # Российские сервисы не должны видеть зарубежный IP VPN: клиент шлёт их напрямую (приложение и шаблон
+                # подписки). Если такой запрос всё же пришёл на ноду — не выпускаем его с зарубежного IP.
+                {"type": "field", "domain": ["geosite:category-ru", "geosite:category-gov-ru", "geosite:category-bank-ru",
+                                             "geosite:yandex", "geosite:vk", "geosite:mailru",
+                                             "regexp:\\.ru$", "regexp:\\.su$", "regexp:\\.xn--p1ai$"], "outboundTag": "BLOCK"},
+                {"type": "field", "ip": ["geoip:ru"], "outboundTag": "BLOCK"},
             ],
         },
         "policy": {
