@@ -261,6 +261,8 @@ private fun CountryCard(s: UiState, onClick: () -> Unit) {
                         Text(if (gg.isEmpty()) "Авто" else groupTitle(gg), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Muted)
+                        if (gg.isNotEmpty() && gg == s.best) Text("★", color = BDColors.Neon, fontSize = 13.sp,
+                            modifier = Modifier.clip(CircleShape).background(BDColors.Red.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 1.dp))
                     }
                 }
                 // пинг · онлайн · рекомендуем
@@ -270,7 +272,7 @@ private fun CountryCard(s: UiState, onClick: () -> Unit) {
                     s.nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]?.let {
                         Text("  ·  ${it.online} онлайн", color = Muted, fontSize = 12.sp)
                     }
-                    if (g.isNotEmpty() && g == s.best) Text("  ·  ★ рекомендуем", color = BDColors.Neon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    if (g.isNotEmpty() && g == s.best) Text("  ·  лучший", color = BDColors.Neon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
             val (txt, c) = when (s.status) {
@@ -342,8 +344,8 @@ private fun RingButton(status: String, onClick: () -> Unit, modifier: Modifier) 
             val inner = if (on) 0.30f + 0.10f * breathe else if (busy) 0.18f else 0.08f
             drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = inner), Color.Transparent), Offset(c.x, c.y + core * 0.35f), core * 0.9f), core, c)
             // блик стекла
-            drawOval(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x05FFFFFF), Color.Transparent), c.y - core, c.y),
-                Offset(c.x - core * 0.62f, c.y - core * 0.9f), Size(core * 1.24f, core * 0.72f))
+            drawOval(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x00FFFFFF)), c.y - core * 0.92f, c.y - core * 0.45f),
+                Offset(c.x - core * 0.5f, c.y - core * 0.92f), Size(core * 1.0f, core * 0.5f))
             // стеклянная кромка
             drawCircle(Brush.sweepGradient(listOf(Color(0x55FFFFFF), Color(0x10FFFFFF), Color(0x30FF5470), Color(0x10FFFFFF), Color(0x55FFFFFF)), c),
                 core, c, style = Stroke(1.2.dp.toPx()))
