@@ -68,6 +68,13 @@ def ex(sql: str, *args) -> int:
         return cur.lastrowid
 
 
+def ex_count(sql: str, *args) -> int:
+    """Как ex, но возвращает число изменённых строк (для «списать, если хватает»)."""
+    with _lock:
+        cur = conn().execute(sql, args)
+        return cur.rowcount
+
+
 def now() -> int:
     return int(time.time())
 

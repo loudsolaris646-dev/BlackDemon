@@ -148,7 +148,8 @@ async def buy_from_balance(user: dict, code: str) -> tuple[bool, str]:
     acc = account(user)
     if acc["balance"] < p["rub"]:
         return False, f"Не хватает {p['rub'] - acc['balance']} ₽ на балансе"
-    db.ex("UPDATE accounts SET balance=balance-? WHERE panel_id=? AND balance>=?", p["rub"], acc["panel_id"], p["rub"])
+    if not db.ex_count("UPDATE accounts SET balance=balance-? WHERE panel_id=? AND balance>=?", p["rub"], acc["panel_id"], p["rub"]):
+        return False, "Не хватает средств на балансе"
     await apply_plan(user, code, "balance", p["rub"], "RUB", f"bal:{acc['panel_id']}:{secrets.token_hex(6)}")
     return True, f"Ранг «{p['title']}» активирован"
 

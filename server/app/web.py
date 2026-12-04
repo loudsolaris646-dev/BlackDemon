@@ -123,7 +123,53 @@ async def v1_account(req: Request):
         "balance": acc["balance"], "currency": "RUB",
         "tariff": service.tariff_title(acc, u),
         "cabinet": {"login": acc["login"], "password": service.password(acc), "url": f"{config.SITE_URL}/cabinet"},
+        # всё, что есть в Mini App: пополнение, звёзды, поддержка
+        "topups": [{"sum": s, "url": f"{config.API_URL}/pay/topup/{u['shortUuid']}/{s}"} for s in TOPUP_SUMS]
+        if config.YOOMONEY_WALLET else [],
+        "stars_url": config.miniapp_link("ranks"),
+        "miniapp_url": config.miniapp_link("me"),
+        "support_url": config.SUPPORT_URL,
+        "site_url": config.SITE_URL,
     })
+
+
+TOPUP_SUMS = (100, 300, 500, 1000)
+
+
+async def v1_buy(req: Request):
+    """Покупка ранга с баланса из приложения. Нужен ключ и HWID устройства, привязанного к подписке."""
+    u = await sub_user(req)
+    if u is None:
+        return gone()
+    hwid = (req.headers.get("x-hwid") or "").strip()
+    try:
+        devs = await remna.devices(remna.uid(u))
+    except Exception:  # noqa: BLE001
+        devs = []
+    if devs and hwid not in {d.get("hwid") for d in devs}:
+        return JSONResponse({"ok": False, "message": "Устройство не привязано к подписке"}, status_code=403)
+    try:
+        body = await req.json()
+    except ValueError:
+        body = {}
+    ok, msg = await service.buy_from_balance(u, str(body.get("plan") or ""))
+    return JSONResponse({"ok": ok, "message": msg}, status_code=200 if ok else 400)
+
+
+async def pay_topup(req: Request):
+    """Пополнение баланса из приложения: /pay/topup/<shortUuid>/<сумма> → форма ЮMoney."""
+    try:
+        rub = int(req.path_params["sum"])
+    except ValueError:
+        rub = 0
+    if rub not in TOPUP_SUMS:
+        return PlainTextResponse("Неверная сумма", status_code=400)
+    u = await remna.user_by_short(req.path_params["short"])
+    if not u:
+        return PlainTextResponse("Ключ не найден", status_code=404)
+    pid = service.account(u)["panel_id"]
+    link = service.ym_link(f"t:{pid}:{secrets.token_hex(3)}", rub, "BlackDemon · баланс")
+    return RedirectResponse(link, status_code=302) if link else PlainTextResponse("Оплата картой временно недоступна", status_code=503)
 
 
 async def v1_plans(req: Request):
@@ -361,6 +407,8 @@ routes = [
     Route("/v1/notifications", v1_notifications),
     Route("/v1/devices/{hwid:path}", v1_device_delete, methods=["DELETE"]),
     Route("/pay/ym/{short}/{plan}", pay_ym),
+    Route("/pay/topup/{short}/{sum}", pay_topup),
+    Route("/v1/buy", v1_buy, methods=["POST"]),
     Route("/yoomoney/notify", yoomoney_notify, methods=["POST"]),
     # кабинет
     Route("/cabinet", cabinet),
