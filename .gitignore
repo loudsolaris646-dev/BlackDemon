@@ -7,3 +7,4 @@ android/.idea/
 *.jks
 android/app/src/main/jniLibs/*/
 .configured
+server/nodes/test-*.json
