@@ -149,6 +149,18 @@ async def v1_support(req: Request):
                          "telegram": config.SUPPORT_URL})
 
 
+async def v1_support_logs(req: Request):
+    u = await sub_user(req)
+    if u is None:
+        return gone()
+    try:
+        body = await req.json()
+    except ValueError:
+        body = {}
+    ok, msg = await support.send_logs(u, str(body.get("log") or ""), str(body.get("note") or ""))
+    return JSONResponse({"ok": ok, "message": msg}, status_code=200 if ok else 503)
+
+
 async def v1_support_send(req: Request):
     u = await sub_user(req)
     if u is None:
@@ -436,6 +448,7 @@ routes = [
     Route("/v1/buy", v1_buy, methods=["POST"]),
     Route("/v1/support", v1_support),
     Route("/v1/support/send", v1_support_send, methods=["POST"]),
+    Route("/v1/support/logs", v1_support_logs, methods=["POST"]),
     Route("/yoomoney/notify", yoomoney_notify, methods=["POST"]),
     # кабинет
     Route("/cabinet", cabinet),

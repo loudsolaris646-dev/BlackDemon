@@ -68,3 +68,32 @@ async def maybe_register(m: dict) -> bool:
                                                "Сообщения пользователей будут приходить сюда. Чтобы ответить — «Ответить» на сообщение.")
         return True
     return False
+
+
+async def send_logs(u: dict, text: str, note: str = "") -> tuple[bool, str]:
+    """Логи и диагностика из приложения → файлом в чат поддержки."""
+    cid = chat_id()
+    if cid is None:
+        return False, "Поддержка ещё не подключена"
+    import uuid
+    from .http import request
+    short = u["shortUuid"]
+    who = u.get("username") or short
+    caption = f"🧾 Логи · <b>{html.escape(str(who))}</b> · <code>{short}</code>" + (f"\n{html.escape(note[:500])}" if note else "")
+    b = uuid.uuid4().hex
+    parts = []
+    for k, v in (("chat_id", str(cid)), ("caption", caption), ("parse_mode", "HTML")):
+        parts.append(f"--{b}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
+    parts.append(f"--{b}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"blackdemon-{short}.txt\"\r\n"
+                 f"Content-Type: text/plain; charset=utf-8\r\n\r\n".encode() + text.encode()[:4_000_000] + b"\r\n")
+    parts.append(f"--{b}--\r\n".encode())
+    try:
+        code, raw, _ = await request("POST", f"{config.TG_API}/bot{config.BOT_TOKEN}/sendDocument", data=b"".join(parts),
+                                     headers={"Content-Type": f"multipart/form-data; boundary={b}"}, timeout=60)
+    except Exception:  # noqa: BLE001 — сеть до Telegram
+        return False, "Telegram недоступен, попробуйте позже"
+    if code != 200:
+        return False, "Telegram не принял файл"
+    db.ex("INSERT INTO support_msgs(short,dir,text,tg_msg_id,created_at) VALUES(?,?,?,?,?)", short, "in",
+          "🧾 Отправлены логи для диагностики" + (f": {note[:200]}" if note else ""), None, db.now())
+    return True, "Логи отправлены в поддержку"
