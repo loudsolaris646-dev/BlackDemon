@@ -1,5 +1,13 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,8 +84,8 @@ import online.blackdemon.app.core.BD
 fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (() -> Unit)?) {
     val uri = LocalUriHandler.current
     val clip = LocalClipboardManager.current
+    var showLogin by remember { mutableStateOf(false) }
     var showPass by remember { mutableStateOf(false) }
-    var showLink by remember { mutableStateOf(false) }
     var topup by remember { mutableStateOf(false) }
     val a = s.account
     val days = a?.daysLeft ?: s.subInfo.expireMs?.let { ((it - System.currentTimeMillis()) / 86_400_000).toInt() }
@@ -86,39 +94,68 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Кабинет", back)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 24.dp)) {
 
-            // ── главная карточка: ранг, срок, полоса срока
-            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp)) {
+            // ── статус подписки: тариф, срок, полоса
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF2A0710), Color(0xFF120609), BDColors.Card)))
+                    .border(1.dp, BDColors.Red.copy(alpha = 0.35f), RoundedCornerShape(24.dp)).padding(16.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.foundation.Image(
-                        androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(40.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(a?.tariff ?: if (active) "Подписка активна" else "Подписка истекла", color = Color.White, fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(a?.expireAt?.let { "до ${fmtDate(it)}" } ?: if (days == null) "без ограничения по сроку" else "",
-                            color = BDColors.Text2, fontSize = 12.sp)
+                        Text("ТАРИФ", color = BDColors.Text2, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
+                        Text(a?.tariff ?: if (active) "Подписка активна" else "Подписка истекла", color = Color.White, fontSize = 18.sp,
+                            fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     val c = if (active) Color(0xFF3DDC84) else BDColors.Danger
-                    Text(if (active) "Активна" else "Истекла", color = c, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp))
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(c))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (active) "Активна" else "Истекла", color = c, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-                Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.Bottom) {
-                    Text(days?.coerceAtLeast(0)?.toString() ?: "∞", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
-                    Text(" дн. осталось", color = BDColors.Text2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                    Text(days?.coerceAtLeast(0)?.toString() ?: "∞", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
+                    Text(" дн.", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 7.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text(a?.expireAt?.let { "до ${fmtDate(it)}" } ?: "", color = BDColors.Text2, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
                 }
-                val frac = if (days == null) 1f else (days / 30f).coerceIn(0.02f, 1f)
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(BDColors.Chip)) {
-                    Box(Modifier.fillMaxWidth(frac).height(6.dp).clip(RoundedCornerShape(3.dp))
+                val frac = if (days == null) 1f else (days / 30f).coerceIn(0.03f, 1f)
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x22FFFFFF))) {
+                    Box(Modifier.fillMaxWidth(frac).height(5.dp).clip(RoundedCornerShape(3.dp))
                         .background(Brush.horizontalGradient(listOf(BDColors.GoldDeep, BDColors.Red, BDColors.Neon))))
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("Продлить", Modifier.weight(1f), filled = true) { open(Screen.PLANS) }
-                    Pill("Пополнить", Modifier.weight(1f)) {
-                        if (a?.topups.isNullOrEmpty()) uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) else topup = !topup
+                Spacer(Modifier.height(12.dp))
+                Pill("Продлить подписку", Modifier.fillMaxWidth(), filled = true) { open(Screen.PLANS) }
+            }
+
+            // ── настройки приложения
+            CabHeader("Настройки приложения")
+            CabGroup { CabRow(Icons.Outlined.Tune, "Настройки", null, onClick = { open(Screen.PREFS) }) }
+
+            // ── баланс
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Icons.Outlined.AccountBalanceWallet)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Баланс", color = BDColors.Text2, fontSize = 12.sp)
+                        Text(a?.balance ?: a?.let { "${it.balanceRub} ₽" } ?: "—", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(BDColors.Chip)
+                        .border(1.dp, BDColors.Line, RoundedCornerShape(22.dp))
+                        .clickable { if (a?.topups.isNullOrEmpty()) uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) else topup = !topup },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Пополнить", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 androidx.compose.animation.AnimatedVisibility(topup && a != null) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -127,48 +164,116 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 }
             }
 
-            // ── три плитки: баланс, устройства, трафик
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile(Modifier.weight(1f), Icons.Outlined.AccountBalanceWallet, a?.balance ?: "—", "Баланс")
-                StatTile(Modifier.weight(1f), Icons.Outlined.Devices, a?.let { "${it.devices.size}/${it.deviceLimit}" } ?: "—", "Устройства") { open(Screen.ACCOUNT) }
-                StatTile(Modifier.weight(1f), Icons.Outlined.DataUsage,
-                    a?.let { if (it.limitBytes > 0) fmtBytes(it.usedBytes) + "/" + fmtBytes(it.limitBytes) else fmtBytes(it.usedBytes) } ?: "—", "Трафик")
+            // ── аккаунт
+            CabHeader("Аккаунт")
+            CabGroup {
+                CabRow(Icons.Outlined.Person, "Личный кабинет", null, onClick = { uri.openUri(a?.cabinetUrl ?: BD.SITE) })
+                CabDivider()
+                CabRow(Icons.Outlined.Badge, "Ваш ключ", s.maskedKey.ifEmpty { "—" },
+                    trailing = { Icon(Icons.Outlined.ContentCopy, "Копировать", Modifier.size(16.dp), tint = BDColors.Text2) },
+                    onClick = { s.subUrl.takeIf { it.isNotEmpty() }?.let(copy) })
+                CabDivider()
+                CabRow(Icons.Outlined.WorkspacePremium, "Основной тариф", a?.tariff ?: "—", onClick = { open(Screen.PLANS) })
+                CabDivider()
+                CabRow(Icons.Outlined.ManageAccounts, "Данные для входа", null, expanded = showLogin, onClick = { showLogin = !showLogin })
+                androidx.compose.animation.AnimatedVisibility(showLogin) {
+                    Column(Modifier.padding(start = 66.dp, end = 14.dp, bottom = 10.dp)) {
+                        val login = a?.cabinetLogin; val pass = a?.cabinetPassword
+                        Cred("Логин", login ?: "—") { login?.let(copy) }
+                        Spacer(Modifier.height(6.dp))
+                        Cred("Пароль", if (pass == null) "—" else if (showPass) pass else "••••••••", reveal = pass != null,
+                            shown = showPass, onReveal = { showPass = !showPass }) { pass?.let(copy) }
+                    }
+                }
             }
 
-            // ── доступ: кабинет и ссылка подписки
-            Section("Доступ") {
-                val login = a?.cabinetLogin
-                val pass = a?.cabinetPassword
-                InfoRow(Icons.Outlined.Person, "Логин", login ?: "—", onCopy = login?.let { { copy(it) } })
-                InfoRow(
-                    Icons.Outlined.Lock, "Пароль",
-                    when { pass == null -> "—"; showPass -> pass; else -> "••••••••" },
-                    onCopy = pass?.let { { copy(it) } },
-                    extra = {
-                        if (pass != null) Icon(if (showPass) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (showPass) "Скрыть" else "Показать",
-                            Modifier.size(18.dp).clickable { showPass = !showPass }, tint = BDColors.Text2)
-                    },
-                )
-                InfoRow(
-                    Icons.Outlined.Link, "Подписка", if (showLink) s.subUrl.substringAfter("://") else "${BD.SUB_HOST}/${s.maskedKey}",
-                    valueColor = BDColors.Text2,
-                    onCopy = s.subUrl.takeIf { it.isNotEmpty() }?.let { { copy(it) } },
-                    extra = {
+            // ── устройства и трафик
+            CabHeader("Устройства и трафик")
+            CabGroup {
+                CabRow(Icons.Outlined.Devices, "Управление устройствами", a?.let { "${it.devices.size} из ${it.deviceLimit}" } ?: "—",
+                    onClick = { open(Screen.ACCOUNT) })
+                CabDivider()
+                CabRow(Icons.Outlined.DataUsage, "Трафик",
+                    a?.let { if (it.limitBytes > 0) fmtBytes(it.usedBytes) + " из " + fmtBytes(it.limitBytes) else fmtBytes(it.usedBytes) + " · безлимит" } ?: "—")
+                CabDivider()
+                CabRow(Icons.Outlined.Link, "Ссылка подписки", "копировать",
+                    trailing = {
                         if (s.busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = BDColors.Red)
-                        else Icon(Icons.Rounded.Sync, "Обновить подписку", Modifier.size(18.dp).clickable { vm.refreshNow() }, tint = BDColors.Text2)
+                        else Icon(Icons.Rounded.Sync, "Обновить", Modifier.size(18.dp).clip(CircleShape).clickable { vm.refreshNow() }, tint = BDColors.Text2)
                     },
-                )
-                NavRow(Icons.Outlined.Language, "Открыть личный кабинет", null) { uri.openUri(a?.cabinetUrl ?: BD.SITE) }
+                    onClick = { s.subUrl.takeIf { it.isNotEmpty() }?.let(copy) })
             }
 
-            Text(
-                "Настройки, маршрутизация, версия и выход — в ⚙ рядом с колокольчиком",
-                color = BDColors.Text2, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(12.dp)).clickable { open(Screen.PREFS) }.padding(8.dp),
-            )
+            // ── помощь
+            CabHeader("Помощь")
+            CabGroup {
+                CabRow(Icons.Outlined.SupportAgent, "Поддержка онлайн", null, onClick = { open(Screen.SUPPORT) })
+                CabDivider()
+                CabRow(Icons.Outlined.Speed, "Диагностика подключения", null, onClick = { open(Screen.DIAG) })
+            }
         }
     }
+}
 
+@Composable
+private fun CabHeader(t: String) = Text(
+    t.uppercase(), color = BDColors.Text2, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(start = 6.dp, top = 20.dp, bottom = 8.dp),
+)
+
+@Composable
+private fun CabGroup(content: @Composable () -> Unit) =
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp))) { content() }
+
+@Composable
+private fun CabDivider() = Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(1.dp).background(BDColors.Line))
+
+@Composable
+private fun IconTile(icon: ImageVector) =
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(BDColors.Chip).border(1.dp, BDColors.Line, RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), tint = Color.White) }
+
+/** Строка кабинета: иконка в плитке, название, значение справа, стрелка. */
+@Composable
+private fun CabRow(
+    icon: ImageVector, title: String, value: String?, expanded: Boolean? = null,
+    trailing: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconTile(icon)
+        Spacer(Modifier.width(14.dp))
+        Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        value?.let { Text(it, color = BDColors.Text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp).widthIn(max = 160.dp)) }
+        trailing?.let { Spacer(Modifier.width(8.dp)); it() }
+        if (onClick != null) {
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null,
+                Modifier.size(20.dp).rotate(if (expanded == true) 90f else 0f), tint = BDColors.Text2)
+        }
+    }
+}
+
+@Composable
+private fun Cred(label: String, value: String, reveal: Boolean = false, shown: Boolean = false, onReveal: () -> Unit = {}, onCopy: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BDColors.Chip).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = BDColors.Text2, fontSize = 11.sp)
+            Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (reveal) Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (shown) "Скрыть" else "Показать",
+            Modifier.size(18.dp).clip(CircleShape).clickable(onClick = onReveal), tint = BDColors.Text2)
+        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Outlined.ContentCopy, "Копировать", Modifier.size(16.dp).clip(CircleShape).clickable(onClick = onCopy), tint = BDColors.Text2)
+    }
 }
 
 @Composable
