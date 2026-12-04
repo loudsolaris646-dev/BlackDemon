@@ -12,7 +12,22 @@ import org.json.JSONObject
  * Серверы, которые sing-box не умеет (XHTTP), пропускаются; если не осталось ни одного — null,
  * и сервис запускает Xray.
  */
-class SingBoxConfig(private val b: ConfigBuilder) {
+class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
+
+    /**
+     * Российские списки sing-box (.srs из SagerNet, кладутся в APK при сборке).
+     * Без них российские сайты узнаются только по домену из SNI: если SNI не прочитался
+     * (QUIC, IP напрямую, разорванный ClientHello) — трафик уходил в VPN, а узлы режут РФ-адреса
+     * → «Соединение сброшено». С geoip-ru такие соединения идут напрямую.
+     */
+    private val ruleSets: List<Pair<String, String>> = ruleSetDir?.let { dir ->
+        RU_RULE_SETS.map { it to "$dir/$it.srs" }.filter { java.io.File(it.second).length() > 0 }
+    }.orEmpty()
+    private fun has(tag: String) = ruleSets.any { it.first == tag }
+
+    companion object {
+        val RU_RULE_SETS = listOf("geoip-ru", "geosite-category-ru", "geosite-category-gov-ru")
+    }
 
     fun build(): String? {
         val outs = b.members().mapIndexedNotNull { i, n ->
@@ -39,6 +54,13 @@ class SingBoxConfig(private val b: ConfigBuilder) {
             .put("outbounds", outbounds)
             .put("route", JSONObject()
                 .put("rules", rules(mode, mobile))
+                .apply {
+                    if (ruleSets.isNotEmpty()) put("rule_set", JSONArray().apply {
+                        ruleSets.forEach { (tag, path) ->
+                            put(JSONObject().put("type", "local").put("tag", tag).put("format", "binary").put("path", path))
+                        }
+                    })
+                }
                 .put("final", if (mode == RouteMode.BLOCKED_ONLY) "direct" else "best")
                 .put("default_domain_resolver", "local"))
             .toString()
@@ -54,8 +76,11 @@ class SingBoxConfig(private val b: ConfigBuilder) {
             .put(JSONObject().put("type", "udp").put("tag", "ru").put("server", ConfigBuilder.RU_DNS))
             .put(JSONObject().put("type", "local").put("tag", "local"))
         val rules = JSONArray()
-        if (mode != RouteMode.ALL) rules.put(JSONObject()
-            .put("domain_suffix", arr(ruSuffixes + b.routing.directDomains)).put("server", "ru"))
+        if (mode != RouteMode.ALL) {
+            rules.put(JSONObject().put("domain_suffix", arr(ruSuffixes + b.routing.directDomains)).put("server", "ru"))
+            val geo = listOf("geosite-category-ru", "geosite-category-gov-ru").filter(::has)
+            if (geo.isNotEmpty()) rules.put(JSONObject().put("rule_set", arr(geo)).put("server", "ru"))
+        }
         return JSONObject().put("servers", servers).put("rules", rules)
             .put("final", "remote").put("strategy", "ipv4_only")
     }
@@ -74,7 +99,12 @@ class SingBoxConfig(private val b: ConfigBuilder) {
         if (r.directDomains.isNotEmpty()) put(JSONObject().put("domain_suffix", arr(r.directDomains)).put("outbound", "direct"))
         when (mode) {
             RouteMode.ALL -> Unit
-            RouteMode.RU_DIRECT -> put(JSONObject().put("domain_suffix", arr(ruSuffixes)).put("outbound", "direct"))
+            RouteMode.RU_DIRECT -> {
+                put(JSONObject().put("domain_suffix", arr(ruSuffixes)).put("outbound", "direct"))
+                // российские сервисы на .com и прочих зонах + все российские IP — напрямую
+                val geo = RU_RULE_SETS.filter(::has)
+                if (geo.isNotEmpty()) put(JSONObject().put("rule_set", arr(geo)).put("outbound", "direct"))
+            }
             RouteMode.BLOCKED_ONLY -> put(JSONObject().put("domain_suffix", arr(ConfigBuilder.BLOCKED_FALLBACK)).put("outbound", "best"))
         }
         // Мобильная сеть: QUIC через туннель хуже TCP — отклоняем, приложения сразу переходят на TCP

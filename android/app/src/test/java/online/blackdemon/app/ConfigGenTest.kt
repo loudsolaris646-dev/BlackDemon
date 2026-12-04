@@ -46,7 +46,7 @@ class ConfigGenTest {
             val x = b.build()
             JSONObject(x) // валидный JSON
             File(out, "xray-$g-${if (mobile) "mob" else "wifi"}-$mode.json").writeText(x)
-            val sb = SingBoxConfig(b).build()
+            val sb = SingBoxConfig(b, File("src/main/assets/geo").absolutePath).build()
             assertNotNull("sing-box: нет серверов для $g", sb)
             File(out, "singbox-$g-${if (mobile) "mob" else "wifi"}-$mode.json").writeText(sb!!)
             n++

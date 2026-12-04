@@ -70,6 +70,14 @@ class XrayVpnService : VpnService() {
                     ctx.assets.open("geo/$n").use { i -> tmp.outputStream().use { i.copyTo(it) } }
                     tmp.renameTo(File(ctx.filesDir, n))
                 }
+                // списки sing-box (.srs) — необязательные: есть в APK — копируем
+                inApk.filter { it.endsWith(".srs") }.forEach { n ->
+                    runCatching {
+                        val tmp = File(ctx.filesDir, "$n.tmp")
+                        ctx.assets.open("geo/$n").use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                        tmp.renameTo(File(ctx.filesDir, n))
+                    }
+                }
                 p.edit().putInt("geo_ver", online.blackdemon.app.BuildConfig.VERSION_CODE).apply()
             }
             true

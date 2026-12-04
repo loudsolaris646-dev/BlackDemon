@@ -64,6 +64,14 @@ jobs:
 
       - name: Российские списки маршрутизации (geoip/geosite)
         run: bash scripts/build_geo.sh || echo "::warning::Не удалось обновить списки — используются файлы из репозитория"
+      - name: Российские списки для sing-box (.srs)
+        run: |
+          G=android/app/src/main/assets/geo
+          for f in sing-geoip/rule-set/geoip-ru.srs sing-geosite/rule-set/geosite-category-ru.srs sing-geosite/rule-set/geosite-category-gov-ru.srs; do
+            curl -fsSL --retry 3 -o "$G/$(basename $f)" "https://raw.githubusercontent.com/SagerNet/$f" \
+              || { rm -f "$G/$(basename $f)"; echo "::warning::нет $(basename $f)"; }
+          done
+          ls -la $G
 
       - name: Имя бота и поддержки
         env:
