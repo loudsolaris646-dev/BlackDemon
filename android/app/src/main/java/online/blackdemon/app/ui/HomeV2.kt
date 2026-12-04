@@ -94,6 +94,7 @@ private val Muted = Color(0xFF8E8A90)
 @Composable
 fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     var showCountries by remember { mutableStateOf(false) }
+    var showWlRoute by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(s.connected) { while (s.connected) { now = System.currentTimeMillis(); delay(1000) } }
     val uri = LocalUriHandler.current
@@ -110,11 +111,15 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     Text("DEMON.", fontSize = 19.sp, fontWeight = FontWeight.Black, color = BDColors.Red, letterSpacing = (-0.5).sp)
                     Text(" v${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
                 }
-                Text("shadow network", fontSize = 11.sp, color = Muted)
+                Text("SHADOW NETWORK", fontSize = 9.sp, color = BDColors.Red.copy(alpha = 0.85f), letterSpacing = 2.5.sp, fontWeight = FontWeight.SemiBold)
             }
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(26.dp), tint = Color.White)
-                if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp).clip(CircleShape).background(BDColors.Red))
+            Box(Modifier.size(38.dp).clip(CircleShape).background(Card).clickable(onClickLabel = "Настройки") { open(Screen.PREFS) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Settings, "Настройки", Modifier.size(20.dp), tint = Color.White)
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(38.dp).clip(CircleShape).background(Card).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(21.dp), tint = Color.White)
+                if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(8.dp).clip(CircleShape).background(BDColors.Red))
             }
         }
         s.update?.let { u -> UpdateStrip(u.versionName, s.updateProgress) { vm.installUpdate() } }
@@ -163,15 +168,23 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 Text("White list", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    when { s.wlForce -> "Активно"; s.whitelistMode -> "Авто"; else -> "Не активно" },
+                    when {
+                        s.wlForce -> if (s.wlRoute == "blocked") "Активно · заблокированное" else "Активно · весь трафик"
+                        s.whitelistMode -> "Авто"
+                        !s.wlAvailable -> "Нет адресов"
+                        else -> "Не активно"
+                    },
                     color = if (wlOn) BDColors.Neon else Muted, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1,
                 )
                 Switch(
                     checked = s.wlForce,
-                    onCheckedChange = { on -> vm.setWhitelistForce(on) },
+                    enabled = s.wlAvailable || s.wlForce,
+                    onCheckedChange = { on -> if (on) showWlRoute = true else vm.setWhitelistForce(false) },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White, checkedTrackColor = BDColors.Red, checkedBorderColor = Color.Transparent,
                         uncheckedThumbColor = Color(0xFF8E8A90), uncheckedTrackColor = Color(0xFF2A2629), uncheckedBorderColor = Color.Transparent,
+                        disabledUncheckedThumbColor = Color(0xFF4A4548), disabledUncheckedTrackColor = Color(0xFF1A1618),
+                        disabledUncheckedBorderColor = Color.Transparent,
                     ),
                 )
             }
@@ -203,6 +216,9 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             onProfile = { open(Screen.SETTINGS) },
         )
     }
+
+    if (showWlRoute) WlRouteDialog(s.wlRoute, onPick = { r -> showWlRoute = false; vm.setWhitelistForce(true, r) },
+        onApps = { showWlRoute = false; open(Screen.APPS) }, onClose = { showWlRoute = false })
 
     if (showCountries) {
         ModalBottomSheet(
@@ -266,10 +282,17 @@ private fun CountryCard(s: UiState, onClick: () -> Unit) {
 private fun RingButton(status: String, onClick: () -> Unit, modifier: Modifier) {
     val on = status == "connected"
     val busy = status == "connecting"
-    val t = rememberInfiniteTransition(label = "ring")
-    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1_200, easing = LinearEasing)), label = "spin")
-    val breathe by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "breathe")
-    val scan by t.animateFloat(0f, 360f, infiniteRepeatable(tween(4_200, easing = LinearEasing)), label = "scan")
+    // бесконечные анимации идут только в нужном состоянии: в покое кольцо не перерисовывается (экономия батареи)
+    var spin = 0f; var breathe = 0f; var scan = 0f
+    if (busy) {
+        val t = rememberInfiniteTransition(label = "busy")
+        spin = t.animateFloat(0f, 360f, infiniteRepeatable(tween(1_200, easing = LinearEasing)), label = "spin").value
+    }
+    if (on) {
+        val t = rememberInfiniteTransition(label = "on")
+        breathe = t.animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "breathe").value
+        scan = t.animateFloat(0f, 360f, infiniteRepeatable(tween(6_000, easing = LinearEasing)), label = "scan").value
+    }
     val fill by animateFloatAsState(if (on) 1f else 0f, tween(700), label = "fill")
     val haptic = LocalHapticFeedback.current
     val wave = remember { Animatable(1f) }
@@ -277,7 +300,7 @@ private fun RingButton(status: String, onClick: () -> Unit, modifier: Modifier) 
         if (on) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); wave.snapTo(0f); wave.animateTo(1f, tween(1_300, easing = LinearOutSlowInEasing)) }
     }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, maxHeight) * 0.74f
+        val side = minOf(maxWidth, maxHeight) * 0.64f
         Canvas(Modifier.size(side)) {
             val c = center
             val r = size.minDimension / 2f * 0.86f
@@ -436,4 +459,36 @@ private fun pingTint(p: Int?): Color = when {
 private fun elapsed2(ms: Long): String {
     val t = (ms / 1000).coerceAtLeast(0)
     return "%02d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60)
+}
+
+
+/** Включение White list: какой трафик пускать через мост. */
+@Composable
+private fun WlRouteDialog(current: String, onPick: (String) -> Unit, onApps: () -> Unit, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(BDColors.Sheet).border(1.dp, CardLine, RoundedCornerShape(24.dp)).padding(16.dp)) {
+            Text("White list", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Работает, когда оператор пускает только сайты из белого списка. Что пускать через мост?",
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            WlOption("Весь трафик", "Всё, кроме российских сайтов — через мост", current == "all") { onPick("all") }
+            WlOption("Только заблокированное", "Мессенджеры, соцсети и закрытые сайты; остальное напрямую — экономит трафик", current == "blocked") { onPick("blocked") }
+            WlOption("Выбрать приложения", "Какие приложения идут мимо VPN", false, onApps)
+        }
+    }
+}
+
+@Composable
+private fun WlOption(title: String, sub: String, sel: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (sel) BDColors.Red.copy(alpha = 0.12f) else Card)
+            .border(1.dp, if (sel) BDColors.Red else CardLine, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = Muted, fontSize = 11.sp)
+        }
+    }
 }

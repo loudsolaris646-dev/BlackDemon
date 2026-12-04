@@ -31,8 +31,21 @@ class ConfigBuilder(
          * Порядок транспортов до первых проверок (под профили нод BlackDemon):
          * Reality Vision → Reality XHTTP → XHTTP/TLS → gRPC → HTTPUpgrade (дальше решают реальные проверки).
          */
+        /** Вариант сервера с дроблением TLS ClientHello (обход DPI). */
+        const val FRAG = "+frag"
+        fun isFrag(n: Node) = n.transport.endsWith(FRAG)
+
+        /**
+         * Фрагментатор для обхода DPI: первый TLS-пакет (ClientHello с SNI) режется на куски 100–200 байт
+         * с паузой 10–20 мс — сигнатурный анализ ТСПУ не собирает SNI и не рвёт соединение.
+         */
+        fun fragOutbound(): JSONObject = JSONObject().put("tag", "frag").put("protocol", "freedom")
+            .put("settings", JSONObject().put("domainStrategy", "AsIs")
+                .put("fragment", JSONObject().put("packets", "tlshello").put("length", "100-200").put("interval", "10-20")))
+            .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tcpNoDelay", true)))
+
         fun transportPriority(kind: String): Int {
-            val k = kind.removePrefix("vless-").removePrefix("vmess-").removePrefix("trojan-")
+            val k = kind.removeSuffix(FRAG).removePrefix("vless-").removePrefix("vmess-").removePrefix("trojan-")
             return when {
                 k.startsWith("reality") && (k.endsWith("tcp") || k.endsWith("raw")) -> 0
                 k.startsWith("reality") && k.endsWith("xhttp") -> 1
@@ -51,7 +64,8 @@ class ConfigBuilder(
             val b = ConfigBuilder(listOf(n), n.group, mobile, resolved = resolved)
             return JSONObject()
                 .put("log", JSONObject().put("loglevel", "none"))
-                .put("outbounds", JSONArray().put(b.tune(JSONObject(n.outbound.toString())).put("tag", "proxy")))
+                .put("outbounds", JSONArray().put(b.tune(JSONObject(n.outbound.toString()), isFrag(n)).put("tag", "proxy"))
+                    .apply { if (isFrag(n)) put(fragOutbound()) })
                 .toString()
         }
         internal const val RU_DNS = "77.88.8.8" // Яндекс DNS
@@ -125,8 +139,9 @@ class ConfigBuilder(
 
         val outbounds = JSONArray()
         members.forEachIndexed { i, n ->
-            outbounds.put(tune(JSONObject(n.outbound.toString())).put("tag", "out-$i"))
+            outbounds.put(tune(JSONObject(n.outbound.toString()), isFrag(n)).put("tag", "out-$i"))
         }
+        if (members.any(::isFrag)) outbounds.put(fragOutbound())
         outbounds.put(JSONObject().put("tag", "direct").put("protocol", "freedom")
             .put("settings", JSONObject().put("domainStrategy", "UseIPv4")))
         outbounds.put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
@@ -144,7 +159,7 @@ class ConfigBuilder(
             .put("observatory", JSONObject()
                 .put("subjectSelector", JSONArray().put("out-"))
                 .put("probeUrl", BD.URL_TEST)
-                .put("probeInterval", if (mobile) "30s" else "1m")
+                .put("probeInterval", if (mobile) "2m" else "3m") // реже — меньше пробуждений радио и расход батареи
                 .put("enableConcurrency", true))
             .put("routing", JSONObject()
                 // IPIfNonMatch: если домен не попал ни в одно правило — проверяем IP по geoip:ru
@@ -234,7 +249,7 @@ class ConfigBuilder(
      *    без нового TCP+TLS рукопожатия (минус 1–2 RTT, на 4G это 100–300 мс на каждое соединение).
      *    Vision (Reality) и XHTTP/gRPC мультиплексируют сами — им mux не нужен.
      */
-    internal fun tune(ob: JSONObject): JSONObject {
+    internal fun tune(ob: JSONObject, frag: Boolean = false): JSONObject {
         val st = ob.optJSONObject("streamSettings") ?: JSONObject().also { ob.put("streamSettings", it) }
         preResolve(ob, st)
         val so = st.optJSONObject("sockopt") ?: JSONObject()
@@ -243,6 +258,8 @@ class ConfigBuilder(
         // ВАЖНО: без sockopt.domainStrategy — иначе адрес сервера резолвится встроенным DNS Xray,
         // а тот ходит через этот же сервер → замкнутый круг, соединение не поднимается.
         so.remove("domainStrategy")
+        so.put("tcpNoDelay", true)
+        if (frag) so.put("dialerProxy", "frag") else so.remove("dialerProxy")
         st.put("sockopt", so)
 
         val proto = ob.optString("protocol")

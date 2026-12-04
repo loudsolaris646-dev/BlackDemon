@@ -37,6 +37,17 @@ class ConfigGenTest {
         assertEquals(15, NodeParser.parseBody(b64).size)
     }
 
+    @Test fun buildsFragmentVariant() {
+        // обход DPI: вариант с дроблением ClientHello — Xray должен принять конфиг с dialerProxy → frag
+        val nodes = NodeParser.parseBody(links)
+        val frag = nodes.filter { it.group == "c-DE" }.map { it.copy(transport = it.transport + ConfigBuilder.FRAG) }
+        val b = ConfigBuilder(nodes + frag, "c-DE", true, Routing(), geo = true)
+        val x = b.build()
+        assertTrue(x.contains("\"dialerProxy\":\"frag\""))
+        File(out, "xray-frag.json").writeText(x)
+        File(out, "singbox-frag.json").writeText(SingBoxConfig(b, File("src/main/assets/geo").absolutePath).build()!!)
+    }
+
     @Test fun buildsConfigsForEveryCountryAndMode() {
         val nodes = NodeParser.parseBody(links)
         var n = 0

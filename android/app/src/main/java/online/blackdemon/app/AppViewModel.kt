@@ -90,7 +90,9 @@ data class UiState(
     val wlForce: Boolean = false,           // «White list» включён вручную: всегда через мост белых списков
     val hasWl: Boolean = false,             // в подписке есть мост белых списков
     val wlLink: String = "",                // своя ссылка моста White list
-    val activity: String = "",              // что сейчас делает приложение (строка вверху главного экрана)
+    val activity: String = "",
+    val wlAvailable: Boolean = false,       // мост отвечает — White list можно включить
+    val wlRoute: String = "all",            // трафик через мост: all | blocked              // что сейчас делает приложение (строка вверху главного экрана)
 ) {
     val connected get() = status == "connected"
 }
@@ -134,6 +136,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var connectedAt: Long? = null
     private var whitelistMode = false
     private var wlForce = prefs.bool("wl_force", false)
+    private var wlRoute = prefs.str("wl_route") ?: "all"   // all | blocked
     private var activity = ""
     private fun act(text: String) { if (text != activity) { activity = text; publish() } }
     private fun pingOf(g: String) = pings[g]?.let { " · $it мс" } ?: ""
@@ -175,7 +178,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var geoReady = false
     private val optimizer = Optimizer(ctx, prefs)
     private var probing = false
-    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode, routing, geoReady, optimizer.rank, optimizer.resolved)
+    /** В режиме моста White list — свой выбор трафика (весь / только заблокированное). */
+    private fun effectiveRouting() =
+        if (selected == "wl" && wlRoute == "blocked") routing.copy(mode = online.blackdemon.app.core.RouteMode.BLOCKED_ONLY) else routing
+
+    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode, effectiveRouting(), geoReady, optimizer.rank, optimizer.resolved)
 
     /** Автовыбор транспорта: проверка всех серверов/транспортов в фоне (раз в 10 мин и при смене сети). */
     private fun probeTransports(force: Boolean = false) {
@@ -208,6 +215,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             hasWl = sub.nodes.any { it.isWl },
             wlLink = sub.wlLink,
             activity = activity,
+            wlAvailable = sub.nodes.any { it.isWl } && pings["wl"] != null,
+            wlRoute = wlRoute,
         )
     }
 
@@ -227,16 +236,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // живой пинг — каждые 6 с
         // страховка: экран сверяется с фактическим состоянием туннеля каждые 1,5 с
         loop(1_500) {
+            if (!foreground) return@loop  // экран не виден — сверять нечего (экономия батареи)
             val real = XrayVpnService.realStatus()
             if (status != real && connectJob?.isActive != true) onStatus(real)
         }
-        loop(6_000) { if (foreground || connected) measureNow() }
+        // экран открыт — каждые 8 с; в фоне при VPN — проверка здоровья раз в 90 с (экономия батареи)
+        loop(8_000) { if (foreground) measureNow() }
+        loop(90_000) { if (!foreground && connected) measureNow() }
         // ноды из панели — каждые 15 с
-        loop(15_000) { if (foreground) nodesNow() }
+        loop(45_000) { if (foreground) nodesNow() }
         // версии панели — каждые 60 с
         loop(60_000) { if (foreground) syncNow() }
         // уведомления (бот /notice) — онлайн: каждые 15 с, пока приложение открыто
-        loop(15_000) { if (foreground && sub.link != null) pullNotices() }
+        loop(20_000) { if (foreground && sub.link != null) pullNotices() }
         // подписка и уведомления — каждые 10 мин
         loop(600_000) { periodic() }
         // скорость: трафик ядра Xray (само приложение вне VPN, его сокеты = весь трафик туннеля)
@@ -564,8 +576,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         resolving.await()
         selected = when {
             whitelistMode && isAvailable("wl") -> "wl"
-            !pinned || !isAvailable(selected) -> bestGroup() ?: selected
-            else -> selected
+            // выбранная вручную страна подключается всегда (даже если TCP-пинг не прошёл — DPI может резать только замер);
+            // если она и правда мертва, автопроверка переключит позже
+            pinned && selected in groups -> selected
+            else -> bestGroup() ?: selected
         }
         if (selected !in groups) selected = groups.firstOrNull() ?: run {
             status = "stopped"; error = "В подписке нет доступных серверов"; publish(); return
@@ -665,8 +679,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun subId(): String? = sub.link?.shortId
 
     /** Переключатель «White list» на главной: принудительно через мост белых списков. */
-    fun setWhitelistForce(v: Boolean) = viewModelScope.launch {
-        if (v && sub.nodes.none { it.isWl }) { _toast.tryEmit("Мост белых списков сейчас недоступен"); return@launch }
+    fun setWhitelistForce(v: Boolean, route: String? = null) = viewModelScope.launch {
+        if (v && (sub.nodes.none { it.isWl } || pings["wl"] == null)) { _toast.tryEmit("Адреса White list сейчас недоступны"); return@launch }
+        route?.let { wlRoute = it; prefs.putStr("wl_route", it) }
         wlForce = v; prefs.putBool("wl_force", v)
         if (!v) { whitelistMode = false; wlCheckedAt = 0 } else if (sub.nodes.any { it.isWl }) whitelistMode = true
         publish()

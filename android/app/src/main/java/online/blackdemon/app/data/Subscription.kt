@@ -99,6 +99,14 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
             }.getOrNull()
         }
 
+    private fun fragNodes(src: List<Node>): List<Node> = src.filter { n ->
+        val st = n.outbound.optJSONObject("streamSettings") ?: return@filter false
+        val sec = st.optString("security")
+        val net = st.optString("network").ifEmpty { "raw" }
+        sec in setOf("tls", "reality") && net in setOf("raw", "tcp", "xhttp", "splithttp", "grpc") &&
+            !n.transport.endsWith(online.blackdemon.app.core.ConfigBuilder.FRAG)
+    }.map { it.copy(transport = it.transport + online.blackdemon.app.core.ConfigBuilder.FRAG) }
+
     private fun key(n: Node) = "${n.host}:${n.port}:${n.transport}"
 
     /**
@@ -159,6 +167,8 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
         parsed = parsed + wlNodes
         // White list привязан к домену моста: если панель не прислала серверов моста — собираем их сами
         if (parsed.none { it.isWl }) parsed = parsed + bridgeNodes(parsed)
+        // обход DPI: к TLS/Reality-серверам добавляем вариант с дроблением ClientHello — проверка выберет рабочий
+        parsed = parsed + fragNodes(parsed)
         announce = headers?.let { parseAnnounce(it) }
         val newJson = Node.listToJson(parsed)
         val changed = newJson != Node.listToJson(nodes)

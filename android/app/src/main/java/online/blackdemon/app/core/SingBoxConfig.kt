@@ -30,7 +30,8 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
     }
 
     fun build(): String? {
-        val outs = b.members().mapIndexedNotNull { i, n ->
+        // варианты с дроблением ClientHello — только для Xray (у sing-box своего фрагментатора на выходе нет)
+        val outs = b.members().filterNot(ConfigBuilder::isFrag).mapIndexedNotNull { i, n ->
             runCatching { outbound(b.tune(JSONObject(n.outbound.toString())), "out-$i") }.getOrNull()
         }
         if (outs.isEmpty()) return null
@@ -41,7 +42,7 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
         val outbounds = JSONArray()
         outs.forEach { outbounds.put(it) }
         outbounds.put(JSONObject().put("type", "urltest").put("tag", "best").put("outbounds", JSONArray(tags))
-            .put("url", BD.URL_TEST).put("interval", if (mobile) "30s" else "1m")
+            .put("url", BD.URL_TEST).put("interval", if (mobile) "2m" else "3m")
             .put("tolerance", 50).put("idle_timeout", "30m").put("interrupt_exist_connections", false))
         outbounds.put(JSONObject().put("type", "direct").put("tag", "direct"))
 

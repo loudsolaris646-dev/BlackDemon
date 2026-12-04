@@ -76,7 +76,6 @@ import online.blackdemon.app.core.BD
 fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (() -> Unit)?) {
     val uri = LocalUriHandler.current
     val clip = LocalClipboardManager.current
-    var confirm by remember { mutableStateOf(false) }
     var showPass by remember { mutableStateOf(false) }
     var showLink by remember { mutableStateOf(false) }
     var topup by remember { mutableStateOf(false) }
@@ -162,58 +161,14 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 NavRow(Icons.Outlined.Language, "Открыть личный кабинет", null) { uri.openUri(a?.cabinetUrl ?: BD.SITE) }
             }
 
-            // ── настройки
-            Section("Настройки") {
-                ToggleRow("Подключаться при запуске", "Сразу после открытия", s.autoConnect) { vm.setAutoConnect(it) }
-                ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
-                ToggleRow("Ускорение мобильной сети", "Быстрее при слабом сигнале", s.mobileBoost) { vm.setMobileBoost(it) }
-                NavRow(Icons.Outlined.AltRoute, "Маршрутизация", s.routing.mode.title.substringBefore(" —")) { open(Screen.ROUTING) }
-                NavRow(Icons.Outlined.DataUsage, "Приложения без VPN",
-                    if (s.routing.bypassApps.isEmpty()) "нет" else "${s.routing.bypassApps.size}") { open(Screen.APPS) }
-            }
-
-            // ── помощь и версия
-            Section("Помощь") {
-                NavRow(Icons.Outlined.SupportAgent, "Поддержка онлайн", null) { open(Screen.SUPPORT) }
-                NavRow(Icons.Outlined.Language, "Telegram-бот", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(20.dp), tint = BDColors.Neon)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = Color.White, fontSize = 14.sp)
-                        Text(
-                            when {
-                                s.updateProgress != null -> "загрузка ${(s.updateProgress * 100).toInt()}%"
-                                s.updateChecking -> "проверяем…"
-                                s.update != null -> "доступна ${s.update.versionName}"
-                                else -> "последняя версия"
-                            },
-                            color = if (s.update != null) BDColors.Orange else BDColors.Text2, fontSize = 12.sp,
-                        )
-                    }
-                    Text(
-                        if (s.update != null) "Обновить" else "Проверить", color = BDColors.Neon, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(BDColors.Chip)
-                            .clickable { if (s.update != null) vm.installUpdate() else vm.checkUpdatesNow() }.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
             Text(
-                "Выйти и удалить ключ", color = BDColors.Danger.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).clickable { confirm = true }.padding(12.dp),
+                "Настройки, маршрутизация, версия и выход — в ⚙ рядом с колокольчиком",
+                color = BDColors.Text2, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(12.dp)).clickable { open(Screen.PREFS) }.padding(8.dp),
             )
         }
     }
 
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text("Удалить ключ?") },
-        text = { Text("VPN отключится. Ключ можно снова получить в боте.") },
-        confirmButton = { TextButton(onClick = { confirm = false; back?.invoke(); vm.logout() }) { Text("Удалить") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
-    )
 }
 
 @Composable
@@ -310,4 +265,68 @@ private fun StatTile(m: Modifier, icon: ImageVector, value: String, label: Strin
             modifier = Modifier.padding(top = 6.dp))
         Text(label, color = BDColors.Text2, fontSize = 11.sp, maxLines = 1)
     }
+}
+
+
+/** Настройки (⚙ рядом с колокольчиком): подключение, маршрутизация, помощь, версия, выход. */
+@Composable
+fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -> Unit) {
+    val uri = LocalUriHandler.current
+    val a = s.account
+    var confirm by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Настройки", back)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 20.dp)) {
+            // ── настройки
+            Section("Настройки") {
+                ToggleRow("Подключаться при запуске", "Сразу после открытия", s.autoConnect) { vm.setAutoConnect(it) }
+                ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
+                ToggleRow("Ускорение мобильной сети", "Быстрее при слабом сигнале", s.mobileBoost) { vm.setMobileBoost(it) }
+                NavRow(Icons.Outlined.AltRoute, "Маршрутизация", s.routing.mode.title.substringBefore(" —")) { open(Screen.ROUTING) }
+                NavRow(Icons.Outlined.DataUsage, "Приложения без VPN",
+                    if (s.routing.bypassApps.isEmpty()) "нет" else "${s.routing.bypassApps.size}") { open(Screen.APPS) }
+            }
+
+            // ── помощь и версия
+            Section("Помощь") {
+                NavRow(Icons.Outlined.SupportAgent, "Поддержка онлайн", null) { open(Screen.SUPPORT) }
+                NavRow(Icons.Outlined.Language, "Telegram-бот", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(20.dp), tint = BDColors.Neon)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = Color.White, fontSize = 14.sp)
+                        Text(
+                            when {
+                                s.updateProgress != null -> "загрузка ${(s.updateProgress * 100).toInt()}%"
+                                s.updateChecking -> "проверяем…"
+                                s.update != null -> "доступна ${s.update.versionName}"
+                                else -> "последняя версия"
+                            },
+                            color = if (s.update != null) BDColors.Orange else BDColors.Text2, fontSize = 12.sp,
+                        )
+                    }
+                    Text(
+                        if (s.update != null) "Обновить" else "Проверить", color = BDColors.Neon, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(BDColors.Chip)
+                            .clickable { if (s.update != null) vm.installUpdate() else vm.checkUpdatesNow() }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            Text(
+                "Выйти и удалить ключ", color = BDColors.Danger.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).clickable { confirm = true }.padding(12.dp),
+            )
+        }
+    }
+
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Удалить ключ?") },
+        text = { Text("VPN отключится. Ключ можно снова получить в боте.") },
+        confirmButton = { TextButton(onClick = { confirm = false; back(); vm.logout() }) { Text("Удалить") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
+    )
 }
