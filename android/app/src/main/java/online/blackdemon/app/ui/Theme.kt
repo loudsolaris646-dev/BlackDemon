@@ -7,11 +7,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 object BDColors {
-    val Bg = Color(0xFF030205)
+    val Bg = Color(0xFF000000)
     // стекло: нейтральное, с лёгким фиолетовым отливом ночи
-    val Card = Color(0x17FFFFFF)
-    val CardHi = Color(0x29FFFFFF)
-    val Sheet = Color(0xF20D0610)
+    val Card = Color(0xFF0E0B0D)       // карточки 2.0: плоский почти-чёрный
+    val CardHi = Color(0xFF161214)
+    val Sheet = Color(0xFF070506)
     // BlackDemon «Затмение»: чёрный + алая корона + фиолет ночи. Имена Red/Gold/Neon сохранены для экранов.
     val Red = Color(0xFFFF2B4A)       // корона — главный акцент
     val Neon = Color(0xFFFF5470)
@@ -25,10 +25,12 @@ object BDColors {
     val Orange = Color(0xFFFF8A65)
     val Green = Color(0xFF7EE0A4)
     val Yellow = Color(0xFFFFC542)
-    val Text2 = Color(0xFFA99BB3)
+    val Text2 = Color(0xFF8E8A90)
     val Glow = Brush.verticalGradient(listOf(Color(0xFFFF5470), Color(0xFFD1102E)))
     val Stripe1 = Color(0xFFFF5470)
     val Stripe2 = Color(0xFF2A0612)
+    val Line = Color(0x1FFFFFFF)       // тонкая кромка карточек
+    val Chip = Color(0xFF1A1618)       // круглые кнопки-иконки, флаги
 }
 
 fun pingColor(ms: Int?): Color = when {

@@ -41,18 +41,10 @@ private val GlassEdge = Brush.linearGradient(
  *  • снизу — мягкое янтарное преломление, как свет, прошедший через стекло.
  */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = false): Modifier =
+    // Дизайн 2.0: плоская почти-чёрная карточка с тонкой кромкой — как на главном экране
     this.clip(shape)
-        .background(if (strong) GlassFillStrong else GlassFill, shape)
-        .drawWithContent {
-            // преломление снизу
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x1AFF2B4A)), startY = size.height * 0.6f))
-            drawContent()
-            // блик на изогнутом стекле
-            drawRect(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x08FFFFFF), Color.Transparent), endY = size.height * 0.42f))
-            drawRect(Brush.radialGradient(listOf(Color(0x24FFFFFF), Color.Transparent),
-                center = Offset(size.width * 0.18f, 0f), radius = size.width * 0.45f))
-        }
-        .border(1.dp, GlassEdge, shape)
+        .background(if (strong) BDColors.CardHi else BDColors.Card, shape)
+        .border(1.dp, if (strong) Color(0x2EFFFFFF) else BDColors.Line, shape)
 
 /** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
 fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
@@ -67,19 +59,8 @@ fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
 @Composable
 fun GlassBackground(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF030205))) {
-        Canvas(Modifier.fillMaxSize()) {
-            fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
-                Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * 0.35f), Color.Transparent), center = Offset(cx, cy), radius = r),
-                radius = r, center = Offset(cx, cy),
-            )
-            val w = size.width; val h = size.height
-            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x8C3A0718))   // алое свечение короны
-            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x338C1A5A))
-            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x2E3A0A5A))
-        }
-        content()
-    }
+    // Дизайн 2.0: чистый чёрный фон
+    Box(Modifier.fillMaxSize().background(Color.Black)) { content() }
 }
 
 /** Шестиугольник. */

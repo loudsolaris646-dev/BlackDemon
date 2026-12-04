@@ -1,5 +1,8 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,10 +26,10 @@ import androidx.compose.ui.unit.sp
 fun TopBar(title: String, back: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) androidx.compose.foundation.layout.Box(
-            Modifier.size(36.dp).glass(androidx.compose.foundation.shape.CircleShape)
+            Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(BDColors.Chip)
                 .clickable(onClickLabel = "Назад", onClick = back),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.size(18.dp), tint = BDColors.Gold) }
+        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.size(18.dp), tint = Color.White) }
         androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
         Text(title, fontSize = if (back == null) 22.sp else 19.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
         actions()
