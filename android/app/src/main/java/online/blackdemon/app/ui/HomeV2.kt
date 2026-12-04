@@ -1,5 +1,6 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -84,7 +85,7 @@ import online.blackdemon.app.core.groupTitle
 
 private val Card = Color(0xFF0E0B0D)
 private val CardLine = Color(0x1FFFFFFF)
-private val Muted = Color(0xFF8E8A90)
+private val Muted = Color(0xFFA9A4AA)
 
 /**
  * Главный экран 2.0 — чистый чёрный, всё важное на одном экране:
@@ -212,7 +213,7 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
         BottomBar2(
             onHome = {},
             onPlans = { open(Screen.PLANS) },
-            onSupport = { open(Screen.SUPPORT) },
+            onSupport = { open(Screen.PROTECT) },
             onProfile = { open(Screen.SETTINGS) },
         )
     }
@@ -232,44 +233,70 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
 @Composable
 private fun CountryCard(s: UiState, onClick: () -> Unit) {
     val g = s.selected
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Card).border(1.dp, CardLine, RoundedCornerShape(30.dp))
-            .clickable(onClickLabel = "Сменить страну", onClick = onClick).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF15090D), Card)))
+            .border(1.dp, CardLine, RoundedCornerShape(26.dp))
+            .clickable(onClickLabel = "Сменить страну", onClick = onClick).padding(12.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF1A1618)), contentAlignment = Alignment.Center) {
-            Text(if (g.isEmpty()) "🌐" else groupFlag(g), fontSize = 28.sp)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (g.isEmpty()) "Авто" else groupTitle(g), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // флаг «объёмный»: стеклянный круг с бликом и плавная смена страны
+            androidx.compose.animation.AnimatedContent(g, label = "flag",
+                transitionSpec = { (androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.7f))
+                    .togetherWith(androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 1.2f)) }) { gg ->
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0xFF2A2326), Color(0xFF121013))))
+                        .border(1.dp, Color(0x33FFFFFF), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (gg.isEmpty()) "🌐" else groupFlag(gg), fontSize = 28.sp)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color.Transparent, Color.Transparent))))
+                }
             }
-            // что происходит прямо сейчас: выбор сервера, подключение, защита
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val dot = when (s.status) { "connected" -> Color(0xFF3DDC84); "connecting" -> BDColors.Yellow; else -> Muted }
-                Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                androidx.compose.animation.AnimatedContent(g, label = "name") { gg ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (gg.isEmpty()) "Авто" else groupTitle(gg), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Muted)
+                    }
+                }
+                // пинг · онлайн · рекомендуем
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val p = s.pings[g]
+                    Text(p?.let { "$it мс" } ?: "— мс", color = pingTint(p), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    s.nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]?.let {
+                        Text("  ·  ${it.online} онлайн", color = Muted, fontSize = 12.sp)
+                    }
+                    if (g.isNotEmpty() && g == s.best) Text("  ·  ★ рекомендуем", color = BDColors.Neon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            val (txt, c) = when (s.status) {
+                "connected" -> "Защищено" to Color(0xFF3DDC84)
+                "connecting" -> "Подключение" to BDColors.Yellow
+                else -> "Отключено" to Muted
+            }
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.12f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(c))
                 Spacer(Modifier.width(5.dp))
-                androidx.compose.animation.AnimatedContent(
-                    s.activity.ifEmpty { if (s.pinned) "Выбрано вручную" else "Автовыбор сервера" }, label = "activity",
-                ) { a -> Text(a, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Text(txt, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        val (txt, c) = when (s.status) {
-            "connected" -> "Защищено" to BDColors.Red
-            "connecting" -> "Подключение" to BDColors.Yellow
-            else -> "Отключено" to Muted
-        }
-        Row(
-            Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.12f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50))
-                .padding(horizontal = 11.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(c))
-            Spacer(Modifier.width(6.dp))
-            Text(txt, color = if (s.connected) Color.White else Color(0xFFCFCACD), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        // что происходит — отдельной строкой, без обрезки
+        Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x0DFFFFFF))
+            .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val dot = when (s.status) { "connected" -> Color(0xFF3DDC84); "connecting" -> BDColors.Yellow; else -> Muted }
+            Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(7.dp))
+            androidx.compose.animation.AnimatedContent(
+                s.activity.ifEmpty { if (s.pinned) "Выбрано вручную" else "Автовыбор сервера" }, label = "activity",
+            ) { a -> Text(a, color = Color(0xFFD9D4D8), fontSize = 12.sp, maxLines = 2) }
         }
     }
 }
@@ -309,8 +336,25 @@ private fun RingButton(status: String, onClick: () -> Unit, modifier: Modifier) 
             if (fill > 0.01f) drawCircle(
                 Brush.radialGradient(listOf(BDColors.Red.copy(alpha = (0.22f + 0.08f * breathe) * fill), Color.Transparent), c, r * 1.25f), r * 1.25f, c,
             )
-            // внутренний диск
-            drawCircle(Brush.radialGradient(listOf(Color(0xFF15090D), Color.Black), c, r), r * 0.97f, c)
+            // Demon Core: объёмная стеклянная сфера — тёмное ядро, внутреннее алое свечение, блик сверху, тень снизу
+            val core = r * 0.9f
+            drawCircle(Brush.radialGradient(listOf(Color(0xFF1E0B12), Color(0xFF0A0507), Color.Black), Offset(c.x, c.y + core * 0.15f), core * 1.05f), core, c)
+            val inner = if (on) 0.30f + 0.10f * breathe else if (busy) 0.18f else 0.08f
+            drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = inner), Color.Transparent), Offset(c.x, c.y + core * 0.35f), core * 0.9f), core, c)
+            // блик стекла
+            drawOval(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x05FFFFFF), Color.Transparent), c.y - core, c.y),
+                Offset(c.x - core * 0.62f, c.y - core * 0.9f), Size(core * 1.24f, core * 0.72f))
+            // стеклянная кромка
+            drawCircle(Brush.sweepGradient(listOf(Color(0x55FFFFFF), Color(0x10FFFFFF), Color(0x30FF5470), Color(0x10FFFFFF), Color(0x55FFFFFF)), c),
+                core, c, style = Stroke(1.2.dp.toPx()))
+            // демонический глаз над значком питания
+            val ey = c.y - core * 0.42f; val ew = core * 0.26f
+            val eye = androidx.compose.ui.graphics.Path().apply {
+                moveTo(c.x - ew, ey); quadraticTo(c.x, ey - ew * 0.55f, c.x + ew, ey); quadraticTo(c.x, ey + ew * 0.55f, c.x - ew, ey); close()
+            }
+            val eyeCol = if (on) BDColors.Neon else if (busy) BDColors.Red else Color(0xFF6E2A38)
+            drawPath(eye, eyeCol.copy(alpha = if (on) 0.95f else 0.75f))
+            drawOval(Color.Black, Offset(c.x - ew * 0.12f, ey - ew * 0.28f), Size(ew * 0.24f, ew * 0.56f))
             // базовое кольцо
             drawCircle(Color(0xFF2E2A30), r, c, style = Stroke(5.dp.toPx()))
             // защита: алое кольцо
@@ -340,11 +384,12 @@ private fun RingButton(status: String, onClick: () -> Unit, modifier: Modifier) 
                 val w = wave.value
                 drawCircle(BDColors.Red.copy(alpha = (1f - w) * 0.7f), r * (1f + 0.45f * w), c, style = Stroke((5f * (1f - w) + 1f).dp.toPx()))
             }
-            // значок питания
+            // значок питания (чуть ниже центра — над ним глаз)
+            val pc = Offset(c.x, c.y + r * 0.08f)
             val pr = r * 0.2f
             val col = if (on) Color.White else Color(0xFFE6E2E5)
-            drawArc(col, -55f, 290f, false, Offset(c.x - pr, c.y - pr), Size(pr * 2, pr * 2), style = Stroke(r * 0.045f, cap = StrokeCap.Round))
-            drawLine(col, Offset(c.x, c.y - pr * 1.3f), Offset(c.x, c.y - pr * 0.15f), r * 0.045f, StrokeCap.Round)
+            drawArc(col, -55f, 290f, false, Offset(pc.x - pr, pc.y - pr), Size(pr * 2, pr * 2), style = Stroke(r * 0.045f, cap = StrokeCap.Round))
+            drawLine(col, Offset(pc.x, pc.y - pr * 1.3f), Offset(pc.x, pc.y - pr * 0.15f), r * 0.045f, StrokeCap.Round)
         }
         Box(
             Modifier.size(side * 0.8f).clip(CircleShape)
@@ -406,9 +451,9 @@ private fun BottomBar2(onHome: () -> Unit, onPlans: () -> Unit, onSupport: () ->
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         BarItem(Icons.Outlined.Home, "Главная", true, onHome)
+        BarItem(Icons.Outlined.Shield, "Защита", false, onSupport)
         BarItem(Icons.Outlined.WorkspacePremium, "Тарифы", false, onPlans)
-        BarItem(Icons.Outlined.ChatBubbleOutline, "Поддержка", false, onSupport)
-        BarItem(Icons.Outlined.Person, "Кабинет", false, onProfile)
+        BarItem(Icons.Outlined.Person, "Профиль", false, onProfile)
     }
 }
 
@@ -416,10 +461,12 @@ private fun BottomBar2(onHome: () -> Unit, onPlans: () -> Unit, onSupport: () ->
 private fun androidx.compose.foundation.layout.RowScope.BarItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
             .background(if (active) Color(0xFF1C1719) else Color.Transparent)
-            .clickable(onClickLabel = label, onClick = onClick).padding(vertical = 6.dp),
+            .clickable(onClickLabel = label) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, label, Modifier.size(20.dp), tint = if (active) BDColors.Red else Muted)

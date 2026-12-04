@@ -1,5 +1,11 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,7 +46,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import online.blackdemon.app.AppViewModel
 
-enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS, SUPPORT, PREFS, DIAG }
+enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS, SUPPORT, PREFS, DIAG, PROTECT }
 
 
 class MainActivity : ComponentActivity() {
@@ -125,31 +131,37 @@ fun AppRoot(vm: AppViewModel) {
             dismissButton = { androidx.compose.material3.TextButton(onClick = { newKey = null }) { Text("Оставить") } },
         )
     }
+    // фирменная заставка при запуске: глаз демона открывается и гаснет (0,9 с)
+    var intro by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); intro = false }
+    Box(Modifier.fillMaxSize()) {
     GlassBackground {
-        Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Color.Transparent, contentColor = Color.White) { pad ->
-            Box(Modifier.fillMaxSize().padding(pad)) {
-                when {
-                    !s.ready -> Unit
-                    !s.hasKey -> OnboardingScreen(s, vm)
-                    else -> {
-                        // Главный экран всегда под рукой; разделы открываются поверх — всплывающим окном
-                        HomeScreen2(s, vm, open)
-                        if (screen != Screen.HOME) PopupSheet(onClose = {
-                            if (screen == Screen.NOTICES) vm.markNoticesRead()
-                            stack = listOf(Screen.HOME.name)
-                        }, onBack = back) {
-                            AnimatedContent(screen, label = "screen") { sc ->
-                                when (sc) {
-                                    Screen.HOME -> Unit
-                                    Screen.PLANS -> PlansScreen(s, vm, back)
-                                    Screen.ACCOUNT -> AccountScreen(s, vm, openPlans = { open(Screen.PLANS) }, back = back)
-                                    Screen.NOTICES -> NotificationsScreen(s, vm, back = back)
-                                    Screen.SETTINGS -> SettingsScreen(s, vm, open = open, back = back)
-                                    Screen.ROUTING -> RoutingScreen(s, vm, open = open, back = back)
-                                    Screen.APPS -> AppsScreen(s, vm, back = back)
-                                    Screen.SUPPORT -> SupportScreen(vm, back)
-                                    Screen.PREFS -> PrefsScreen(s, vm, open = open, back = back)
-                                    Screen.DIAG -> DiagScreen(vm, back)
+            Scaffold(snackbarHost = { SnackbarHost(snack) }, containerColor = Color.Transparent, contentColor = Color.White) { pad ->
+                Box(Modifier.fillMaxSize().padding(pad)) {
+                    when {
+                        !s.ready -> Unit
+                        !s.hasKey -> OnboardingScreen(s, vm)
+                        else -> {
+                            // Главный экран всегда под рукой; разделы открываются поверх — всплывающим окном
+                            HomeScreen2(s, vm, open)
+                            if (screen != Screen.HOME) PopupSheet(onClose = {
+                                if (screen == Screen.NOTICES) vm.markNoticesRead()
+                                stack = listOf(Screen.HOME.name)
+                            }, onBack = back) {
+                                AnimatedContent(screen, label = "screen") { sc ->
+                                    when (sc) {
+                                        Screen.HOME -> Unit
+                                        Screen.PLANS -> PlansScreen(s, vm, back)
+                                        Screen.ACCOUNT -> AccountScreen(s, vm, openPlans = { open(Screen.PLANS) }, back = back)
+                                        Screen.NOTICES -> NotificationsScreen(s, vm, back = back)
+                                        Screen.SETTINGS -> SettingsScreen(s, vm, open = open, back = back)
+                                        Screen.ROUTING -> RoutingScreen(s, vm, open = open, back = back)
+                                        Screen.APPS -> AppsScreen(s, vm, back = back)
+                                        Screen.SUPPORT -> SupportScreen(vm, back)
+                                        Screen.PREFS -> PrefsScreen(s, vm, open = open, back = back)
+                                        Screen.DIAG -> DiagScreen(vm, back)
+                                        Screen.PROTECT -> ProtectScreen(s, vm, open, back)
+                                    }
                                 }
                             }
                         }
@@ -157,6 +169,8 @@ fun AppRoot(vm: AppViewModel) {
                 }
             }
         }
+        androidx.compose.animation.AnimatedVisibility(intro, enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { IntroSplash() }
     }
 }
 
@@ -194,4 +208,26 @@ fun Compact(scale: Float = 0.92f, content: @Composable () -> Unit) {
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * scale, d.fontScale),
         content = content,
     )
+}
+
+
+/** Заставка: логотип и вспышка алого свечения «глаза демона». */
+@Composable
+private fun IntroSplash() {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "intro")
+    val glow by t.animateFloat(0.3f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(600), androidx.compose.animation.core.RepeatMode.Reverse), label = "glow")
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(220.dp).background(androidx.compose.ui.graphics.Brush.radialGradient(
+            listOf(BDColors.Red.copy(alpha = 0.35f * glow), Color.Transparent))))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(84.dp))
+            Spacer(Modifier.height(14.dp))
+            Row {
+                Text("BLACK", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text("DEMON.", color = BDColors.Red, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            }
+            Text("SHADOW NETWORK", color = BDColors.Red.copy(alpha = 0.8f), fontSize = 9.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }

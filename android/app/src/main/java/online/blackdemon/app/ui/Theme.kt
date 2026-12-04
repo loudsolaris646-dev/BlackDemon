@@ -25,7 +25,7 @@ object BDColors {
     val Orange = Color(0xFFFF8A65)
     val Green = Color(0xFF7EE0A4)
     val Yellow = Color(0xFFFFC542)
-    val Text2 = Color(0xFF8E8A90)
+    val Text2 = Color(0xFFA9A4AA)   // светлее — читаемость
     val Glow = Brush.verticalGradient(listOf(Color(0xFFFF5470), Color(0xFFD1102E)))
     val Stripe1 = Color(0xFFFF5470)
     val Stripe2 = Color(0xFF2A0612)

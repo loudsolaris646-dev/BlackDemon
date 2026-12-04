@@ -92,7 +92,10 @@ data class UiState(
     val wlLink: String = "",                // своя ссылка моста White list
     val activity: String = "",
     val wlAvailable: Boolean = false,       // мост отвечает — White list можно включить
-    val wlRoute: String = "all",            // трафик через мост: all | blocked              // что сейчас делает приложение (строка вверху главного экрана)
+    val wlRoute: String = "all",
+    val history: List<online.blackdemon.app.data.Session> = emptyList(),
+    val sessionDown: Long = 0,
+    val sessionUp: Long = 0,            // трафик через мост: all | blocked              // что сейчас делает приложение (строка вверху главного экрана)
 ) {
     val connected get() = status == "connected"
 }
@@ -217,6 +220,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             activity = activity,
             wlAvailable = sub.nodes.any { it.isWl } && pings["wl"] != null,
             wlRoute = wlRoute,
+            history = history,
+            sessionDown = sessionBytes().first,
+            sessionUp = sessionBytes().second,
         )
     }
 
@@ -322,8 +328,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 error = null
                 viewModelScope.launch { delay(3000); measureNow() } // сразу живой пинг через ядро
             }
-            "stopped" -> connectedAt = null
+            "stopped" -> { finishSession(); connectedAt = null }
         }
+        if (s == "connected" && sessRx < 0) startSession()
         activity = if (s == "connecting") activity.ifEmpty { "Подключаемся…" } else idleActivity()
         publish()
     }
@@ -958,6 +965,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             u != null -> online.blackdemon.app.update.UpdateWorker.now(ctx, force = false)
             manual -> _toast.tryEmit("У вас последняя версия ${online.blackdemon.app.BuildConfig.VERSION_NAME}")
         }
+    }
+
+    // ── история подключений и статистика сессии
+    private var sessRx = -1L
+    private var sessTx = -1L
+    private var sessCountry = ""
+    private var history: List<online.blackdemon.app.data.Session> = online.blackdemon.app.data.Session.load(prefs)
+
+    private fun uidBytes(): Pair<Long, Long> {
+        val uid = android.os.Process.myUid()
+        return android.net.TrafficStats.getUidRxBytes(uid) to android.net.TrafficStats.getUidTxBytes(uid)
+    }
+
+    private fun startSession() {
+        val (rx, tx) = uidBytes(); sessRx = rx; sessTx = tx; sessCountry = selected
+    }
+
+    private fun finishSession() {
+        if (sessRx < 0) return
+        val (rx, tx) = uidBytes()
+        val start = connectedAt ?: System.currentTimeMillis()
+        val e = online.blackdemon.app.data.Session(start, System.currentTimeMillis(), sessCountry,
+            (rx - sessRx).coerceAtLeast(0), (tx - sessTx).coerceAtLeast(0))
+        if (e.endMs - e.startMs > 5_000) { history = (listOf(e) + history).take(30); online.blackdemon.app.data.Session.save(prefs, history) }
+        sessRx = -1; sessTx = -1
+    }
+
+    private fun sessionBytes(): Pair<Long, Long> {
+        if (sessRx < 0) return 0L to 0L
+        val (rx, tx) = uidBytes(); return (rx - sessRx).coerceAtLeast(0) to (tx - sessTx).coerceAtLeast(0)
+    }
+
+    /** Системные настройки VPN: «Постоянная VPN» + «Блокировать соединения без VPN» = Kill Switch. */
+    fun openKillSwitch() {
+        runCatching {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_VPN_SETTINGS)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { _toast.tryEmit("Откройте Настройки → Сеть → VPN") }
     }
 
     private fun sampleSpeed() {

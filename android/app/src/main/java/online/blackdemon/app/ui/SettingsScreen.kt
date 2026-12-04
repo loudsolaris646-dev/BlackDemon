@@ -93,7 +93,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
     val copy: (String) -> Unit = { clip.setText(AnnotatedString(it)); vm.showToast("Скопировано") }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Кабинет", back)
+        TopBar("Профиль", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 24.dp)) {
 
             // ── статус подписки: тариф, срок, полоса

@@ -1,5 +1,6 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.lerp
 
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -516,19 +517,47 @@ private fun UpdateBanner(version: String, changelog: String, progress: Float?, o
 /** Страны из подписки: живой пинг, онлайн и доступность из панели. Лучшая выбирается сама. */
 @Composable
 fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
-    val groups = s.groups.sortedBy { g ->
+    var query by remember { mutableStateOf("") }
+    val groups = s.groups.filter { query.isBlank() || groupTitle(it).contains(query.trim(), ignoreCase = true) }.sortedBy { g ->
         val ok = s.nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]?.available != false && (!s.pings.containsKey(g) || s.pings[g] != null)
         if (ok) (s.pings[g] ?: 99_999) else 999_999
     }
     Column(Modifier.padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Порталы", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
-
-        }
+        Text("Серверы", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
         Text(
-            "Выбери портал или просто коснись солнца — тень сама найдёт дорогу.",
-            color = BDColors.Text2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+            "Автовыбор подключает к лучшему по доступности, протоколу и пингу. Можно выбрать вручную.",
+            color = BDColors.Text2, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
         )
+        // поиск
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(BDColors.Chip)
+                .border(1.dp, BDColors.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = BDColors.Text2)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text("Поиск страны", color = BDColors.Text2, fontSize = 14.sp)
+                androidx.compose.foundation.text.BasicTextField(
+                    query, { query = it }, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(BDColors.Red), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        // автовыбор
+        if (s.pinned) Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(BDColors.Card)
+                .border(1.dp, BDColors.Line, RoundedCornerShape(16.dp)).clickable { close(); vm.unpin() }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("⚡", fontSize = 22.sp); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Автовыбор", fontWeight = FontWeight.SemiBold)
+                Text("лучший сервер автоматически", color = BDColors.Text2, fontSize = 12.sp)
+            }
+        }
         LazyColumn(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(groups, key = { it }) { g ->
                 val sel = g == s.selected
@@ -536,6 +565,7 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                 val ok = stat?.available != false && (!s.pings.containsKey(g) || s.pings[g] != null)
                 val sub = listOfNotNull(
                     if (!ok) "недоступна" else null,
+                    if (ok && g == s.best) "★ рекомендуем" else null,
                     stat?.let { "${it.online} онлайн" },
                     if (g == "wl") "для ограниченного моб. интернета" else null,
                 ).joinToString(" · ")
@@ -550,7 +580,7 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                     Text(groupFlag(g), fontSize = 26.sp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Портал ${roman(s.groups.indexOf(g) + 1)} · ${groupTitle(g)}", fontWeight = FontWeight.SemiBold)
+                        Text(groupTitle(g), fontWeight = FontWeight.SemiBold)
                         if (sub.isNotEmpty()) Text(sub, color = BDColors.Text2, fontSize = 12.sp)
                     }
                     PingLive(s.pings[g], measured = s.pings.containsKey(g), bars = true)
