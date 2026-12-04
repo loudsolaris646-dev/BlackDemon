@@ -110,15 +110,7 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     Text("DEMON.", fontSize = 19.sp, fontWeight = FontWeight.Black, color = BDColors.Red, letterSpacing = (-0.5).sp)
                     Text(" v${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
                 }
-                // что происходит прямо сейчас: выбор сервера, подключение, защита
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val dot = when (s.status) { "connected" -> Color(0xFF3DDC84); "connecting" -> BDColors.Yellow; else -> Muted }
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
-                    Spacer(Modifier.width(5.dp))
-                    androidx.compose.animation.AnimatedContent(s.activity.ifEmpty { "Готово к подключению" }, label = "activity") { a ->
-                        Text(a, fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+                Text("shadow network", fontSize = 11.sp, color = Muted)
             }
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(26.dp), tint = Color.White)
@@ -239,10 +231,15 @@ private fun CountryCard(s: UiState, onClick: () -> Unit) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Muted)
             }
-            Text(
-                if (s.pinned) "Выбрано вручную" else "Автовыбор",
-                color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            // что происходит прямо сейчас: выбор сервера, подключение, защита
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val dot = when (s.status) { "connected" -> Color(0xFF3DDC84); "connecting" -> BDColors.Yellow; else -> Muted }
+                Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+                Spacer(Modifier.width(5.dp))
+                androidx.compose.animation.AnimatedContent(
+                    s.activity.ifEmpty { if (s.pinned) "Выбрано вручную" else "Автовыбор сервера" }, label = "activity",
+                ) { a -> Text(a, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
         }
         val (txt, c) = when (s.status) {
             "connected" -> "Защищено" to BDColors.Red
