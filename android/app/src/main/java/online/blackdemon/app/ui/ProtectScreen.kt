@@ -171,11 +171,6 @@ private fun dur(ms: Long): String {
     return if (t >= 3600) "%d ч %02d мин".format(t / 3600, t / 60 % 60) else "%02d:%02d".format(t / 60, t % 60)
 }
 
-private fun fmtSpeed(bps: Long): String = when {
-    bps >= 1_000_000 -> "%.1f МБ/с".format(bps / 1_000_000.0)
-    bps >= 1_000 -> "${bps / 1_000} КБ/с"
-    else -> "$bps Б/с"
-}
 
 @Composable
 private fun Stat(label: String, value: String, m: Modifier) {
