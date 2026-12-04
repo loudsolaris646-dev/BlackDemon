@@ -94,7 +94,6 @@ private val Muted = Color(0xFF8E8A90)
 @Composable
 fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     var showCountries by remember { mutableStateOf(false) }
-    var showWl by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(s.connected) { while (s.connected) { now = System.currentTimeMillis(); delay(1000) } }
     val uri = LocalUriHandler.current
@@ -102,7 +101,7 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 16.dp)) {
         // ── шапка
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(34.dp))
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
@@ -111,7 +110,15 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     Text("DEMON.", fontSize = 19.sp, fontWeight = FontWeight.Black, color = BDColors.Red, letterSpacing = (-0.5).sp)
                     Text(" v${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
                 }
-                Text("shadow network", fontSize = 11.sp, color = Muted, modifier = Modifier.padding(top = 0.dp))
+                // что происходит прямо сейчас: выбор сервера, подключение, защита
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val dot = when (s.status) { "connected" -> Color(0xFF3DDC84); "connecting" -> BDColors.Yellow; else -> Muted }
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+                    Spacer(Modifier.width(5.dp))
+                    androidx.compose.animation.AnimatedContent(s.activity.ifEmpty { "Готово к подключению" }, label = "activity") { a ->
+                        Text(a, fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Уведомления") { open(Screen.NOTICES) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.NotificationsNone, "Уведомления", Modifier.size(26.dp), tint = Color.White)
@@ -133,7 +140,7 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 else -> "Нажмите на кнопку, мы готовы подключаться"
             },
             color = if (s.connected) Color.White else Color(0xFFCFCACD), fontSize = 14.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         )
 
         // ── пинг
@@ -141,12 +148,12 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
         Row(
             Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(50)).background(Card)
                 .border(1.dp, CardLine, RoundedCornerShape(50)).clickable { vm.measure() }
-                .padding(horizontal = 18.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.Speed, null, Modifier.size(18.dp), tint = pingTint(ping))
+            Icon(Icons.Outlined.Speed, null, Modifier.size(15.dp), tint = pingTint(ping))
             Spacer(Modifier.width(8.dp))
-            Text(ping?.let { "$it ms" } ?: "— ms", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(ping?.let { "$it ms" } ?: "— ms", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
 
@@ -167,12 +174,9 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     when { s.wlForce -> "Активно"; s.whitelistMode -> "Авто"; else -> "Не активно" },
                     color = if (wlOn) BDColors.Neon else Muted, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1,
                 )
-                Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClickLabel = "Ссылка моста") { showWl = true }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Settings, "Ссылка моста White list", Modifier.size(20.dp), tint = Color.White)
-                }
                 Switch(
                     checked = s.wlForce,
-                    onCheckedChange = { on -> if (on && !s.hasWl) showWl = true else vm.setWhitelistForce(on) },
+                    onCheckedChange = { on -> vm.setWhitelistForce(on) },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White, checkedTrackColor = BDColors.Red, checkedBorderColor = Color.Transparent,
                         uncheckedThumbColor = Color(0xFF8E8A90), uncheckedTrackColor = Color(0xFF2A2629), uncheckedBorderColor = Color.Transparent,
@@ -208,8 +212,6 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
         )
     }
 
-    if (showWl) WlLinkDialog(s.wlLink, onSave = { vm.setWlLink(it); showWl = false }, onClose = { showWl = false })
-
     if (showCountries) {
         ModalBottomSheet(
             onDismissRequest = { showCountries = false },
@@ -238,7 +240,7 @@ private fun CountryCard(s: UiState, onClick: () -> Unit) {
                 Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Muted)
             }
             Text(
-                if (s.pinned) "Сервер выбран вручную" else "Лучший сервер выбран автоматически",
+                if (s.pinned) "Выбрано вручную" else "Автовыбор",
                 color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -278,7 +280,7 @@ private fun RingButton(status: String, onClick: () -> Unit, modifier: Modifier) 
         if (on) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); wave.snapTo(0f); wave.animateTo(1f, tween(1_300, easing = LinearOutSlowInEasing)) }
     }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, maxHeight) * 0.86f
+        val side = minOf(maxWidth, maxHeight) * 0.74f
         Canvas(Modifier.size(side)) {
             val c = center
             val r = size.minDimension / 2f * 0.86f
@@ -341,13 +343,13 @@ private fun Tile(
             .clickable(onClick = onClick).padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF1A1618)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(18.dp), tint = Color.White)
+            Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF1A1618)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(16.dp), tint = Color.White)
             }
         }
-        Text(status, color = statusColor, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        Text(status, color = statusColor, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { dots() }
     }
 }
@@ -379,8 +381,8 @@ private fun AppDot(pkg: String) {
 @Composable
 private fun BottomBar2(onHome: () -> Unit, onPlans: () -> Unit, onSupport: () -> Unit, onProfile: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(34.dp)).background(Card)
-            .border(1.dp, CardLine, RoundedCornerShape(34.dp)).padding(6.dp),
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(30.dp)).background(Card)
+            .border(1.dp, CardLine, RoundedCornerShape(30.dp)).padding(4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         BarItem(Icons.Outlined.Home, "Главная", true, onHome)
@@ -395,12 +397,12 @@ private fun androidx.compose.foundation.layout.RowScope.BarItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit,
 ) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
+        Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
             .background(if (active) Color(0xFF1C1719) else Color.Transparent)
-            .clickable(onClickLabel = label, onClick = onClick).padding(vertical = 8.dp),
+            .clickable(onClickLabel = label, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, label, Modifier.size(22.dp), tint = if (active) BDColors.Red else Muted)
+        Icon(icon, label, Modifier.size(20.dp), tint = if (active) BDColors.Red else Muted)
         Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = if (active) Color.White else Muted, maxLines = 1)
     }
 }
@@ -437,39 +439,4 @@ private fun pingTint(p: Int?): Color = when {
 private fun elapsed2(ms: Long): String {
     val t = (ms / 1000).coerceAtLeast(0)
     return "%02d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60)
-}
-
-
-/** Ссылка моста White list: vless://, trojan://, ss://… (можно несколько строк) или https-подписка. */
-@Composable
-private fun WlLinkDialog(current: String, onSave: (String) -> Unit, onClose: () -> Unit) {
-    var text by remember { mutableStateOf(current) }
-    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(BDColors.Sheet).border(1.dp, CardLine, RoundedCornerShape(24.dp)).padding(18.dp)) {
-            Text("Мост White list", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text("Вставьте ссылку сервера, который работает при белых списках оператора: vless://, trojan://, ss:// или ссылку подписки https://",
-                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-            Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, CardLine, RoundedCornerShape(16.dp)).padding(12.dp)) {
-                if (text.isEmpty()) Text("vless://…", color = Muted, fontSize = 13.sp)
-                androidx.compose.foundation.text.BasicTextField(
-                    text, { text = it }, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(BDColors.Red), modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogBtn("Вставить", Modifier.weight(1f)) { clip.getText()?.text?.let { text = it.trim() } }
-                if (current.isNotEmpty()) DialogBtn("Удалить", Modifier.weight(1f)) { onSave("") }
-                DialogBtn("Сохранить", Modifier.weight(1f), filled = true) { onSave(text) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DialogBtn(t: String, m: Modifier, filled: Boolean = false, onClick: () -> Unit) {
-    Box(
-        m.height(42.dp).clip(RoundedCornerShape(14.dp)).background(if (filled) BDColors.Red else BDColors.Chip).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(t, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
 }

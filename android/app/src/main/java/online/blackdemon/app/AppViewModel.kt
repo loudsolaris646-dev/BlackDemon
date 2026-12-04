@@ -90,6 +90,7 @@ data class UiState(
     val wlForce: Boolean = false,           // «White list» включён вручную: всегда через мост белых списков
     val hasWl: Boolean = false,             // в подписке есть мост белых списков
     val wlLink: String = "",                // своя ссылка моста White list
+    val activity: String = "",              // что сейчас делает приложение (строка вверху главного экрана)
 ) {
     val connected get() = status == "connected"
 }
@@ -133,6 +134,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var connectedAt: Long? = null
     private var whitelistMode = false
     private var wlForce = prefs.bool("wl_force", false)
+    private var activity = ""
+    private fun act(text: String) { if (text != activity) { activity = text; publish() } }
+    private fun pingOf(g: String) = pings[g]?.let { " · $it мс" } ?: ""
+    /** Состояние в покое: защищено / готово. */
+    private fun idleActivity() = when {
+        connected -> "Защищено · ${groupTitle(selected)}${pingOf(selected)}" + if (whitelistMode) " · мост" else ""
+        selected.isNotEmpty() -> "Готово · лучший: ${groupTitle(selected)}${pingOf(selected)}"
+        else -> "Готово к подключению"
+    }
     private var autoConnect = prefs.bool("auto_connect", true)
     private var mobileBoost = prefs.bool("mobile_boost", true)
     private var notifyStatus = prefs.bool("notify_status", true)
@@ -173,7 +183,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         probing = true
         viewModelScope.launch {
             try {
+                if (!connected) act("Подбираем лучший протокол…")
                 optimizer.probe(sub.nodes, mobileMode, net.kind.value.name, force)
+                if (status != "connecting") act(idleActivity())
                 checkTransportChange()
             } finally { probing = false }
         }
@@ -195,6 +207,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             wlForce = wlForce,
             hasWl = sub.nodes.any { it.isWl },
             wlLink = sub.wlLink,
+            activity = activity,
         )
     }
 
@@ -289,6 +302,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             "stopped" -> connectedAt = null
         }
+        activity = if (s == "connecting") activity.ifEmpty { "Подключаемся…" } else idleActivity()
         publish()
     }
 
@@ -413,6 +427,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun refreshSub(silent: Boolean = false) {
         try {
+            act("Обновляем подписку…")
             val changed = sub.refresh()
             // объявление панели (announce) → в колокольчик и системное уведомление, один раз
             sub.announce?.let { a ->
@@ -423,10 +438,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (selected !in groups) { pinned = false; selected = ""; autoSelect() }
-            if (changed && connected) restart() // новые серверы применяются сразу
+            if (changed && connected) { act("Серверы обновились — применяем"); restart() } // новые серверы применяются сразу
         } catch (e: SubscriptionException) {
             if (!silent || sub.nodes.isEmpty()) error = e.message
         }
+        act(idleActivity())
         publish()
     }
 
@@ -535,6 +551,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (selected !in groups || pings.isEmpty() && !pinned && selected.isEmpty()) measureNow()
         else viewModelScope.launch { measureNow() }
         // IP серверов — параллельно с проверкой белых списков (обе задачи — до 2,5 с)
+        act("Выбираем сервер по доступности, протоколу и пингу…")
         val resolving = viewModelScope.async { optimizer.resolve(sub.nodes) }
         // На мобильном интернете проверяем белые списки (результат помним 5 мин для этой сети)
         val netKey = net.kind.value.name
@@ -554,6 +571,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             status = "stopped"; error = "В подписке нет доступных серверов"; publish(); return
         }
         prefs.putStr("selected", selected)
+        act(if (whitelistMode) "Белые списки — подключаемся через мост…" else "Подключаемся: ${groupTitle(selected)}${pingOf(selected)}…")
         if (!geoReady) geoReady = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayVpnService.ensureGeo(ctx) }
         val b = builder()
         val mtu = TUN_MTU
@@ -648,6 +666,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Переключатель «White list» на главной: принудительно через мост белых списков. */
     fun setWhitelistForce(v: Boolean) = viewModelScope.launch {
+        if (v && sub.nodes.none { it.isWl }) { _toast.tryEmit("Мост белых списков сейчас недоступен"); return@launch }
         wlForce = v; prefs.putBool("wl_force", v)
         if (!v) { whitelistMode = false; wlCheckedAt = 0 } else if (sub.nodes.any { it.isWl }) whitelistMode = true
         publish()
@@ -666,6 +685,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun measureNow() {
         if (sub.nodes.isEmpty() || measureLock.isLocked) return
         measureLock.withLock {
+            if (!connected) act("Проверяем доступность серверов…")
             val p = Latency.tcpProbe(sub.nodes).toMutableMap()
             // при VPN — для текущей страны показываем реальную задержку через туннель
             if (connected && selected in groups) {
@@ -676,6 +696,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             pings = p
             monitorCountries()
             autoSelect()
+            if (status != "connecting") activity = idleActivity()
             publish()
         }
     }
@@ -768,21 +789,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      *  • скорость: каждые 10 Мбит/с — минус 15 мс, до −90 мс.
      * Пользователь видит только итог — страну, к которой подключились.
      */
-    private companion object {
-        const val MOBILE_PRIORITY = "c-CA"
-        const val MOBILE_PRIORITY_BONUS = 150.0
-    }
-
     private fun score(g: String): Double {
         val ping = pings[g] ?: return Double.MAX_VALUE
         val stat = nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]
         val load = stat?.let { (it.online.toDouble() / it.nodes.coerceAtLeast(1)) * 0.6 }?.coerceAtMost(120.0) ?: 0.0
         val mbps = (groupSpeed[g] ?: 0.0) * 8 / 1_000_000
         val bonus = (mbps / 10 * 15).coerceAtMost(90.0)
-        // Мобильная сеть: Канада настроена под операторов — она первая, пока не хуже других заметно
-        // (бонус 150 мс: уступает, только если другая страна стабильно быстрее или Канада недоступна).
-        val mobilePrio = if (net.isMobile && g == MOBILE_PRIORITY) MOBILE_PRIORITY_BONUS else 0.0
-        return ping + load - bonus - mobilePrio
+        // транспорт: реальная задержка через лучший протокол страны (проверка ядром).
+        // Все протоколы страны не прошли проверку — страна в конце списка.
+        val ns = sub.nodes.filter { it.group == g }
+        val probed = ns.filter { optimizer.rank.containsKey(ConfigBuilder.fp(it)) }
+        val real = probed.mapNotNull { optimizer.rank[ConfigBuilder.fp(it)] }.minOrNull()
+        if (probed.isNotEmpty() && probed.size == ns.size && real == null) return 100_000.0 + ping
+        val latency = if (real != null) ping * 0.4 + real * 0.6 else ping.toDouble()
+        return latency + load - bonus
     }
 
     /** Лучшая страна: доступная, по пингу, нагрузке и скорости. Мост — только если страны недоступны. */
@@ -833,6 +853,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             delay(1_500)
             if (net.kind.value == NetKind.NONE) return@launch
             optimizer.invalidate(); wlCheckedAt = 0
+            act("Сеть сменилась — перевыбираем сервер…")
             // Wi-Fi ↔ мобильная: приоритет стран другой — выбираем заново (если страна не закреплена);
             // applySelected сам перезапускает ядро, иначе перезапускаем здесь
             val pick = if (pinned) null else bestGroup()?.takeIf { it != selected && isAvailable(it) }

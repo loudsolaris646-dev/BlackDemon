@@ -80,6 +80,25 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
     private val wlNodes: List<Node>
         get() = prefs.str("wl_nodes")?.let { runCatching { Node.listFromJson(it) }.getOrNull() }.orEmpty()
 
+    /**
+     * Мост белых списков на BD.WL_HOST (скрыт от пользователя): те же серверы подписки (ключи, SNI, порты),
+     * но вход через российский мост, который пересылает соединение на зарубежный узел.
+     * Если мост не отвечает — страна «Белые списки» просто недоступна и не выбирается.
+     */
+    private fun bridgeNodes(src: List<Node>): List<Node> = src
+        .filter { !it.isWl && (it.transport.contains("reality") || it.transport.contains("tcp") || it.transport.contains("raw")) }
+        .distinctBy { it.port to it.transport }
+        .take(4)
+        .mapNotNull { n ->
+            runCatching {
+                val ob = JSONObject(n.outbound.toString())
+                val st = ob.getJSONObject("settings")
+                val srv = st.optJSONArray("vnext")?.optJSONObject(0) ?: st.optJSONArray("servers")?.optJSONObject(0) ?: return@mapNotNull null
+                srv.put("address", BD.WL_HOST)
+                n.copy(isWl = true, host = BD.WL_HOST, outbound = ob)
+            }.getOrNull()
+        }
+
     private fun key(n: Node) = "${n.host}:${n.port}:${n.transport}"
 
     /**
@@ -138,6 +157,8 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
         }
         // свой мост White list (ссылка из настроек главной) — добавляется к серверам подписки
         parsed = parsed + wlNodes
+        // White list привязан к домену моста: если панель не прислала серверов моста — собираем их сами
+        if (parsed.none { it.isWl }) parsed = parsed + bridgeNodes(parsed)
         announce = headers?.let { parseAnnounce(it) }
         val newJson = Node.listToJson(parsed)
         val changed = newJson != Node.listToJson(nodes)
