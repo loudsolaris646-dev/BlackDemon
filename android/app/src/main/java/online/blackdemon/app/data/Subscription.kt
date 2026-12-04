@@ -63,6 +63,45 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
         link = null; nodes = emptyList(); info = SubInfo(); updatedAt = 0
     }
 
+    /** Объявление панели (заголовок announce в Remnawave) из последнего обновления; null — нет. */
+    var announce: String? = null
+        private set
+
+    private fun parseAnnounce(h: Headers): String? {
+        val raw = h["announce"]?.trim().orEmpty().ifEmpty { return null }
+        val txt = if (raw.startsWith("base64:")) runCatching {
+            String(android.util.Base64.decode(raw.removePrefix("base64:"), android.util.Base64.DEFAULT), Charsets.UTF_8)
+        }.getOrDefault("") else raw
+        return txt.trim().ifEmpty { null }
+    }
+
+    // ── White list: свой мост по ссылке
+    val wlLink: String get() = prefs.str("wl_link").orEmpty()
+    private val wlNodes: List<Node>
+        get() = prefs.str("wl_nodes")?.let { runCatching { Node.listFromJson(it) }.getOrNull() }.orEmpty()
+
+    private fun key(n: Node) = "${n.host}:${n.port}:${n.transport}"
+
+    /**
+     * Сохранить ссылку моста White list: vless://, trojan://, ss://… (можно несколько строк) или https-подписка.
+     * Пустая строка — удалить. Возвращает число найденных серверов.
+     */
+    suspend fun setWlLink(text: String): Int = withContext(Dispatchers.IO) {
+        val t = text.trim()
+        val body = if (t.startsWith("http://") || t.startsWith("https://")) {
+            fetch(t, "v2rayNG/1.10.16")?.takeIf { it.first == 200 }?.second
+                ?: throw SubscriptionException("Не удалось открыть ссылку моста")
+        } else t
+        val found = if (t.isEmpty()) emptyList() else NodeParser.parseBody(body).map { it.copy(isWl = true) }
+        if (t.isNotEmpty() && found.isEmpty()) throw SubscriptionException("В ссылке не найдено серверов")
+        val old = wlNodes.map(::key).toSet()
+        nodes = nodes.filter { key(it) !in old } + found
+        prefs.putStr("wl_link", t)
+        prefs.putStr("wl_nodes", Node.listToJson(found))
+        prefs.putStr("sub_nodes", Node.listToJson(nodes))
+        found.size
+    }
+
     /** true — список серверов изменился. */
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
         val l = link ?: throw SubscriptionException("Нет ключа")
@@ -97,6 +136,9 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
                 else -> "В подписке нет доступных серверов: она неактивна, истекла или превышен лимит устройств. Проверьте в боте."
             })
         }
+        // свой мост White list (ссылка из настроек главной) — добавляется к серверам подписки
+        parsed = parsed + wlNodes
+        announce = headers?.let { parseAnnounce(it) }
         val newJson = Node.listToJson(parsed)
         val changed = newJson != Node.listToJson(nodes)
         nodes = parsed

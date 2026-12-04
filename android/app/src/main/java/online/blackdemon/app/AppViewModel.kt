@@ -89,6 +89,7 @@ data class UiState(
     val buying: String? = null,             // код ранга, который сейчас покупается с баланса
     val wlForce: Boolean = false,           // «White list» включён вручную: всегда через мост белых списков
     val hasWl: Boolean = false,             // в подписке есть мост белых списков
+    val wlLink: String = "",                // своя ссылка моста White list
 ) {
     val connected get() = status == "connected"
 }
@@ -193,6 +194,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             buying = buying,
             wlForce = wlForce,
             hasWl = sub.nodes.any { it.isWl },
+            wlLink = sub.wlLink,
         )
     }
 
@@ -220,6 +222,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loop(15_000) { if (foreground) nodesNow() }
         // версии панели — каждые 60 с
         loop(60_000) { if (foreground) syncNow() }
+        // уведомления (бот /notice) — онлайн: каждые 15 с, пока приложение открыто
+        loop(15_000) { if (foreground && sub.link != null) pullNotices() }
         // подписка и уведомления — каждые 10 мин
         loop(600_000) { periodic() }
         // скорость: трафик ядра Xray (само приложение вне VPN, его сокеты = весь трафик туннеля)
@@ -410,6 +414,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refreshSub(silent: Boolean = false) {
         try {
             val changed = sub.refresh()
+            // объявление панели (announce) → в колокольчик и системное уведомление, один раз
+            sub.announce?.let { a ->
+                if (a != prefs.str("announce_seen")) {
+                    prefs.putStr("announce_seen", a)
+                    val n = notices.addLocal("Объявление", a)
+                    Notifier.show(ctx, n.title, n.body)
+                }
+            }
             if (selected !in groups) { pinned = false; selected = ""; autoSelect() }
             if (changed && connected) restart() // новые серверы применяются сразу
         } catch (e: SubscriptionException) {
@@ -619,6 +631,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setNotifyStatus(v: Boolean) { prefs.putBool("notify_status", v); notifyStatus = v; publish() }
 
     fun setAutoConnect(v: Boolean) { autoConnect = v; prefs.putBool("auto_connect", v); publish() }
+
+    /** Ссылка моста White list (vless://… или https-подписка). Пустая — удалить. */
+    fun setWlLink(text: String) = viewModelScope.launch {
+        try {
+            val n = sub.setWlLink(text)
+            _toast.tryEmit(if (n == 0) "Мост White list удалён" else "Мост White list сохранён: серверов — $n")
+            if (n > 0) setWhitelistForce(true) else { wlForce = false; prefs.putBool("wl_force", false); publish() }
+        } catch (e: SubscriptionException) {
+            _toast.tryEmit(e.message ?: "Не удалось сохранить ссылку")
+        }
+    }
+
+    /** Ключ подписки — для чата поддержки. */
+    fun subId(): String? = sub.link?.shortId
 
     /** Переключатель «White list» на главной: принудительно через мост белых списков. */
     fun setWhitelistForce(v: Boolean) = viewModelScope.launch {

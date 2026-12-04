@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import online.blackdemon.app.core.BD
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class Device(val hwid: String, val model: String, val platform: String, val osVersion: String, val addedAt: String?)
@@ -185,6 +186,36 @@ object PanelApi {
             Net.http.newCall(req).execute().use { r ->
                 val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
                 (r.code == 200 && j.optBoolean("ok")) to j.optString("message").ifEmpty { if (r.code == 200) "Готово" else "Не получилось, попробуйте позже" }
+            }
+        }.getOrDefault(false to "Нет связи с сервером")
+    }
+
+    // ── онлайн-поддержка (Telegram @blackdemon_support2)
+    data class SupportMsg(val id: Int, val mine: Boolean, val text: String, val atMs: Long)
+    data class SupportState(val messages: List<SupportMsg>, val online: Boolean, val telegram: String)
+
+    suspend fun support(sub: String, after: Int): SupportState? {
+        val (code, body) = get("/v1/support?after=$after", sub)
+        if (code != 200) return null
+        return runCatching {
+            val j = JSONObject(body)
+            val a = j.optJSONArray("messages") ?: JSONArray()
+            SupportState(
+                (0 until a.length()).map { a.getJSONObject(it) }.map {
+                    SupportMsg(it.getInt("id"), it.optString("from") == "me", it.optString("text"), it.optLong("at") * 1000)
+                },
+                j.optBoolean("online"), j.optString("telegram").ifEmpty { BD.SUPPORT_URL },
+            )
+        }.getOrNull()
+    }
+
+    suspend fun supportSend(sub: String, text: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("text", text).toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url("${BD.API_BASE}/v1/support/send").header("X-Sub-Id", sub).post(body).build()
+        runCatching {
+            Net.http.newCall(req).execute().use { r ->
+                val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                (r.code == 200 && j.optBoolean("ok")) to j.optString("message")
             }
         }.getOrDefault(false to "Нет связи с сервером")
     }

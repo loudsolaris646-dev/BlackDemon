@@ -23,7 +23,7 @@ object BD {
     fun miniApp(page: String) = "$BOT_URL?startapp=$page"
     /** Кошелёк ЮMoney для оплаты картой (номер 4100…). Пусто — кнопка ЮMoney показывается, только если сервер прислал yoomoney_url. */
     const val YOOMONEY_WALLET = ""
-    const val SUPPORT_URL = "https://t.me/BlackDemonSupport"
+    const val SUPPORT_URL = "https://t.me/blackdemon_support2"
     const val URL_TEST = "https://www.gstatic.com/generate_204"
     const val USER_AGENT = "BlackDemon/1.0 (Android)"
     const val CLASH_PORT = 9090

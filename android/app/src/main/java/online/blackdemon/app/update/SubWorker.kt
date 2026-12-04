@@ -19,7 +19,12 @@ import java.util.concurrent.TimeUnit
 class SubWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val sub = Subscription(applicationContext, Prefs(applicationContext))
-        if (sub.link == null) return Result.success()
+        val link = sub.link ?: return Result.success()
+        // уведомления (бот /notice) — и при закрытом приложении
+        runCatching {
+            online.blackdemon.app.data.Notices(Prefs(applicationContext)).fetch(link.shortId)
+                .take(3).forEach { online.blackdemon.app.Notifier.show(applicationContext, it.title, it.body) }
+        }
         return runCatching { sub.refresh() }.fold({ Result.success() }, { Result.retry() })
     }
 
@@ -29,8 +34,8 @@ class SubWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
         fun schedule(ctx: Context) {
             val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
-                NAME, ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<SubWorker>(1, TimeUnit.HOURS).setConstraints(net).build(),
+                NAME, ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<SubWorker>(15, TimeUnit.MINUTES).setConstraints(net).build(),
             )
         }
     }

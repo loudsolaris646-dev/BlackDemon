@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import online.blackdemon.app.AppViewModel
 
-enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS }
+enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS, SUPPORT }
 
 
 class MainActivity : ComponentActivity() {
@@ -147,6 +147,7 @@ fun AppRoot(vm: AppViewModel) {
                                     Screen.SETTINGS -> SettingsScreen(s, vm, open = open, back = back)
                                     Screen.ROUTING -> RoutingScreen(s, vm, open = open, back = back)
                                     Screen.APPS -> AppsScreen(s, vm, back = back)
+                                    Screen.SUPPORT -> SupportScreen(vm, back)
                                 }
                             }
                         }
@@ -185,7 +186,7 @@ private fun PopupSheet(onClose: () -> Unit, onBack: () -> Unit, content: @Compos
 
 /** Компактный режим: всё в окне чуть мельче — меньше прокрутки, больше видно сразу. */
 @Composable
-fun Compact(scale: Float = 0.94f, content: @Composable () -> Unit) {
+fun Compact(scale: Float = 0.92f, content: @Composable () -> Unit) {
     val d = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * scale, d.fontScale),
