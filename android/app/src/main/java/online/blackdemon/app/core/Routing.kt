@@ -94,4 +94,11 @@ val RU_APPS = linkedMapOf(
     "ru.perekrestok.app" to "Перекрёсток",
     "ru.pyaterochka.app.browser" to "Пятёрочка",
     "ru.magnit.express.android" to "Магнит",
+    "ru.oneme.app" to "MAX",
+    "com.vk.vkvideo" to "VK Видео",
+    "com.yandex.bank" to "Яндекс Банк",
+    "ru.yoo.money" to "ЮMoney",
+    "ru.sberbank.sbbol" to "СберБизнес",
+    "ru.nalog.www" to "Мой налог",
+    "ru.aeroflot" to "Аэрофлот",
 )

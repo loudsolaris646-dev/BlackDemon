@@ -221,6 +221,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // российские приложения — мимо VPN по умолчанию: банки, Госуслуги, маркетплейсы проверяют VPN и
+        // блокируют вход. Исключённое приложение ходит через обычную сеть и VPN не видит.
+        // Один раз, только установленные; дальше — выбор пользователя в «Без VPN».
+        if (!prefs.bool("ru_apps_applied", false)) {
+            val pm = ctx.packageManager
+            val installed = online.blackdemon.app.core.RU_APPS.keys.filter { runCatching { pm.getPackageInfo(it, 0) }.isSuccess }
+            routing = routing.copy(bypassApps = routing.bypassApps + installed)
+            prefs.putStr("route_apps", routing.bypassApps.joinToString(","))
+            prefs.putBool("ru_apps_applied", true)
+        }
         publish()
         XrayVpnService.setBypassApps(ctx, routing.bypassApps)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { geoReady = XrayVpnService.ensureGeo(ctx) }
