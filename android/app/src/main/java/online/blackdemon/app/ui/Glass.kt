@@ -42,9 +42,12 @@ private val GlassEdge = Brush.linearGradient(
  */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = false): Modifier =
     // Дизайн 2.0: плоская почти-чёрная карточка с тонкой кромкой — как на главном экране
+    // BlackDemon 2.0: почти-чёрная панель с тёплым низом и алой кромкой
     this.clip(shape)
-        .background(if (strong) BDColors.CardHi else BDColors.Card, shape)
-        .border(1.dp, if (strong) Color(0x2EFFFFFF) else BDColors.Line, shape)
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color(0xFF120A0C), if (strong) Color(0xFF181013) else Color(0xFF0C0809), Color(0xFF130809))), shape)
+        .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color(0x40FF2B4A), Color(0x14FF2B4A), Color(0x40FF2B4A))), shape)
 
 /** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
 fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =

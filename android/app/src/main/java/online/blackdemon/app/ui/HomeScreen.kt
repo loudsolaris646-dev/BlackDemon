@@ -1,5 +1,7 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.lerp
 
@@ -518,26 +520,26 @@ private fun UpdateBanner(version: String, changelog: String, progress: Float?, o
 @Composable
 fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
     var query by remember { mutableStateOf("") }
-    val groups = s.groups.filter { query.isBlank() || groupTitle(it).contains(query.trim(), ignoreCase = true) }.sortedBy { g ->
-        val ok = s.nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]?.available != false && (!s.pings.containsKey(g) || s.pings[g] != null)
-        if (ok) (s.pings[g] ?: 99_999) else 999_999
-    }
+    var onlyOk by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf(s.selected) }
+    fun ok(g: String) = s.nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]?.available != false && (!s.pings.containsKey(g) || s.pings[g] != null)
+    val groups = s.groups
+        .filter { query.isBlank() || groupTitle(it).contains(query.trim(), ignoreCase = true) }
+        .filter { !onlyOk || ok(it) }
+        .sortedBy { g -> if (ok(g)) (s.pings[g] ?: 99_999) else 999_999 }
     Column(Modifier.padding(horizontal = 16.dp)) {
-        Text("Серверы", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
-        Text(
-            "Автовыбор подключает к лучшему по доступности, протоколу и пингу. Можно выбрать вручную.",
-            color = BDColors.Text2, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
-        )
+        Text("Серверы", fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
         // поиск
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(BDColors.Chip)
-                .border(1.dp, BDColors.Line, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF120A0C))
+                .border(1.dp, Color(0x33FF2B4A), RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = BDColors.Text2)
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Поиск страны", color = BDColors.Text2, fontSize = 14.sp)
+                if (query.isEmpty()) Text("Поиск серверов…", color = BDColors.Text2, fontSize = 14.sp)
                 androidx.compose.foundation.text.BasicTextField(
                     query, { query = it }, singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
@@ -545,49 +547,74 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                 )
             }
         }
-        // автовыбор
-        if (s.pinned) Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(BDColors.Card)
-                .border(1.dp, BDColors.Line, RoundedCornerShape(16.dp)).clickable { close(); vm.unpin() }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("⚡", fontSize = 22.sp); Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Автовыбор", fontWeight = FontWeight.SemiBold)
-                Text("лучший сервер автоматически", color = BDColors.Text2, fontSize = 12.sp)
-            }
+        // фильтр
+        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip("Все", !onlyOk) { onlyOk = false }
+            FilterChip("Доступные", onlyOk) { onlyOk = true }
+            if (s.pinned) FilterChip("⚡ Автовыбор", false) { close(); vm.unpin() }
         }
-        LazyColumn(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 8.dp)) {
             items(groups, key = { it }) { g ->
-                val sel = g == s.selected
+                val sel = g == pick
+                val good = ok(g)
                 val stat = s.nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]
-                val ok = stat?.available != false && (!s.pings.containsKey(g) || s.pings[g] != null)
-                val sub = listOfNotNull(
-                    if (!ok) "недоступна" else null,
-                    if (ok && g == s.best) "★ рекомендуем" else null,
-                    stat?.let { "${it.online} онлайн" },
-                    if (g == "wl") "для ограниченного моб. интернета" else null,
-                ).joinToString(" · ")
-                Row(
-                    Modifier.fillMaxWidth().alpha(if (ok) 1f else 0.5f).clip(RoundedCornerShape(16.dp))
-                        .background(if (sel) BDColors.CardHi else Color.Transparent)
-                        .border(1.2.dp, if (sel) BDColors.Red else Color.Transparent, RoundedCornerShape(16.dp))
-                        .clickable(enabled = ok) { close(); vm.chooseCountry(g) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(groupFlag(g), fontSize = 26.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(groupTitle(g), fontWeight = FontWeight.SemiBold)
-                        if (sub.isNotEmpty()) Text(sub, color = BDColors.Text2, fontSize = 12.sp)
+                Box {
+                    Row(
+                        Modifier.fillMaxWidth().alpha(if (good) 1f else 0.5f).clip(RoundedCornerShape(18.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF140A0D), if (sel) Color(0xFF2A0A12) else Color(0xFF0C0809))))
+                            .border(if (sel) 1.5.dp else 1.dp, if (sel) BDColors.Red else Color(0x26FF2B4A), RoundedCornerShape(18.dp))
+                            .clickable(enabled = good) { pick = g }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(width = 40.dp, height = 30.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1A1416)),
+                            contentAlignment = Alignment.Center) { Text(groupFlag(g), fontSize = 22.sp) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(groupTitle(g), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+                            Text(
+                                when { !good -> "недоступна"; g == "wl" -> "для белых списков"; else -> stat?.let { "${it.online} онлайн" } ?: "" },
+                                color = BDColors.Text2, fontSize = 12.sp,
+                            )
+                        }
+                        SignalBars(s.pings[g])
+                        Text(s.pings[g]?.let { " $it ms" } ?: " — ms", color = Color.White, fontSize = 12.sp)
+                        Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(22.dp).background(Color(0x22FFFFFF)))
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(if (sel) BDColors.Red else Color.Transparent)
+                            .border(1.5.dp, if (sel) BDColors.Red else BDColors.Text2, CircleShape), contentAlignment = Alignment.Center) {
+                            if (sel) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    PingLive(s.pings[g], measured = s.pings.containsKey(g), bars = true)
+                    if (g == s.best && good) Text(
+                        "Рекомендуемый", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = (-44).dp, y = (-8).dp)
+                            .clip(RoundedCornerShape(10.dp)).background(Color(0xFF3A0A14)).border(1.dp, BDColors.Red, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
                 }
             }
         }
+        // подключиться
+        Box(
+            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp).height(52.dp).clip(RoundedCornerShape(26.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF3A0A14), Color(0xFF14070A))))
+                .border(1.5.dp, BDColors.Red, RoundedCornerShape(26.dp))
+                .clickable { close(); if (pick.isNotEmpty() && pick != s.selected) vm.chooseCountry(pick) else if (!s.connected) vm.toggle() },
+            contentAlignment = Alignment.Center,
+        ) { Text("Подключиться", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
     }
+}
+
+@Composable
+private fun FilterChip(label: String, sel: Boolean, onClick: () -> Unit) {
+    Text(
+        label, color = Color.White, fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(18.dp))
+            .background(if (sel) Brush.verticalGradient(listOf(Color(0xFFD1102E), Color(0xFF7A0A1A))) else Brush.verticalGradient(listOf(Color(0xFF140A0D), Color(0xFF0C0809))))
+            .border(1.dp, if (sel) BDColors.Red else Color(0x33FF2B4A), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
+    )
 }
 
 

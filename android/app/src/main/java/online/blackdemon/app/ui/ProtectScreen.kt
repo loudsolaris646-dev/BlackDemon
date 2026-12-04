@@ -127,7 +127,7 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
                     if (s.routing.bypassApps.isEmpty()) "все приложения через VPN" else "мимо VPN: ${s.routing.bypassApps.size}") { open(Screen.APPS) }
             }
 
-            PHeader("Серверы")
+            PHeader("Производительность")
             PGroup {
                 PRow(Icons.Outlined.MonitorHeart, "Монитор серверов", "проверка стран и протоколов в вашей сети") { open(Screen.DIAG) }
                 PDiv()
@@ -182,8 +182,8 @@ private fun Stat(label: String, value: String, m: Modifier) {
 
 @Composable
 private fun PHeader(t: String) = Text(
-    t.uppercase(), color = BDColors.Text2, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold,
-    modifier = Modifier.padding(start = 6.dp, top = 20.dp, bottom = 8.dp),
+    t, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(start = 6.dp, top = 18.dp, bottom = 8.dp),
 )
 
 @Composable
