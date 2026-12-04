@@ -151,6 +151,7 @@ fun AppRoot(vm: AppViewModel) {
                             }
                         }
                     }
+                }
             }
         }
     }
