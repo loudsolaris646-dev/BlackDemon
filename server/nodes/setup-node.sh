@@ -34,8 +34,7 @@ h1{font-size:30px;margin-bottom:4px}.s{color:#2a8a3a}nav a{margin-right:16px;col
 HTML
 cat > /etc/nginx/sites-available/site <<NGX
 server {
-    listen 127.0.0.1:9443 ssl;
-    http2 on;
+    listen 127.0.0.1:9443 ssl http2;   # «ssl http2» понимают и старые nginx (<1.25), и новые
     server_name $DOMAIN;
     ssl_certificate     /etc/letsencrypt/live/$DOMAIN/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/$DOMAIN/privkey.pem;
@@ -59,7 +58,8 @@ rm -f /etc/nginx/sites-enabled/*
 ln -sf /etc/nginx/sites-available/site /etc/nginx/sites-enabled/site
 sed -i 's/^worker_processes.*/worker_processes 1;/' /etc/nginx/nginx.conf
 grep -qE "^\s*server_tokens off;" /etc/nginx/nginx.conf || sed -i 's/http {/http {\n    server_tokens off;/' /etc/nginx/nginx.conf
-nginx -t && systemctl enable --now nginx && systemctl reload nginx
+nginx -t || { echo "!! ошибка в конфиге nginx — см. выше"; exit 1; }
+systemctl enable --now nginx && systemctl reload nginx
 sed -i 's/^authenticator = standalone/authenticator = webroot\nwebroot_path = \/var\/www\/site/' /etc/letsencrypt/renewal/$DOMAIN.conf || true
 echo "renew_hook = systemctl reload nginx" >> /etc/letsencrypt/renewal/$DOMAIN.conf
 curl -sk --resolve "$DOMAIN:9443:127.0.0.1" "https://$DOMAIN:9443" | grep -q LayerSync && echo "   сайт-маскировка отвечает ✓" \
