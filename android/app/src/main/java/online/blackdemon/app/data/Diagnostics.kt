@@ -47,18 +47,26 @@ object Diagnostics {
         val works get() = checks.any { it.works }
         val best get() = checks.filter { it.works }.minByOrNull { it.vpn.ms ?: Int.MAX_VALUE }
         /** Главная причина: самый частый вывод среди нерабочих. */
-        val reason: String get() = best?.let { "работает · ${it.vpn.ms} мс через ${proto(it.node)}" }
-            ?: checks.groupingBy { it.verdict }.eachCount().maxByOrNull { it.value }?.key ?: "нет серверов"
+        val reason: String get() = if (notConfigured) "не настроен (нет DNS-записи)" else best?.let { "работает · ${it.vpn.ms} мс через ${proto(it.node)}" }
+            // главное — что с основными протоколами: сеть пускает к серверу, но рвёт рукопожатие (DPI/белые списки);
+            // закрытые запасные порты — второстепенно
+            ?: (checks.filter { it.tcp.ok }.ifEmpty { checks })
+                .groupingBy { it.verdict }.eachCount().maxByOrNull { it.value }?.key ?: "нет серверов"
+        /** Мост White list без DNS-записи — не настроен, а не «сломан». */
+        val notConfigured get() = group == "wl" && checks.isNotEmpty() && checks.all { !it.dns.ok }
     }
     data class Report(val env: String, val countries: List<Country>, val whitelist: Boolean) {
         val summary: String get() {
-            val dead = countries.filter { !it.works }
+            val real = countries.filter { !it.notConfigured }
+            val dead = real.filter { !it.works }
+            val wlNote = if (countries.any { it.notConfigured }) " · мост White list не настроен" else ""
             return when {
-                countries.isEmpty() -> "В подписке нет серверов"
-                dead.isEmpty() -> "Все страны работают"
-                whitelist && dead.size == countries.size -> "Оператор включил белые списки — нужен мост White list"
-                dead.size == countries.size -> "Ни одна страна не работает: " + dead.first().reason
-                else -> "Не работают: " + dead.joinToString { it.title } + " — " + dead.first().reason
+                real.isEmpty() -> "В подписке нет серверов$wlNote"
+                dead.isEmpty() -> "Все страны работают$wlNote"
+                whitelist && dead.size == real.size -> "Оператор включил белые списки — нужен мост White list$wlNote"
+                dead.size == real.size -> "Ни одна страна не работает: " + dead.first().reason + wlNote
+                else -> dead.groupBy { it.reason }.entries.joinToString("; ") { (r, cs) -> cs.joinToString { it.title } + " — " + r } +
+                    ". Работает: " + real.filter { it.works }.joinToString { it.title } + wlNote
             }
         }
 

@@ -578,7 +578,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             whitelistMode && isAvailable("wl") -> "wl"
             // выбранная вручную страна подключается всегда (даже если TCP-пинг не прошёл — DPI может резать только замер);
             // если она и правда мертва, автопроверка переключит позже
-            pinned && selected in groups -> selected
+            pinned && selected in groups && !cutByNetwork(selected) -> selected
+            pinned && selected in groups -> {
+                // выбранная страна в этой сети не работает (оператор режет) — честно говорим и берём рабочую
+                val alt = bestGroup()
+                if (alt != null && alt != selected) _toast.tryEmit("${groupTitle(selected)} не работает в этой сети — подключаемся: ${groupTitle(alt)}")
+                alt ?: selected
+            }
             else -> bestGroup() ?: selected
         }
         if (selected !in groups) selected = groups.firstOrNull() ?: run {
@@ -682,6 +688,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val wl = runCatching { net.detectWhitelist() }.getOrDefault(false)
         val r = online.blackdemon.app.data.Diagnostics.run(ctx, sub.nodes, net.isMobile, wl, onProgress)
         lastDiag = r
+        // результаты сразу учитываются автовыбором: нерабочие в этой сети страны обходятся
+        optimizer.merge(r.countries.flatMap { it.checks }.associate { ConfigBuilder.fp(it.node) to it.vpn.ms?.takeIf { _ -> it.vpn.ok } },
+            net.kind.value.name)
+        autoSelect(); publish()
         android.util.Log.i("BlackDemon", online.blackdemon.app.data.Diagnostics.sanitize(r.text()))
         done(r)
     }
@@ -809,9 +819,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { optimizer.invalidate(); restart(); probeTransports(force = true) }
     }
 
-    /** Доступна ли страна: отвечает на пинг и её ноды в панели онлайн. */
+    /** Все протоколы страны проверены ядром в этой сети и ни один не прошёл (оператор режет соединение). */
+    private fun cutByNetwork(g: String): Boolean {
+        val ns = sub.nodes.filter { it.group == g }
+        if (ns.isEmpty() || optimizer.rankNetwork != net.kind.value.name) return false
+        val keys = ns.map { ConfigBuilder.fp(it) }
+        return keys.all { optimizer.rank.containsKey(it) } && keys.none { optimizer.rank[it] != null }
+    }
+
+    /** Доступна ли страна: отвечает на пинг, её ноды онлайн и сеть не режет её протоколы. */
     fun isAvailable(g: String): Boolean {
         if (g.isEmpty() || g !in groups) return false
+        if (cutByNetwork(g)) return false
         val stat = nodeStats[if (g == "wl") "WL" else g.removePrefix("c-")]
         if (stat != null && !stat.available) return false
         return !pings.containsKey(g) || pings[g] != null

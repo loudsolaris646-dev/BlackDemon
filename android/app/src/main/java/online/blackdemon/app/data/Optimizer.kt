@@ -83,6 +83,16 @@ class Optimizer(private val ctx: Context, private val prefs: Prefs) {
     }
 
     /** Сменилась сеть — старые IP и замеры могут быть неактуальны. */
+    /** Результаты диагностики → в общий рейтинг протоколов (чтобы автовыбор сразу обходил нерабочие). */
+    /** Для какой сети (Wi-Fi/мобильная) сейчас рейтинг. */
+    val rankNetwork: String get() = rankNet
+
+    fun merge(results: Map<String, Int?>, netKey: String) {
+        if (netKey != rankNet) { rank = emptyMap(); rankNet = netKey }
+        rank = rank + results; rankAt = System.currentTimeMillis()
+        save()
+    }
+
     fun invalidate() { resolvedAt = 0; rankAt = 0 }
 
     private fun isIp(h: String) = h.matches(Regex("^[0-9.]+$")) || h.contains(':')
