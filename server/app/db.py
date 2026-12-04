@@ -38,6 +38,16 @@ CREATE TABLE IF NOT EXISTS notices (
     created_at  INTEGER
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS support_msgs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    short       TEXT,                          -- shortUuid подписки = диалог
+    dir         TEXT,                          -- in (от пользователя) | out (ответ поддержки)
+    text        TEXT,
+    tg_msg_id   INTEGER,                       -- сообщение бота в чате поддержки (для «Ответить»)
+    created_at  INTEGER
+);
+CREATE INDEX IF NOT EXISTS support_short ON support_msgs(short, id);
+CREATE INDEX IF NOT EXISTS support_tg ON support_msgs(tg_msg_id);
 """
 
 

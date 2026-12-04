@@ -38,7 +38,11 @@ SITE_URL = env("SITE_URL", "https://blackdemon.online").rstrip("/")
 API_URL = env("API_URL", "https://api.layersync.online").rstrip("/")
 APP_URL = env("APP_URL", "https://app.blackdemon.online").rstrip("/")
 SUB_URL = env("SUB_URL", "https://sub.layersync.online").rstrip("/")
-SUPPORT_URL = env("SUPPORT_URL", "https://t.me/BlackDemonSupport")
+SUPPORT_URL = env("SUPPORT_URL", "https://t.me/blackdemon_support2")
+# Онлайн-поддержка из приложения: сообщения идут в Telegram этому аккаунту (он должен один раз нажать /start в боте)
+# или в чат SUPPORT_CHAT_ID (группа поддержки, бот — участник). Ответ — «Ответить» на сообщение бота.
+SUPPORT_USERNAME = env("SUPPORT_USERNAME", "blackdemon_support2").lstrip("@").lower()
+SUPPORT_CHAT_ID = env("SUPPORT_CHAT_ID", "")
 BOT_URL = f"https://t.me/{BOT_USERNAME}"
 
 

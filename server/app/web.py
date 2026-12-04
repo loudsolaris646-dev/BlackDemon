@@ -20,7 +20,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainT
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import config, db, miniapp, remna, service
+from . import support, config, db, miniapp, remna, service
 from .http import request as http_request
 
 log = logging.getLogger("blackdemon.web")
@@ -134,6 +134,31 @@ async def v1_account(req: Request):
 
 
 TOPUP_SUMS = (100, 300, 500, 1000)
+
+
+async def v1_support(req: Request):
+    """История чата поддержки (после id=after). Приложение опрашивает раз в 3 с, пока чат открыт."""
+    u = await sub_user(req)
+    if u is None:
+        return gone()
+    try:
+        after = int(req.query_params.get("after", "0"))
+    except ValueError:
+        after = 0
+    return JSONResponse({"messages": support.history(u["shortUuid"], after), "online": support.chat_id() is not None,
+                         "telegram": config.SUPPORT_URL})
+
+
+async def v1_support_send(req: Request):
+    u = await sub_user(req)
+    if u is None:
+        return gone()
+    try:
+        body = await req.json()
+    except ValueError:
+        body = {}
+    ok, msg = await support.user_message(u, str(body.get("text") or ""))
+    return JSONResponse({"ok": ok, "message": msg}, status_code=200 if ok else 503)
 
 
 async def v1_buy(req: Request):
@@ -409,6 +434,8 @@ routes = [
     Route("/pay/ym/{short}/{plan}", pay_ym),
     Route("/pay/topup/{short}/{sum}", pay_topup),
     Route("/v1/buy", v1_buy, methods=["POST"]),
+    Route("/v1/support", v1_support),
+    Route("/v1/support/send", v1_support_send, methods=["POST"]),
     Route("/yoomoney/notify", yoomoney_notify, methods=["POST"]),
     # кабинет
     Route("/cabinet", cabinet),

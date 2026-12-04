@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import config, db, remna, service
+from . import support, config, db, remna, service
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -177,6 +177,9 @@ async def on_message(m: dict):
     frm = m.get("from") or {}
     tg = frm.get("id")
     text = (m.get("text") or "").strip()
+    # онлайн-поддержка: регистрация чата поддержки и ответы пользователям приложения
+    if await support.maybe_register(m) or await support.on_support_chat(m):
+        return
 
     if "successful_payment" in m:
         sp = m["successful_payment"]
@@ -240,7 +243,7 @@ async def admin(chat: int, text: str) -> bool:
                       "COALESCE(SUM(CASE WHEN currency='XTR' THEN amount END),0) s FROM payments WHERE kind='plan'")
         await service.tg_send(chat, f"📊 Аккаунтов: {n}\nОплат: {pays['c']} · {pays['r']} ₽ · {pays['s']} ⭐")
         return True
-    if cmd == "/broadcast" and rest:
+    if cmd in ("/broadcast", "/notice", "/notic") and rest:
         title, _, body = rest.partition("\n")
         db.ex("INSERT INTO notices(title,body,level,created_at) VALUES(?,?,?,?)", title.strip(), body.strip() or title.strip(), "info", db.now())
         ids = [r["tg_id"] for r in db.q("SELECT DISTINCT tg_id FROM accounts WHERE tg_id IS NOT NULL")]
