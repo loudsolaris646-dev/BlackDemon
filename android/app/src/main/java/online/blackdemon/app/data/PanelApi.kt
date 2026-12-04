@@ -219,4 +219,16 @@ object PanelApi {
             }
         }.getOrDefault(false to "Нет связи с сервером")
     }
+
+    /** Логи и диагностика → файлом в чат поддержки (Telegram). */
+    suspend fun supportLogs(sub: String, log: String, note: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("log", log).put("note", note).toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url("${BD.API_BASE}/v1/support/logs").header("X-Sub-Id", sub).post(body).build()
+        runCatching {
+            Net.http.newCall(req).execute().use { r ->
+                val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                (r.code == 200 && j.optBoolean("ok")) to j.optString("message").ifEmpty { "Не удалось отправить" }
+            }
+        }.getOrDefault(false to "Нет связи с сервером")
+    }
 }

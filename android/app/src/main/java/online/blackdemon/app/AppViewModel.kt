@@ -675,6 +675,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ── диагностика и логи
+    private var lastDiag: online.blackdemon.app.data.Diagnostics.Report? = null
+
+    fun runDiagnostics(onProgress: (Int, Int) -> Unit, done: (online.blackdemon.app.data.Diagnostics.Report) -> Unit) = viewModelScope.launch {
+        val wl = runCatching { net.detectWhitelist() }.getOrDefault(false)
+        val r = online.blackdemon.app.data.Diagnostics.run(ctx, sub.nodes, net.isMobile, wl, onProgress)
+        lastDiag = r
+        android.util.Log.i("BlackDemon", online.blackdemon.app.data.Diagnostics.sanitize(r.text()))
+        done(r)
+    }
+
+    fun sendLogs(note: String, done: (Boolean, String) -> Unit) = viewModelScope.launch {
+        val id = sub.link?.shortId ?: return@launch done(false, "Нет ключа")
+        val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            online.blackdemon.app.data.Diagnostics.sanitize(lastDiag?.text().orEmpty()) +
+                "\n\n=== Состояние ===\nстатус=$status страна=$selected закреплена=$pinned мост=$whitelistMode сеть=${net.kind.value}" +
+                " ошибка=${error.orEmpty()}\n\n=== Логи ===\n" + online.blackdemon.app.data.Diagnostics.collectLogs()
+        }
+        val (ok, msg) = PanelApi.supportLogs(id, text, note)
+        done(ok, msg)
+    }
+
     /** Ключ подписки — для чата поддержки. */
     fun subId(): String? = sub.link?.shortId
 

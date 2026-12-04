@@ -123,7 +123,7 @@ fun HomeScreen2(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             }
         }
         s.update?.let { u -> UpdateStrip(u.versionName, s.updateProgress) { vm.installUpdate() } }
-        s.error?.let { ErrorStrip(it) { vm.dismissError() } }
+        s.error?.let { ErrorStrip("$it  ·  Нажмите — диагностика") { vm.dismissError(); open(Screen.DIAG) } }
 
         // ── карточка страны + статус
         CountryCard(s, openCountries)
