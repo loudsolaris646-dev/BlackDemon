@@ -834,7 +834,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ns = sub.nodes.filter { it.group == g }
         if (ns.isEmpty() || optimizer.rankNetwork != net.kind.value.name) return false
         val keys = ns.map { ConfigBuilder.fp(it) }
-        return keys.all { optimizer.rank.containsKey(it) } && keys.none { optimizer.rank[it] != null }
+        // обычные варианты все проверены, и ни один проверенный (включая «дроблёные») не прошёл
+        val plainChecked = ns.filterNot(ConfigBuilder::isFrag).all { optimizer.rank.containsKey(ConfigBuilder.fp(it)) }
+        return plainChecked && keys.none { optimizer.rank[it] != null } &&
+            ns.filter(ConfigBuilder::isFrag).all { optimizer.rank.containsKey(ConfigBuilder.fp(it)) }
     }
 
     /** Доступна ли страна: отвечает на пинг, её ноды онлайн и сеть не режет её протоколы. */

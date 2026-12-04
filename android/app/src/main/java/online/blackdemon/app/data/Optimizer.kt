@@ -38,13 +38,15 @@ class Optimizer(private val ctx: Context, private val prefs: Prefs) {
     suspend fun probe(nodes: List<Node>, mobile: Boolean, netKey: String, force: Boolean = false): Boolean {
         if (nodes.isEmpty()) return false
         if (!force && netKey == rankNet && System.currentTimeMillis() - rankAt < 10 * 60_000 &&
-            nodes.all { rank.containsKey(ConfigBuilder.fp(it)) }
+            nodes.filterNot(ConfigBuilder::isFrag).all { rank.containsKey(ConfigBuilder.fp(it)) }
         ) return false
         ensureEnv()
         val res = resolve(nodes)
-        val sem = Semaphore(3)
-        val result = coroutineScope {
-            nodes.distinctBy { ConfigBuilder.fp(it) }.map { n ->
+        // Бережно к IP нод: не больше 2 проверок одновременно, «дроблёные» варианты — только если обычный не прошёл.
+        // Пачка неудачных рукопожатий с одного адреса — заметный для ТСПУ шаблон.
+        val sem = Semaphore(2)
+        suspend fun check(list: List<Node>) = coroutineScope {
+            list.distinctBy { ConfigBuilder.fp(it) }.map { n ->
                 async(Dispatchers.IO) {
                     sem.withPermit {
                         val ms = withTimeoutOrNull(9_000) {
@@ -56,6 +58,12 @@ class Optimizer(private val ctx: Context, private val prefs: Prefs) {
                 }
             }.awaitAll().toMap()
         }
+        val plain = check(nodes.filterNot(ConfigBuilder::isFrag))
+        val needFrag = nodes.filter(ConfigBuilder::isFrag).filter { f ->
+            nodes.any { !ConfigBuilder.isFrag(it) && it.host == f.host && it.port == f.port &&
+                f.transport == it.transport + ConfigBuilder.FRAG && plain[ConfigBuilder.fp(it)] == null }
+        }
+        val result = plain + check(needFrag)
         val before = bestPerGroup(nodes, rank)
         rank = result; rankAt = System.currentTimeMillis(); rankNet = netKey
         save()
