@@ -309,8 +309,8 @@ private fun DemonButton(status: String, onClick: () -> Unit, modifier: Modifier)
             if (busy) drawArc(Brush.sweepGradient(listOf(Color.Transparent, BDColors.Neon, Color.White), c), spin, 90f, false,
                 Offset(c.x - r * 0.97f, c.y - r * 0.97f), Size(r * 1.94f, r * 1.94f), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
             // стеклянный блик
-            drawOval(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color.Transparent), c.y - r * 0.9f, c.y - r * 0.4f),
-                Offset(c.x - r * 0.55f, c.y - r * 0.9f), Size(r * 1.1f, r * 0.5f))
+            drawOval(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color.Transparent), c.y - r * 0.9f, c.y - r * 0.6f),
+                Offset(c.x - r * 0.4f, c.y - r * 0.9f), Size(r * 0.8f, r * 0.3f))
             // демон
             val d = r * 1.15f
             translate(c.x - d / 2, c.y - d / 2) { scale(d / 100f, d / 100f, Offset.Zero) { drawDemonShape(this, 0.55f + 0.45f * heat, on || busy) } }
