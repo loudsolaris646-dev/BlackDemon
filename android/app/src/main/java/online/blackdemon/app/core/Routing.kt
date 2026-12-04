@@ -4,10 +4,11 @@ package online.blackdemon.app.core
 enum class RouteMode(val title: String, val hint: String) {
     RU_DIRECT("Российское — напрямую", "Сайты и сервисы РФ, банки и Госуслуги идут без VPN, остальное — через VPN"),
     BLOCKED_ONLY("Через VPN — только заблокированное", "Через VPN только недоступные в РФ сайты и мессенджеры, всё остальное напрямую"),
-    ALL("Всё через VPN", "Весь трафик через защищённое соединение");
+    ALL("Всё через VPN", "Весь трафик через защищённое соединение, кроме российских сайтов");
 
     companion object {
-        fun of(s: String?) = entries.firstOrNull { it.name == s } ?: RU_DIRECT
+        // «Всё через VPN» больше не выбирается: российское теперь всегда напрямую, остальное — через VPN
+        fun of(s: String?) = entries.firstOrNull { it.name == s && it != ALL } ?: RU_DIRECT
     }
 }
 

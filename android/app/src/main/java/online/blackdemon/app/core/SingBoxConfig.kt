@@ -68,7 +68,7 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
 
     private fun arr(items: Iterable<String>) = JSONArray().apply { items.forEach { put(it) } }
 
-    private val ruSuffixes get() = ConfigBuilder.RU_ZONES
+    private val ruSuffixes get() = ConfigBuilder.RU_ZONES + ConfigBuilder.RU_SERVICES
 
     private fun dns(mode: RouteMode): JSONObject {
         val servers = JSONArray()
@@ -76,7 +76,7 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
             .put(JSONObject().put("type", "udp").put("tag", "ru").put("server", ConfigBuilder.RU_DNS))
             .put(JSONObject().put("type", "local").put("tag", "local"))
         val rules = JSONArray()
-        if (mode != RouteMode.ALL) {
+        run {
             rules.put(JSONObject().put("domain_suffix", arr(ruSuffixes + b.routing.directDomains)).put("server", "ru"))
             val geo = listOf("geosite-category-ru", "geosite-category-gov-ru").filter(::has)
             if (geo.isNotEmpty()) rules.put(JSONObject().put("rule_set", arr(geo)).put("server", "ru"))
@@ -90,23 +90,18 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
         put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
         put(JSONObject().put("port", 53).put("action", "hijack-dns"))
         put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
-        if (mode != RouteMode.ALL) {
-            put(JSONObject().put("ip_cidr", arr(listOf(ConfigBuilder.RU_DNS))).put("outbound", "direct"))
-            put(JSONObject().put("ip_cidr", arr(listOf("1.1.1.1", "8.8.8.8"))).put("outbound", "best"))
-        }
+        put(JSONObject().put("ip_cidr", arr(listOf(ConfigBuilder.RU_DNS))).put("outbound", "direct"))
+        put(JSONObject().put("ip_cidr", arr(listOf("1.1.1.1", "8.8.8.8"))).put("outbound", "best"))
         val r = b.routing
         if (r.proxyDomains.isNotEmpty()) put(JSONObject().put("domain_suffix", arr(r.proxyDomains)).put("outbound", "best"))
         if (r.directDomains.isNotEmpty()) put(JSONObject().put("domain_suffix", arr(r.directDomains)).put("outbound", "direct"))
-        when (mode) {
-            RouteMode.ALL -> Unit
-            RouteMode.RU_DIRECT -> {
-                put(JSONObject().put("domain_suffix", arr(ruSuffixes)).put("outbound", "direct"))
-                // российские сервисы на .com и прочих зонах + все российские IP — напрямую
-                val geo = RU_RULE_SETS.filter(::has)
-                if (geo.isNotEmpty()) put(JSONObject().put("rule_set", arr(geo)).put("outbound", "direct"))
-            }
-            RouteMode.BLOCKED_ONLY -> put(JSONObject().put("domain_suffix", arr(ConfigBuilder.BLOCKED_FALLBACK)).put("outbound", "best"))
+        // Российское — всегда напрямую, в любом режиме: .ru/.рф, Яндекс, VK, банки + все российские IP
+        put(JSONObject().put("domain_suffix", arr(ruSuffixes)).put("outbound", "direct"))
+        RU_RULE_SETS.filter(::has).takeIf { it.isNotEmpty() }?.let {
+            put(JSONObject().put("rule_set", arr(it)).put("outbound", "direct"))
         }
+        if (mode == RouteMode.BLOCKED_ONLY)
+            put(JSONObject().put("domain_suffix", arr(ConfigBuilder.BLOCKED_FALLBACK)).put("outbound", "best"))
         // Мобильная сеть: QUIC через туннель хуже TCP — отклоняем, приложения сразу переходят на TCP
         if (mobile && mode != RouteMode.BLOCKED_ONLY)
             put(JSONObject().put("network", "udp").put("port", 443).put("action", "reject"))

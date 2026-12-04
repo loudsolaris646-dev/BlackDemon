@@ -58,6 +58,21 @@ class ConfigBuilder(
         /** Российские доменные зоны (кириллические — в punycode). */
         internal val RU_ZONES = listOf("ru", "su", "xn--p1ai", "xn--d1acj3b", "xn--80adxhks", "xn--80asehdb",
             "xn--c1avg", "moscow", "tatar", "yandex")
+        /**
+         * Российские сервисы вне зон .ru/.рф (Яндекс, VK, Mail.ru, банки, маркетплейсы и их CDN) —
+         * всегда напрямую, без VPN, во всех режимах и даже без geo-файлов.
+         */
+        internal val RU_SERVICES = listOf(
+            "yandex.com", "yandex.net", "yandex.cloud", "yandexcloud.net", "yastatic.net", "yandex.by", "yandex.kz",
+            "yandex.uz", "yandex.com.tr", "ya.cc", "kinopoisk.dev", "yango.com", "yandexadexchange.net", "adfox.net",
+            "vk.com", "vk.me", "vk.link", "vk.cc", "vkontakte.com", "userapi.com", "vkuser.net", "vkuseraudio.net",
+            "vkuservideo.net", "vk-cdn.net", "vkcache.com", "vk-portal.net", "mycdn.me", "ok.me", "odnoklassniki.com",
+            "mail.com.ru", "vkvideo.com", "max.com",
+            "sberbank.com", "sber.com", "sbrf.com", "tinkoff.com", "tbank.com", "alfabank.com", "vtb.com",
+            "ozon.com", "ozone.com", "wildberries.com", "wb.com", "avito.st", "2gis.com", "2gis.io", "hh.com",
+            "kaspersky.com", "drweb.com", "1c.com", "rambler.com", "rutube.com", "kion.com", "okko.tv", "ivi.tv",
+        )
+
         /** Без geosite: основные заблокированные сервисы. */
         internal val BLOCKED_FALLBACK = listOf(
             "youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "ggpht.com", "youtube-nocookie.com",
@@ -133,7 +148,7 @@ class ConfigBuilder(
                 .put("enableConcurrency", true))
             .put("routing", JSONObject()
                 // IPIfNonMatch: если домен не попал ни в одно правило — проверяем IP по geoip:ru
-                .put("domainStrategy", if (routing.mode == RouteMode.ALL) "AsIs" else "IPIfNonMatch")
+                .put("domainStrategy", "IPIfNonMatch")
                 .put("balancers", JSONArray().put(JSONObject()
                     .put("tag", "best").put("selector", JSONArray().put("out-"))
                     .put("strategy", JSONObject().put("type", "leastPing"))
@@ -154,7 +169,7 @@ class ConfigBuilder(
 
     /** Российские домены: зоны .ru/.su/.рф и др. + списки сервисов из geosite. */
     private val ruDomains: List<String>
-        get() = RU_ZONES.map { "regexp:\\.$it$" } + if (geo) listOf(
+        get() = RU_ZONES.map { "regexp:\\.$it$" } + RU_SERVICES.map { "domain:$it" } + if (geo) listOf(
             "geosite:category-ru", "geosite:tld-ru", "geosite:category-gov-ru", "geosite:category-bank-ru",
             "geosite:yandex", "geosite:vk", "geosite:mailru", "geosite:tbank-ru", "geosite:mts-ru",
         ) else emptyList()
@@ -169,7 +184,7 @@ class ConfigBuilder(
     private fun dns(): JSONObject {
         val servers = JSONArray()
         // Российские сайты резолвим российским DNS напрямую — получаем ближайшие серверы CDN
-        if (routing.mode != RouteMode.ALL) servers.put(JSONObject()
+        servers.put(JSONObject()
             .put("address", RU_DNS).put("port", 53)
             .put("domains", arr(ruDomains + routing.directDomains.map { "domain:$it" } +
                 if (geo) listOf("geosite:ru-available-only-inside") else emptyList()))
@@ -183,30 +198,25 @@ class ConfigBuilder(
         put(rule("inboundTag" to arr("socks-in"), "port" to "53", "network" to "udp", "outboundTag" to "dns-out"))
         put(rule("ip" to JSONArray(PRIVATE), "outboundTag" to "direct"))
         val mode = routing.mode
-        if (mode != RouteMode.ALL) {
-            put(rule("ip" to arr(RU_DNS), "outboundTag" to "direct"))
-            // зарубежный DoH — только через VPN
-            put(rule("ip" to arr("1.1.1.1", "8.8.8.8"), "balancerTag" to "best"))
-        }
+        put(rule("ip" to arr(RU_DNS), "outboundTag" to "direct"))
+        // зарубежный DoH — только через VPN
+        put(rule("ip" to arr("1.1.1.1", "8.8.8.8"), "balancerTag" to "best"))
         // свои правила пользователя — важнее всего остального
         if (routing.proxyDomains.isNotEmpty())
             put(rule("domain" to arr(routing.proxyDomains.map { "domain:$it" }), "balancerTag" to "best"))
         if (routing.directDomains.isNotEmpty())
             put(rule("domain" to arr(routing.directDomains.map { "domain:$it" }), "outboundTag" to "direct"))
 
-        when (mode) {
-            RouteMode.ALL -> Unit
-            RouteMode.RU_DIRECT -> {
-                // Госуслуги, банки и т.п. открываются только с российского IP
-                if (geo) put(rule("domain" to arr("geosite:ru-available-only-inside"), "outboundTag" to "direct"))
-                put(rule("domain" to arr(ruDomains), "outboundTag" to "direct"))
-                if (geo) put(rule("ip" to arr("geoip:ru"), "outboundTag" to "direct"))
-            }
-            RouteMode.BLOCKED_ONLY -> {
-                put(rule("domain" to arr(blockedDomains), "balancerTag" to "best"))
-                if (geo) put(rule("ip" to arr("geoip:ru-blocked", "geoip:telegram", "geoip:facebook", "geoip:twitter"),
-                    "balancerTag" to "best"))
-            }
+        // Российское — всегда напрямую, в любом режиме: Госуслуги, банки, Яндекс, VK, .ru/.рф, российские IP.
+        // Узлы VPN режут РФ-адреса, а российские сайты не любят зарубежные IP — через VPN им делать нечего.
+        if (geo) put(rule("domain" to arr("geosite:ru-available-only-inside"), "outboundTag" to "direct"))
+        put(rule("domain" to arr(ruDomains), "outboundTag" to "direct"))
+        if (geo) put(rule("ip" to arr("geoip:ru"), "outboundTag" to "direct"))
+
+        if (mode == RouteMode.BLOCKED_ONLY) {
+            put(rule("domain" to arr(blockedDomains), "balancerTag" to "best"))
+            if (geo) put(rule("ip" to arr("geoip:ru-blocked", "geoip:telegram", "geoip:facebook", "geoip:twitter"),
+                "balancerTag" to "best"))
         }
         // Мобильная сеть: QUIC (UDP 443) через туннель на потерях работает хуже TCP —
         // блокируем, браузеры и YouTube мгновенно переходят на TCP/TLS. Прямой трафик не трогаем.

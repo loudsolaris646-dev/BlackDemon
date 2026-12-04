@@ -75,7 +75,7 @@ fun RoutingScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
         TopBar("Маршрутизация", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Text("Режим", color = BDColors.Text2, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-            RouteMode.entries.forEach { m ->
+            RouteMode.entries.filter { it != RouteMode.ALL }.forEach { m ->
                 val sel = r.mode == m
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp))
