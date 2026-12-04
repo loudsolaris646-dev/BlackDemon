@@ -141,6 +141,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var wlForce = prefs.bool("wl_force", false)
     private var wlRoute = prefs.str("wl_route") ?: "all"   // all | blocked
     private var activity = ""
+    private var buying: String? = null
+    // история подключений и статистика сессии (объявлены до init: publish() читает их при старте)
+    private var sessRx = -1L
+    private var sessTx = -1L
+    private var sessCountry = ""
+    private var history: List<online.blackdemon.app.data.Session> = online.blackdemon.app.data.Session.load(prefs)
     private fun act(text: String) { if (text != activity) { activity = text; publish() } }
     private fun pingOf(g: String) = pings[g]?.let { " · $it мс" } ?: ""
     /** Состояние в покое: защищено / готово. */
@@ -405,7 +411,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Ранг с баланса — как в Mini App. Срок продлевается в панели, подписка подтягивается сразу. */
-    private var buying: String? = null
 
     fun buyFromBalance(plan: String) = viewModelScope.launch {
         val link = sub.link ?: return@launch
@@ -968,10 +973,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ── история подключений и статистика сессии
-    private var sessRx = -1L
-    private var sessTx = -1L
-    private var sessCountry = ""
-    private var history: List<online.blackdemon.app.data.Session> = online.blackdemon.app.data.Session.load(prefs)
 
     private fun uidBytes(): Pair<Long, Long> {
         val uid = android.os.Process.myUid()
