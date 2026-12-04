@@ -87,6 +87,8 @@ data class UiState(
     val upHistory: List<Long> = emptyList(),
     val notifyStatus: Boolean = true,
     val buying: String? = null,             // код ранга, который сейчас покупается с баланса
+    val wlForce: Boolean = false,           // «White list» включён вручную: всегда через мост белых списков
+    val hasWl: Boolean = false,             // в подписке есть мост белых списков
 ) {
     val connected get() = status == "connected"
 }
@@ -129,6 +131,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var updateProgress: Float? = null
     private var connectedAt: Long? = null
     private var whitelistMode = false
+    private var wlForce = prefs.bool("wl_force", false)
     private var autoConnect = prefs.bool("auto_connect", true)
     private var mobileBoost = prefs.bool("mobile_boost", true)
     private var notifyStatus = prefs.bool("notify_status", true)
@@ -188,6 +191,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             speedDown = downHist.lastOrNull() ?: 0, speedUp = upHist.lastOrNull() ?: 0,
             downHistory = downHist.toList(), upHistory = upHist.toList(), notifyStatus = notifyStatus,
             buying = buying,
+            wlForce = wlForce,
+            hasWl = sub.nodes.any { it.isWl },
         )
     }
 
@@ -526,6 +531,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ) {
             whitelistMode = net.detectWhitelist(); wlCheckedAt = System.currentTimeMillis(); wlCheckedNet = netKey
         } else if (!net.isMobile) whitelistMode = false
+        if (wlForce && sub.nodes.any { it.isWl }) whitelistMode = true
         resolving.await()
         selected = when {
             whitelistMode && isAvailable("wl") -> "wl"
@@ -613,6 +619,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setNotifyStatus(v: Boolean) { prefs.putBool("notify_status", v); notifyStatus = v; publish() }
 
     fun setAutoConnect(v: Boolean) { autoConnect = v; prefs.putBool("auto_connect", v); publish() }
+
+    /** Переключатель «White list» на главной: принудительно через мост белых списков. */
+    fun setWhitelistForce(v: Boolean) = viewModelScope.launch {
+        wlForce = v; prefs.putBool("wl_force", v)
+        if (!v) { whitelistMode = false; wlCheckedAt = 0 } else if (sub.nodes.any { it.isWl }) whitelistMode = true
+        publish()
+        if (connected) restart()
+    }
 
     fun setMobileBoost(v: Boolean) = viewModelScope.launch {
         mobileBoost = v; prefs.putBool("mobile_boost", v); publish()

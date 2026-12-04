@@ -133,7 +133,7 @@ fun AppRoot(vm: AppViewModel) {
                     !s.hasKey -> OnboardingScreen(s, vm)
                     else -> {
                         // Главный экран всегда под рукой; разделы открываются поверх — всплывающим окном
-                        HomeScreen(s, vm, open)
+                        HomeScreen2(s, vm, open)
                         if (screen != Screen.HOME) PopupSheet(onClose = {
                             if (screen == Screen.NOTICES) vm.markNoticesRead()
                             stack = listOf(Screen.HOME.name)
