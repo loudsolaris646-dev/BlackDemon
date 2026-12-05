@@ -268,11 +268,11 @@ class ConfigBuilder(
         st.put("sockopt", so)
 
         val proto = ob.optString("protocol")
-        val net = st.optString("network").ifEmpty { "raw" }
+        val netw = st.optString("network").ifEmpty { "raw" }
         val users = ob.optJSONObject("settings")?.optJSONArray("vnext")?.optJSONObject(0)?.optJSONArray("users")
         val hasFlow = users?.optJSONObject(0)?.optString("flow").orEmpty().isNotEmpty()
         val muxOk = net.mux > 0 && proto in setOf("vless", "vmess", "trojan") && !hasFlow &&
-            net in setOf("raw", "tcp", "ws", "httpupgrade")
+            netw in setOf("raw", "tcp", "ws", "httpupgrade")
         ob.remove("mux")
         if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", net.mux)
             .put("xudpConcurrency", 8).put("xudpProxyUDP443", "reject"))
