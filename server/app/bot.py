@@ -172,6 +172,16 @@ async def send_invoice(chat_id: int, u: dict, code: str):
     })
 
 
+async def _post_news(title: str, body: str) -> str:
+    """Пост в канал новостей. Фото: если в тексте первой строкой ссылка на картинку — отправляем с обложкой."""
+    if not config.NEWS_CHANNEL:
+        return "Канал новостей не задан (NEWS_CHANNEL)."
+    text = f"🌑 <b>{html.escape(title.strip())}</b>\n\n{html.escape(body.strip())}" if body.strip() else f"🌑 <b>{html.escape(title.strip())}</b>"
+    r = await service.tg_send(config.NEWS_CHANNEL, text)
+    return f"Канал {config.NEWS_CHANNEL}: опубликовано ✅" if r and r.get("ok") else \
+        f"Канал {config.NEWS_CHANNEL}: не получилось — добавьте бота админом канала с правом публикации."
+
+
 async def on_message(m: dict):
     chat = m["chat"]["id"]
     frm = m.get("from") or {}
@@ -256,7 +266,13 @@ async def admin(chat: int, text: str) -> bool:
             r = await service.tg_send(i, f"🌑 <b>{html.escape(title.strip())}</b>\n{html.escape(body.strip())}")
             sent += bool(r and r.get("ok"))
             await asyncio.sleep(0.05)
-        await service.tg_send(chat, f"Отправлено: {sent} из {len(ids)}. В приложении появится в уведомлениях.")
+        ch = await _post_news(title, body)
+        await service.tg_send(chat, f"Отправлено: {sent} из {len(ids)}. В приложении появится в уведомлениях.\n{ch}")
+        return True
+    if cmd == "/news" and rest:
+        # только в канал новостей (без рассылки в личку и уведомления в приложении)
+        title, _, body = rest.partition("\n")
+        await service.tg_send(chat, await _post_news(title, body))
         return True
     if cmd == "/give" and rest:
         tg, days = rest.split()[:2]

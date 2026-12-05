@@ -41,6 +41,8 @@ SUB_URL = env("SUB_URL", "https://sub.layersync.online").rstrip("/")
 SUPPORT_URL = env("SUPPORT_URL", "https://t.me/blackdemon_support2")
 # Онлайн-поддержка из приложения: сообщения идут в Telegram этому аккаунту (он должен один раз нажать /start в боте)
 # или в чат SUPPORT_CHAT_ID (группа поддержки, бот — участник). Ответ — «Ответить» на сообщение бота.
+# канал новостей: /notice и /news публикуют туда пост (бот должен быть админом канала с правом публикации)
+NEWS_CHANNEL = env("NEWS_CHANNEL", "@blackdemon_news")
 SUPPORT_USERNAME = env("SUPPORT_USERNAME", "blackdemon_support2").lstrip("@").lower()
 SUPPORT_CHAT_ID = env("SUPPORT_CHAT_ID", "")
 BOT_URL = f"https://t.me/{BOT_USERNAME}"
