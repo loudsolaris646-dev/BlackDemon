@@ -402,7 +402,7 @@ private fun DrawScope.speedLine(hist: List<Long>) {
     if (hist.size < 2) return
     val max = (hist.maxOrNull() ?: 0L).coerceAtLeast(50_000L).toFloat()
     val n = 60; val step = size.width / (n - 1)
-    val top = size.height * 0.35f; val h = size.height - top - 2f
+    val top = size.height * 0.62f; val h = size.height - top - 2f  // график по низу — не мешает цифрам
     val start = n - hist.size
     val line = Path(); val fill = Path()
     hist.forEachIndexed { i, v ->
@@ -411,7 +411,7 @@ private fun DrawScope.speedLine(hist: List<Long>) {
     }
     fill.lineTo(size.width, size.height); fill.close()
     drawPath(fill, Brush.verticalGradient(listOf(BDColors.Red.copy(alpha = 0.18f), Color.Transparent), top, size.height))
-    drawPath(line, BDColors.Red.copy(alpha = 0.75f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(line, BDColors.Red.copy(alpha = 0.6f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
 }
 
 @Composable
