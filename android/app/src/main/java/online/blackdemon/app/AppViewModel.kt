@@ -182,6 +182,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val connected get() = status == "connected"
     private val foreground get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    /** Экран виден. Пока приложение свёрнуто, циклы экрана спят и не будят процессор (экономия батареи). */
+    private val fg = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
     private val groups get() = builder().groupTags()
 
     private val mobileMode get() = mobileBoost && net.isMobile
@@ -261,32 +263,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { startup() }
         // живой пинг — каждые 6 с
         // страховка: экран сверяется с фактическим состоянием туннеля каждые 1,5 с
-        loop(1_500) {
-            if (!foreground) return@loop  // экран не виден — сверять нечего (экономия батареи)
+        fgLoop(1_500) {
             val real = XrayVpnService.realStatus()
             if (status != real && connectJob?.isActive != true) onStatus(real)
         }
-        // экран открыт — каждые 8 с; в фоне при VPN — проверка здоровья раз в 90 с (экономия батареи)
-        loop(8_000) { if (foreground) measureNow() }
-        loop(90_000) { if (!foreground && connected) measureNow() }
-        // ноды из панели — каждые 15 с
-        loop(45_000) { if (foreground) nodesNow() }
+        // Всё ниже — только пока экран открыт. В фоне приложение не будит радио и процессор:
+        // здоровье туннеля проверяет само ядро, подписку и уведомления — SubWorker, обновления — UpdateWorker.
+        // пинги серверов — каждые 8 с
+        fgLoop(8_000) { measureNow() }
+        // ноды из панели — каждые 45 с
+        fgLoop(45_000) { nodesNow() }
         // версии панели — каждые 60 с
-        loop(60_000) { if (foreground) syncNow() }
-        // уведомления (бот /notice) — онлайн: каждые 15 с, пока приложение открыто
-        loop(20_000) { if (foreground && sub.link != null) pullNotices() }
-        // подписка и уведомления — каждые 10 мин
-        loop(600_000) { periodic() }
+        fgLoop(60_000) { syncNow() }
+        // уведомления (бот /notice) — онлайн, пока приложение открыто
+        fgLoop(20_000) { if (sub.link != null) pullNotices() }
+        // подписка — каждые 10 мин
+        fgLoop(600_000) { periodic() }
         // скорость: трафик ядра Xray (само приложение вне VPN, его сокеты = весь трафик туннеля)
         viewModelScope.launch {
             while (true) {
                 delay(1_000)
-                if (connected && foreground) sampleSpeed() else if (lastRx >= 0) { lastRx = -1; lastTx = -1; downHist.clear(); upHist.clear(); publish() }
+                if (connected && foreground) sampleSpeed() else {
+                    if (lastRx >= 0) { lastRx = -1; lastTx = -1; downHist.clear(); upHist.clear(); publish() }
+                    // свёрнуто или нет VPN — не тикаем каждую секунду, ждём экран и подключения
+                    awaitForeground()
+                    if (!connected) delay(2_000)
+                }
             }
         }
         // обновления приложения — каждые 10 минут
-        loop(600_000) { checkUpdates(manual = false) }
-        loop(600_000) { if (foreground) probeTransports() }
+        fgLoop(600_000) { checkUpdates(manual = false) }
+        fgLoop(600_000) { probeTransports() }
+    }
+
+    private suspend fun awaitForeground() { fg.first { it.isAtLeast(Lifecycle.State.STARTED) } }
+
+    /** Цикл, который работает только при открытом экране, а в фоне спит без пробуждений. */
+    private fun fgLoop(periodMs: Long, block: suspend () -> Unit): Job = viewModelScope.launch {
+        delay(periodMs)
+        while (true) { awaitForeground(); runCatching { block() }; delay(periodMs) }
     }
 
     private fun loop(periodMs: Long, block: suspend () -> Unit): Job = viewModelScope.launch {

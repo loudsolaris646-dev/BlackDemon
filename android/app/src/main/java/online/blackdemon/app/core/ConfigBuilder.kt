@@ -28,7 +28,6 @@ class ConfigBuilder(
         (if (mobile) online.blackdemon.app.data.NetProfile.LTE else online.blackdemon.app.data.NetProfile.WIFI).tune,
 ) {
     companion object {
-        const val SOCKS_PORT = 10808
 
         /**
          * Порядок транспортов до первых проверок (под профили нод BlackDemon):
@@ -156,8 +155,10 @@ class ConfigBuilder(
             .put("log", JSONObject().put("loglevel", "warning"))
             .put("dns", dns())
             .put("inbounds", JSONArray().put(JSONObject()
-                .put("tag", "socks-in").put("listen", "127.0.0.1").put("port", SOCKS_PORT).put("protocol", "socks")
-                .put("settings", JSONObject().put("auth", "noauth").put("udp", true))
+                .put("tag", "socks-in").put("listen", "127.0.0.1").put("port", LocalProxy.port).put("protocol", "socks")
+                // вход по паролю: чужие приложения не могут пустить трафик через туннель и узнать сервер
+                .put("settings", JSONObject().put("auth", "password").put("udp", true).put("ip", "127.0.0.1")
+                    .put("accounts", JSONArray().put(JSONObject().put("user", LocalProxy.user).put("pass", LocalProxy.pass)))))
                 .put("sniffing", JSONObject().put("enabled", true).put("routeOnly", true)
                     .put("destOverride", JSONArray().put("http").put("tls").put("quic")))))
             .put("outbounds", outbounds)
@@ -257,6 +258,11 @@ class ConfigBuilder(
     internal fun tune(ob: JSONObject, frag: Boolean = false): JSONObject {
         val st = ob.optJSONObject("streamSettings") ?: JSONObject().also { ob.put("streamSettings", it) }
         preResolve(ob, st)
+        // Маскировка под браузер: TLS-отпечаток Chrome, если сервер не задал свой (голый Go-TLS легко узнать DPI)
+        when (st.optString("security")) {
+            "tls" -> st.optJSONObject("tlsSettings")?.let { if (it.optString("fingerprint").isEmpty()) it.put("fingerprint", "chrome") }
+            "reality" -> st.optJSONObject("realitySettings")?.let { if (it.optString("fingerprint").isEmpty()) it.put("fingerprint", "chrome") }
+        }
         val so = st.optJSONObject("sockopt") ?: JSONObject()
         so.put("tcpKeepAliveIdle", net.kaIdle)
             .put("tcpKeepAliveInterval", net.kaInterval)
@@ -318,8 +324,10 @@ class ConfigBuilder(
           ipv4: 10.10.14.1
           ipv6: 'fd66:6c65:7663::1'
         socks5:
-          port: $SOCKS_PORT
+          port: ${LocalProxy.port}
           address: 127.0.0.1
+          username: '${LocalProxy.user}'
+          password: '${LocalProxy.pass}'
           udp: 'udp'
         misc:
           task-stack-size: 86016

@@ -74,9 +74,7 @@ object UpdateNet {
     val direct: OkHttpClient = builder().dns(dns).build()
 
     /** Через включённый VPN: локальный SOCKS ядра, DNS резолвит сервер. */
-    val viaVpn: OkHttpClient = builder()
-        .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ConfigBuilder.SOCKS_PORT)))
-        .build()
+    val viaVpn: OkHttpClient = online.blackdemon.app.core.LocalProxy.client(builder())
 
     /** Клиенты по порядку: при включённом VPN туннель первым — он обходит блокировки. */
     fun clients(): List<OkHttpClient> {

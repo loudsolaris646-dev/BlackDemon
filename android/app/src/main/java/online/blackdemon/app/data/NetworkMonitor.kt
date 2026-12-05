@@ -32,17 +32,17 @@ data class NetTune(
 
 enum class NetProfile(val label: String, val hint: String, val tune: NetTune) {
     WIFI("Wi-Fi", "максимальная скорость",
-        NetTune("3m", 4, 1, 1, 30, 15, 0, false, 131072, 5000, false)),
+        NetTune("5m", 4, 1, 1, 30, 15, 0, false, 131072, 5000, false)),
     WIFI_WEAK("Wi-Fi · слабый", "стабильность при слабом сигнале",
-        NetTune("2m", 6, 2, 3, 20, 10, 0, true, 65536, 8000, false)),
+        NetTune("3m", 6, 2, 3, 20, 10, 0, true, 65536, 8000, false)),
     HOTSPOT("Точка доступа", "экономия трафика, обход DPI",
-        NetTune("3m", 8, 2, 5, 20, 10, 4, true, 65536, 10000, true)),
+        NetTune("5m", 8, 2, 5, 20, 10, 4, true, 65536, 10000, true)),
     NR5G("5G", "высокая скорость, обход DPI",
-        NetTune("2m", 6, 2, 4, 25, 12, 8, true, 131072, 7000, true)),
+        NetTune("4m", 6, 2, 4, 25, 12, 8, true, 131072, 7000, true)),
     LTE("LTE", "баланс скорости и стабильности",
-        NetTune("2m", 8, 2, 5, 20, 10, 4, true, 65536, 10000, true)),
+        NetTune("3m", 8, 2, 5, 20, 10, 4, true, 65536, 10000, true)),
     SLOW("3G", "медленная сеть — максимум устойчивости",
-        NetTune("4m", 12, 3, 8, 15, 8, 2, true, 32768, 15000, true)),
+        NetTune("5m", 12, 3, 8, 15, 8, 2, true, 32768, 15000, true)),
     NONE("Нет сети", "", NetTune("3m", 4, 1, 1, 30, 15, 0, false, 131072, 5000, false));
 
     val isCellular get() = this == NR5G || this == LTE || this == SLOW

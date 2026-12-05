@@ -398,7 +398,7 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
                     Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(20.dp), tint = BDColors.Neon)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", color = Color.White, fontSize = 14.sp)
+                        Text("Версия ${BuildConfig.VERSION_NAME}", color = Color.White, fontSize = 14.sp)
                         Text(
                             when {
                                 s.updateProgress != null -> "загрузка ${(s.updateProgress * 100).toInt()}%"

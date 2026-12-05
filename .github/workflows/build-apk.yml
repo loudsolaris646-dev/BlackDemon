@@ -19,6 +19,8 @@ permissions:
 # Видимая версия приложения. versionCode по-прежнему = номер сборки, поэтому обновления ставятся поверх 1.0.x.
 env:
   APP_VERSION: "0.7"
+  # буква канала сборки в имени версии: 0.7.76b
+  APP_SUFFIX: "b"
   # Второе ядро: sing-box (бинарник для Android из официальных релизов SagerNet)
   SINGBOX_VERSION: "1.12.25"
 
@@ -131,13 +133,13 @@ jobs:
       - name: Сборка APK
         env:
           BD_VERSION_CODE: ${{ github.run_number }}
-          BD_VERSION_NAME: ${{ env.APP_VERSION }}
+          BD_VERSION_NAME: ${{ env.APP_VERSION }}.${{ github.run_number }}${{ env.APP_SUFFIX }}
         run: gradle -p android --no-daemon assembleRelease
 
       - name: Имя файла
         id: name
         run: |
-          V="${APP_VERSION}.${{ github.run_number }}"
+          V="${APP_VERSION}.${{ github.run_number }}${APP_SUFFIX}"
           cp android/app/build/outputs/apk/release/app-release.apk "BlackDemon-$V.apk"
           sha256sum "BlackDemon-$V.apk"
           echo "file=BlackDemon-$V.apk" >> "$GITHUB_OUTPUT"
@@ -184,7 +186,7 @@ jobs:
           msg = os.environ.get("MSG", "").splitlines()[0] if os.environ.get("MSG") else ""
           json.dump({
             "versionCode": int(os.environ["CODE"]),
-            "versionName": os.environ["APP_VERSION"],
+            "versionName": os.environ["APP_VERSION"] + "." + os.environ["CODE"] + os.environ.get("APP_SUFFIX", ""),
             "sha256": "$SHA", "size": $SIZE, "cert": "$CERT",
             "mandatory": os.environ["MANDATORY"] == "true",
             "changelog": msg,
@@ -201,6 +203,6 @@ jobs:
           # сначала APK, потом манифест — клиенты не увидят версию раньше файла
           gh release upload "$TAG" BlackDemon.apk --clobber
           gh release upload "$TAG" latest.json --clobber
-          gh release edit "$TAG" --target "$GITHUB_SHA" --notes "Версия $APP_VERSION (сборка $CODE) · ${GITHUB_SHA::7}
+          gh release edit "$TAG" --target "$GITHUB_SHA" --notes "Версия $APP_VERSION.$CODE$APP_SUFFIX (сборка $CODE) · ${GITHUB_SHA::7}
           SHA-256: $SHA
           Сертификат: $CERT"

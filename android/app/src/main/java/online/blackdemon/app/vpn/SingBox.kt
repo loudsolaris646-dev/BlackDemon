@@ -55,17 +55,14 @@ object SingBox {
     }
 
     private fun portOpen(): Boolean = runCatching {
-        Socket().use { it.connect(InetSocketAddress("127.0.0.1", ConfigBuilder.SOCKS_PORT), 150) }; true
+        online.blackdemon.app.core.LocalProxy.listening()
     }.getOrDefault(false)
 
     /** Настоящий запрос через ядро: задержка в мс или null, если трафик не идёт. */
     fun probe(url: String, timeoutMs: Int): Int? = runCatching {
         val t0 = System.nanoTime()
-        val c = URL(url).openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", ConfigBuilder.SOCKS_PORT))) as HttpURLConnection
-        c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs; c.instanceFollowRedirects = false
-        c.useCaches = false
-        val code = c.responseCode
-        c.disconnect()
+        val code = online.blackdemon.app.core.LocalProxy.client(timeoutMs)
+            .newCall(okhttp3.Request.Builder().url(url).build()).execute().use { it.code }
         if (code in 200..399) ((System.nanoTime() - t0) / 1_000_000).toInt().coerceAtLeast(1) else null
     }.getOrNull()
 }
