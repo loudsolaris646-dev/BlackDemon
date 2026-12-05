@@ -144,6 +144,20 @@ jobs:
           sha256sum "BlackDemon-$V.apk"
           echo "file=BlackDemon-$V.apk" >> "$GITHUB_OUTPUT"
 
+      # Снимки экранов (Robolectric, настоящий Compose) — только в тестовых сборках, не блокируют выпуск
+      - name: Снимки экранов
+        if: github.ref_name != 'blackdemon-xray'
+        continue-on-error: true
+        env:
+          SHOTS_DIR: ${{ github.workspace }}/shots
+        run: gradle -p android --no-daemon :app:testDebugUnitTest --tests '*HomeShotTest*' -x lint
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name != 'blackdemon-xray'
+        continue-on-error: true
+        with:
+          name: shots
+          path: shots/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: BlackDemon-apk

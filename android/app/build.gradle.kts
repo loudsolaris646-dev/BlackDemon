@@ -15,6 +15,7 @@ val keyProps = Properties().apply {
 android {
     namespace = "online.blackdemon.app"
     compileSdk = 35
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 
     defaultConfig {
         applicationId = "online.blackdemon.app"
@@ -85,4 +86,9 @@ dependencies {
     // Тесты: разбор подписки и генерация конфигов (CI проверяет их настоящими Xray и sing-box)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // Снимки экранов (только debug): Robolectric рисует настоящий Compose без телефона
+    testDebugImplementation("org.robolectric:robolectric:4.14.1")
+    testDebugImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testDebugImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
