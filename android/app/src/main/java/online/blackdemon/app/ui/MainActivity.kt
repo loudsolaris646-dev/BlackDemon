@@ -1,5 +1,6 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.ui.draw.blur
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -144,7 +145,9 @@ fun AppRoot(vm: AppViewModel) {
                         !s.hasKey -> OnboardingScreen(s, vm)
                         else -> {
                             // Главный экран всегда под рукой; разделы открываются поверх — всплывающим окном
-                            HomeScreen3(s, vm, open)
+                            val homeBlur by androidx.compose.animation.core.animateFloatAsState(
+                            if (screen != Screen.HOME) 14f else 0f, androidx.compose.animation.core.tween(300), label = "homeBlur")
+                        Box(Modifier.fillMaxSize().blur(homeBlur.dp)) { HomeScreen3(s, vm, open) }
                             if (screen != Screen.HOME) PopupSheet(onClose = {
                                 if (screen == Screen.NOTICES) vm.markNoticesRead()
                                 stack = listOf(Screen.HOME.name)

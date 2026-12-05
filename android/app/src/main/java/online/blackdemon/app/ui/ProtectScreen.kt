@@ -79,7 +79,7 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(46.dp).clip(CircleShape).background(c.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                        Icon(if (on) Icons.Outlined.VerifiedUser else Icons.Outlined.Shield, null, Modifier.size(24.dp), tint = c)
+                        Icon(if (on) BDIcons.ShieldOk else BDIcons.Shield, null, Modifier.size(24.dp), tint = c)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -115,7 +115,7 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
                 PDiv()
                 PRow(Icons.Outlined.Dns, "Защита DNS", "Всегда включена: запросы идут в туннеле, российские — через Яндекс напрямую", null)
                 PDiv()
-                PToggle(Icons.Outlined.Shield, "Белые списки", if (s.wlAvailable || s.wlForce) "Через сервер bs.blackdemon.online" else "Сервер белых списков недоступен",
+                PToggle(BDIcons.Shield, "Белые списки", if (s.wlAvailable || s.wlForce) "Через сервер bs.blackdemon.online" else "Сервер белых списков недоступен",
                     s.wlForce, enabled = s.wlAvailable || s.wlForce) { vm.setWhitelistForce(it) }
             }
 
@@ -213,7 +213,7 @@ private fun PRow(icon: ImageVector, title: String, sub: String?, onClick: (() ->
             Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             sub?.let { Text(it, color = BDColors.Text2, fontSize = 12.sp, maxLines = 2) }
         }
-        if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = BDColors.Text2)
+        if (onClick != null) Icon(BDIcons.Chevron, null, Modifier.size(20.dp), tint = BDColors.Text2)
     }
 }
 

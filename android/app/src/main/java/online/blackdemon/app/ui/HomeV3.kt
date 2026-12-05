@@ -1,5 +1,8 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -107,8 +110,9 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     val openCountries = { vm.measure(); vm.refreshNodes(); showCountries = true }
 
     Box(Modifier.fillMaxSize()) {
+        val blur by animateFloatAsState(if (showCountries) 14f else 0f, tween(300), label = "blur")
         SmokeBackground(s.connected)
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().blur(blur.dp).padding(horizontal = 16.dp)) {
             // ── шапка: демон + BLACKDEMON. SHADOW NETWORK
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.size(52.dp)) { drawDemon(this, glow = true) }
@@ -120,10 +124,10 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                     }
                     Text("SHADOW NETWORK", fontSize = 9.sp, color = Soft, letterSpacing = 3.sp, fontWeight = FontWeight.Medium)
                 }
-                RoundBtn(Icons.Outlined.Settings, "Настройки") { open(Screen.PREFS) }
+                RoundBtn(BDIcons.Gear, "Настройки") { open(Screen.PREFS) }
                 Spacer(Modifier.width(8.dp))
                 Box {
-                    RoundBtn(Icons.Outlined.NotificationsNone, "Уведомления") { open(Screen.NOTICES) }
+                    RoundBtn(BDIcons.Bell, "Уведомления") { open(Screen.NOTICES) }
                     if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).clip(CircleShape).background(BDColors.Red))
                 }
             }
@@ -150,12 +154,13 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             )
 
             // ── скорость и время
-            Row(Modifier.fillMaxWidth().demonPanel(22).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Metric(Icons.Outlined.ArrowDownward, "%.2f".format(s.speedDown * 8 / 1_000_000.0), "Мбит/с", Modifier.weight(1f))
+            val hist = s.downHistory
+            Row(Modifier.fillMaxWidth().demonPanel(22).drawBehind { speedLine(hist) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Metric(BDIcons.Down, "%.2f".format(s.speedDown * 8 / 1_000_000.0), "Мбит/с", Modifier.weight(1f))
                 VLine()
-                Metric(Icons.Outlined.ArrowUpward, "%.2f".format(s.speedUp * 8 / 1_000_000.0), "Мбит/с", Modifier.weight(1f))
+                Metric(BDIcons.Up, "%.2f".format(s.speedUp * 8 / 1_000_000.0), "Мбит/с", Modifier.weight(1f))
                 VLine()
-                Metric(Icons.Outlined.Timer, if (s.connected) clock(now - (s.connectedAt ?: now)) else "00:00", "Время", Modifier.weight(1f))
+                Metric(BDIcons.Timer, if (s.connected) clock(now - (s.connectedAt ?: now)) else "00:00", "Время", Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
 
@@ -164,7 +169,7 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 Modifier.fillMaxWidth().demonPanel(20, hot = true).clickable { open(Screen.PROTECT) }.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (s.connected) Icons.Outlined.VerifiedUser else Icons.Outlined.Shield, null, Modifier.size(28.dp), tint = BDColors.Red)
+                Icon(if (s.connected) BDIcons.ShieldOk else BDIcons.Shield, null, Modifier.size(28.dp), tint = BDColors.Red)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (s.connected) "Ваша интернет-активность" else "Интернет-активность", color = Color.White, fontSize = 13.sp)
@@ -174,7 +179,7 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                             fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(22.dp), tint = Color.White)
+                Icon(BDIcons.Chevron, null, Modifier.size(22.dp), tint = Color.White)
             }
             Spacer(Modifier.height(10.dp)) } }
 
@@ -250,7 +255,7 @@ private fun ServerCard(s: UiState, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (g.isEmpty()) "Авто" else groupTitle(g), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Soft)
+                Icon(BDIcons.ChevronDown, null, Modifier.size(20.dp), tint = Soft)
             }
             Text(
                 when {
@@ -382,9 +387,31 @@ private fun drawDemonShape(ds: DrawScope, heat: Float, eyes: Boolean) = with(ds)
 private fun Metric(icon: ImageVector, value: String, label: String, m: Modifier) {
     Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, Modifier.size(18.dp), tint = BDColors.Red)
-        Text(value, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+        // цифры перелистываются снизу вверх, а не прыгают
+        androidx.compose.animation.AnimatedContent(value, label = "metric",
+            transitionSpec = {
+                (androidx.compose.animation.slideInVertically { it / 2 } + androidx.compose.animation.fadeIn(tween(180)))
+                    .togetherWith(androidx.compose.animation.slideOutVertically { -it / 2 } + androidx.compose.animation.fadeOut(tween(180)))
+            }) { v -> Text(v, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp)) }
         Text(label, color = Soft, fontSize = 11.sp)
     }
+}
+
+/** Живой график загрузки за последнюю минуту: тонкая алая линия с мягкой заливкой по низу карточки. */
+private fun DrawScope.speedLine(hist: List<Long>) {
+    if (hist.size < 2) return
+    val max = (hist.maxOrNull() ?: 0L).coerceAtLeast(50_000L).toFloat()
+    val n = 60; val step = size.width / (n - 1)
+    val top = size.height * 0.35f; val h = size.height - top - 2f
+    val start = n - hist.size
+    val line = Path(); val fill = Path()
+    hist.forEachIndexed { i, v ->
+        val x = (start + i) * step; val y = top + h * (1f - v / max)
+        if (i == 0) { line.moveTo(x, y); fill.moveTo(x, size.height); fill.lineTo(x, y) } else { line.lineTo(x, y); fill.lineTo(x, y) }
+    }
+    fill.lineTo(size.width, size.height); fill.close()
+    drawPath(fill, Brush.verticalGradient(listOf(BDColors.Red.copy(alpha = 0.18f), Color.Transparent), top, size.height))
+    drawPath(line, BDColors.Red.copy(alpha = 0.75f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
 }
 
 @Composable
@@ -395,12 +422,12 @@ private fun BigTile(title: String, sub: String, m: Modifier, onClick: () -> Unit
     Column(m.demonPanel(22).clickable(onClick = onClick).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp), tint = Soft)
+            Icon(BDIcons.Chevron, null, Modifier.size(18.dp), tint = Soft)
         }
         Text(sub, color = Soft, fontSize = 11.sp, maxLines = 1)
         Row(Modifier.fillMaxWidth().height(46.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { art() }
-            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp), tint = Color.White)
+            Icon(BDIcons.Arrow, null, Modifier.size(18.dp), tint = Color.White)
         }
     }
 }
@@ -475,10 +502,10 @@ private fun WlSwitch(on: Boolean, enabled: Boolean) {
 @Composable
 private fun DemonBar(onProtect: () -> Unit, onPlans: () -> Unit, onProfile: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).demonPanel(28).padding(4.dp)) {
-        Tab(Icons.Outlined.Home, "Главная", true) {}
-        Tab(Icons.Outlined.Shield, "Защита", false, onProtect)
-        Tab(Icons.Outlined.WorkspacePremium, "Тарифы", false, onPlans)
-        Tab(Icons.Outlined.Person, "Профиль", false, onProfile)
+        Tab(BDIcons.Home, "Главная", true) {}
+        Tab(BDIcons.Shield, "Защита", false, onProtect)
+        Tab(BDIcons.Crown, "Тарифы", false, onPlans)
+        Tab(BDIcons.Demon, "Профиль", false, onProfile)
     }
 }
 

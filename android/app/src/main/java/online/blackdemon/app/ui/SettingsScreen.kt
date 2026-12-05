@@ -135,7 +135,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
 
             // ── настройки приложения
             CabHeader("Настройки приложения")
-            CabGroup { CabRow(Icons.Outlined.Tune, "Настройки", null, onClick = { open(Screen.PREFS) }) }
+            CabGroup { CabRow(BDIcons.Gear, "Настройки", null, onClick = { open(Screen.PREFS) }) }
 
             // ── баланс
             Spacer(Modifier.height(10.dp))
@@ -174,7 +174,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                     trailing = { Icon(Icons.Outlined.ContentCopy, "Копировать", Modifier.size(16.dp), tint = BDColors.Text2) },
                     onClick = { s.subUrl.takeIf { it.isNotEmpty() }?.let(copy) })
                 CabDivider()
-                CabRow(Icons.Outlined.WorkspacePremium, "Основной тариф", a?.tariff ?: "—", onClick = { open(Screen.PLANS) })
+                CabRow(BDIcons.Crown, "Основной тариф", a?.tariff ?: "—", onClick = { open(Screen.PLANS) })
                 CabDivider()
                 CabRow(Icons.Outlined.ManageAccounts, "Данные для входа", null, expanded = showLogin, onClick = { showLogin = !showLogin })
                 androidx.compose.animation.AnimatedVisibility(showLogin) {
@@ -253,7 +253,7 @@ private fun CabRow(
         trailing?.let { Spacer(Modifier.width(8.dp)); it() }
         if (onClick != null) {
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null,
+            Icon(BDIcons.Chevron, null,
                 Modifier.size(20.dp).rotate(if (expanded == true) 90f else 0f), tint = BDColors.Text2)
         }
     }
@@ -386,7 +386,7 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
             Section("Настройки") {
                 ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
                 ToggleRow("Ускорение мобильной сети", "Быстрее при слабом сигнале", s.mobileBoost) { vm.setMobileBoost(it) }
-                NavRow(Icons.Outlined.Shield, "Защита и маршрутизация", "автоподключение, Kill Switch, приложения") { open(Screen.PROTECT) }
+                NavRow(BDIcons.Shield, "Защита и маршрутизация", "автоподключение, Kill Switch, приложения") { open(Screen.PROTECT) }
             }
 
             // ── помощь и версия

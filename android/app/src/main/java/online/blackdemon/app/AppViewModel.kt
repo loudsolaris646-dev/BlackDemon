@@ -645,8 +645,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Пользователь сам выбрал страну — закрепляем. */
     fun chooseCountry(g: String) = viewModelScope.launch {
         pinned = true
-        applySelected(g)
-        if (status == "stopped" && sub.link != null) connect() // выбрал — сразу подключились
+        prefs.putBool("pinned", true)
+        act("Подключаемся: ${groupTitle(g)} — подбираем протокол…")
+        applySelected(g) // при включённом VPN — переподключение к новой стране
+        // выбрал — сразу подключаемся; протокол (Reality/XHTTP/дробление) выбирается по проверкам в этой сети
+        if (status == "stopped" && sub.link != null) connect()
     }
 
     /** Вернуть автоматический выбор лучшей страны. */
@@ -1019,8 +1022,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val old = groupSpeed[selected]
                 groupSpeed[selected] = if (old == null) d.toDouble() else old * 0.8 + d * 0.2
             }
-            while (downHist.size > 40) downHist.removeFirst()
-            while (upHist.size > 40) upHist.removeFirst()
+            while (downHist.size > 60) downHist.removeFirst()
+            while (upHist.size > 60) upHist.removeFirst()
             publish()
         }
         lastRx = rx; lastTx = tx

@@ -159,7 +159,6 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip("Все", !onlyOk) { onlyOk = false }
             FilterChip("Доступные", onlyOk) { onlyOk = true }
-            if (s.pinned) FilterChip("⚡ Автовыбор", false) { close(); vm.unpin() }
         }
         LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 8.dp)) {
@@ -172,7 +171,11 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                         Modifier.fillMaxWidth().alpha(if (good) 1f else 0.5f).clip(RoundedCornerShape(18.dp))
                             .background(Brush.verticalGradient(listOf(Color(0xFF140A0D), if (sel) Color(0xFF2A0A12) else Color(0xFF0C0809))))
                             .border(if (sel) 1.5.dp else 1.dp, if (sel) BDColors.Red else Color(0x26FF2B4A), RoundedCornerShape(18.dp))
-                            .clickable(enabled = good) { pick = g }
+                            // нажал страну — сразу подключаемся; протокол подбирается автоматически
+                            .clickable(enabled = good) {
+                                pick = g; close()
+                                if (g != s.selected || !s.connected) vm.chooseCountry(g)
+                            }
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -208,9 +211,9 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
             Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp).height(52.dp).clip(RoundedCornerShape(26.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF3A0A14), Color(0xFF14070A))))
                 .border(1.5.dp, BDColors.Red, RoundedCornerShape(26.dp))
-                .clickable { close(); if (pick.isNotEmpty() && pick != s.selected) vm.chooseCountry(pick) else if (!s.connected) vm.toggle() },
+                .clickable { close(); vm.unpin(); if (!s.connected) vm.toggle() },
             contentAlignment = Alignment.Center,
-        ) { Text("Подключиться", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        ) { Text("⚡ Лучший сервер автоматически", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
