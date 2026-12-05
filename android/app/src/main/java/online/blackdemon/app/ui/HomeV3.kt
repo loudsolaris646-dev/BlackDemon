@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -89,11 +91,16 @@ private val Edge = Color(0x33FF2B4A)
 private val Soft = Color(0xFFA9A4AA)
 private val Ok = Color(0xFF3DDC84)
 
-/** Панель BlackDemon 2.0: почти-чёрная, с алой кромкой и мягким алым отсветом снизу. */
+/**
+ * Liquid Glass: полупрозрачное тёмное стекло поверх адского фона, блик сверху,
+ * алое свечение по нижней кромке.
+ */
 private fun Modifier.demonPanel(r: Int = 24, hot: Boolean = false) = this
     .clip(RoundedCornerShape(r.dp))
-    .background(Brush.verticalGradient(listOf(Color(0xFF120A0C), Panel, if (hot) Color(0xFF240910) else Color(0xFF140809))))
-    .border(1.dp, Brush.verticalGradient(listOf(Color(0x40FF2B4A), Color(0x18FF2B4A), if (hot) Color(0x99FF2B4A) else Color(0x40FF2B4A))),
+    .background(Brush.verticalGradient(listOf(Color(0xB0160B0E), Color(0xC00A0607), Color(0xCC12070A))))
+    .background(Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.32f to Color.Transparent, 0.62f to Color.Transparent,
+        1f to (if (hot) Color(0x55FF2B4A) else Color(0x33FF2B4A))))
+    .border(1.dp, Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x26FF2B4A), if (hot) Color(0xCCFF2B4A) else Color(0x99FF2B4A))),
         RoundedCornerShape(r.dp))
 
 /**
@@ -109,93 +116,135 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     LaunchedEffect(s.connected) { while (s.connected) { now = System.currentTimeMillis(); delay(1000) } }
     val openCountries = { vm.measure(); vm.refreshNodes(); showCountries = true }
 
+    val clock = rememberClock()
     Box(Modifier.fillMaxSize()) {
         val blur by animateFloatAsState(if (showCountries) 14f else 0f, tween(300), label = "blur")
-        SmokeBackground(s.connected)
+        HellBackground(s.connected, clock)
         Column(Modifier.fillMaxSize().blur(blur.dp).padding(horizontal = 16.dp)) {
-            // ── шапка: демон + BLACKDEMON. SHADOW NETWORK
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(52.dp)) { drawDemon(this, glow = true) }
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("BLACK", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White, letterSpacing = (-0.3).sp)
-                        Text("DEMON.", fontSize = 21.sp, fontWeight = FontWeight.Black, color = BDColors.Red, letterSpacing = (-0.3).sp)
+            // ── шапка: демон + BLACKDEMON / SHADOW NETWORK, Premium, уведомления, настройки
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val narrow = maxWidth < 370.dp
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.fillMaxSize()) { drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.45f), Color.Transparent))) }
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.bd_demon3d), null, Modifier.size(40.dp))
                     }
-                    Text("SHADOW NETWORK", fontSize = 9.sp, color = Soft, letterSpacing = 3.sp, fontWeight = FontWeight.Medium)
-                }
-                RoundBtn(BDIcons.Gear, "Настройки") { open(Screen.PREFS) }
-                Spacer(Modifier.width(8.dp))
-                Box {
-                    RoundBtn(BDIcons.Bell, "Уведомления") { open(Screen.NOTICES) }
-                    if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).clip(CircleShape).background(BDColors.Red))
+                    Spacer(Modifier.width(6.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("BLACK", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color(0xFFE9E4E6), letterSpacing = (-0.3).sp)
+                            Text("DEMON", fontSize = 18.sp, fontWeight = FontWeight.Black, color = BDColors.Red, letterSpacing = (-0.3).sp)
+                        }
+                        Text("SHADOW NETWORK", fontSize = 8.sp, color = Soft, letterSpacing = 3.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    }
+                    PremiumPill(narrow) { open(Screen.PLANS) }
+                    Spacer(Modifier.width(6.dp))
+                    Box {
+                        RoundBtn(BDIcons.Bell, "Уведомления") { open(Screen.NOTICES) }
+                        if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(8.dp).clip(CircleShape).background(BDColors.Red))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    RoundBtn(BDIcons.Gear, "Настройки") { open(Screen.PREFS) }
                 }
             }
             s.update?.let { u -> Banner("Доступна версия ${u.versionName}", s.updateProgress?.let { "${(it * 100).toInt()}%" } ?: "Обновить") { vm.installUpdate() } }
             s.error?.let { Banner(it, "Диагностика") { vm.dismissError(); open(Screen.DIAG) } }
 
-            // ── сервер
-            ServerCard(s, openCountries)
+            // ── сервер с картой
+            ServerCard(s, clock, openCountries)
 
-            // ── кнопка-эмблема
-            DemonButton(s.status, { vm.toggle() }, Modifier.weight(1f).fillMaxWidth())
+            // ── 3D-ядро и кнопка питания
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                DemonCore(s.status, clock, Modifier.fillMaxSize().padding(bottom = 34.dp)) { vm.toggle() }
+                PowerButton(s.status, clock, 88.dp) { vm.toggle() }
+            }
             Text(
                 when (s.status) { "connected" -> "Подключено"; "connecting" -> "Подключение…"; else -> "Отключено" },
-                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
             )
             Text(
                 when (s.status) {
                     "connected" -> "${s.netProfile.label} · " + if (s.mobileBoost) "настроено под сеть" else "нажмите, чтобы отключиться"
                     "connecting" -> s.activity.ifEmpty { "Подбираем лучший сервер" }
-                    else -> "Нажмите для подключения · ${s.netProfile.label}"
+                    else -> "Нажмите для подключения"
                 },
                 color = Soft, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
             )
 
             // ── скорость и время
             val hist = s.downHistory
-            Row(Modifier.fillMaxWidth().demonPanel(22).drawBehind { speedLine(hist) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().demonPanel(22).drawBehind { speedLine(hist, clock.value) }.padding(top = 10.dp, bottom = 22.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 Metric(BDIcons.Down, "%.2f".format(s.speedDown * 8 / 1_000_000.0), "Мбит/с", Modifier.weight(1f))
                 VLine()
                 Metric(BDIcons.Up, "%.2f".format(s.speedUp * 8 / 1_000_000.0), "Мбит/с", Modifier.weight(1f))
                 VLine()
-                Metric(BDIcons.Timer, if (s.connected) clock(now - (s.connectedAt ?: now)) else "00:00", "Время", Modifier.weight(1f))
+                Metric(BDIcons.Timer, fmtClock(if (s.connected) now - (s.connectedAt ?: now) else 0L), "Время", Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
 
-            // ── плашка защиты — только когда защищено (без красного «не защищена» на каждом открытии)
-            androidx.compose.animation.AnimatedVisibility(s.connected) { Column { Row(
+            // ── защита
+            Row(
                 Modifier.fillMaxWidth().demonPanel(20, hot = true).clickable { open(Screen.PROTECT) }.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (s.connected) BDIcons.ShieldOk else BDIcons.Shield, null, Modifier.size(28.dp), tint = BDColors.Red)
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) { drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.5f), Color.Transparent))) }
+                    Icon(if (s.connected) BDIcons.ShieldOk else BDIcons.Shield, null, Modifier.size(30.dp), tint = BDColors.Red)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (s.connected) "Ваша интернет-активность" else "Интернет-активность", color = Color.White, fontSize = 13.sp)
-                    Row {
-                        Text("полностью ", color = Color.White, fontSize = 13.sp)
-                        Text(if (s.connected) "защищена" else "не защищена", color = if (s.connected) Ok else BDColors.Red,
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Ваша интернет-защита", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (s.connected) "Активна · трафик зашифрован" else "Подключение неактивно", color = if (s.connected) Ok else Soft, fontSize = 12.sp)
+                        if (!s.connected) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(Modifier.size(15.dp).clip(CircleShape).background(BDColors.Red), contentAlignment = Alignment.Center) {
+                                Text("!", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
                     }
                 }
-                Icon(BDIcons.Chevron, null, Modifier.size(22.dp), tint = Color.White)
+                ArrowBtn()
             }
-            Spacer(Modifier.height(10.dp)) } }
+            Spacer(Modifier.height(10.dp))
 
             // ── две плитки
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigTile("Сменить страну", "Выбрать сервер", Modifier.weight(1f), openCountries) { WorldDots(s) }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().demonPanel(22).clickable(onClick = openCountries)) {
+                    GlowMap(s, clock, Modifier.fillMaxWidth().height(54.dp))
+                    Row(Modifier.padding(start = 12.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Сменить страну", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Выбрать сервер", color = Soft, fontSize = 11.sp, maxLines = 1)
+                        }
+                        ArrowBtn()
+                    }
+                }
                 val wlOn = s.wlForce
-                BigTile("Белые списки",
-                    when { s.wlForce -> if (s.wlRoute == "blocked") "Включено · заблокир." else "Включено"; s.whitelistMode -> "Авто"; !s.wlAvailable -> "Сервер недоступен"; else -> "bs.blackdemon.online" },
-                    Modifier.weight(1f),
-                    { if (wlOn) vm.setWhitelistForce(false) else if (s.wlAvailable) showWlRoute = true else vm.setWhitelistForce(true) }) {
-                    WlSwitch(wlOn, s.wlAvailable || wlOn)
+                Column(Modifier.weight(1f).fillMaxHeight().demonPanel(22, hot = wlOn).clickable {
+                    if (wlOn) vm.setWhitelistForce(false) else if (s.wlAvailable) showWlRoute = true else vm.setWhitelistForce(true)
+                }.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(BDIcons.Rocket, null, Modifier.size(30.dp), tint = BDColors.Red)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Белый список", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(when { s.wlForce -> if (s.wlRoute == "blocked") "Вкл · заблокир." else "Включено"; s.whitelistMode -> "Авто"
+                                !s.wlAvailable -> "Сервер недоступен"; else -> "Готов" }, color = Soft, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f).height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WlSwitch(wlOn, s.wlAvailable || wlOn)
+                        Spacer(Modifier.weight(1f))
+                        ArrowBtn()
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
-            DemonBar(onProtect = { open(Screen.PROTECT) }, onPlans = { open(Screen.PLANS) }, onProfile = { open(Screen.SETTINGS) })
+            DemonBar(onProtect = { open(Screen.PROTECT) }, onTraffic = { open(Screen.TRAFFIC) }, onProfile = { open(Screen.SETTINGS) })
         }
     }
 
@@ -211,23 +260,11 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     }
 }
 
-/** Дымка: алые клубы по краям экрана; при защите чуть ярче. */
-@Composable
-private fun SmokeBackground(on: Boolean) {
-    val a by animateFloatAsState(if (on) 1f else 0.7f, tween(900), label = "smoke")
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Color.Black)
-        val w = size.width; val h = size.height
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF5A0A18).copy(alpha = 0.55f * a), Color.Transparent), Offset(w * 0.1f, h * 0.42f), w * 0.7f), w * 0.7f, Offset(w * 0.1f, h * 0.42f))
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF5A0A18).copy(alpha = 0.45f * a), Color.Transparent), Offset(w * 0.95f, h * 0.5f), w * 0.6f), w * 0.6f, Offset(w * 0.95f, h * 0.5f))
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF3A0610).copy(alpha = 0.5f * a), Color.Transparent), Offset(w * 0.5f, h * 0.05f), w * 0.8f), w * 0.8f, Offset(w * 0.5f, h * 0.05f))
-    }
-}
-
 @Composable
 private fun RoundBtn(icon: ImageVector, label: String, onClick: () -> Unit) =
-    Box(Modifier.size(42.dp).clip(CircleShape).background(Panel).border(1.dp, Edge, CircleShape).clickable(onClickLabel = label, onClick = onClick),
-        contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(21.dp), tint = Color.White) }
+    Box(Modifier.size(38.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color(0x10FF2B4A))))
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x99FF2B4A))), CircleShape).clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(19.dp), tint = Color.White) }
 
 @Composable
 private fun Banner(text: String, action: String, onClick: () -> Unit) {
@@ -239,10 +276,10 @@ private fun Banner(text: String, action: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ServerCard(s: UiState, onClick: () -> Unit) {
+private fun ServerCard(s: UiState, clock: androidx.compose.runtime.State<Float>, onClick: () -> Unit) {
     val g = s.selected
     Row(
-        Modifier.fillMaxWidth().demonPanel(22).clickable(onClickLabel = "Выбрать сервер", onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().demonPanel(22).clickable(onClickLabel = "Выбрать сервер", onClick = onClick).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.animation.AnimatedContent(g, label = "flag") { gg ->
@@ -261,7 +298,7 @@ private fun ServerCard(s: UiState, onClick: () -> Unit) {
                 when {
                     s.status == "connecting" -> s.activity.ifEmpty { "Подключаемся…" }
                     s.pinned -> "Выбран вручную"
-                    g.isNotEmpty() && g == s.best -> "Лучший сервер"
+                    g.isNotEmpty() && g == s.best -> "Лучший сервер ⚡"
                     else -> "Автовыбор"
                 },
                 color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -270,6 +307,7 @@ private fun ServerCard(s: UiState, onClick: () -> Unit) {
         SignalBars(s.pings[g])
         Spacer(Modifier.width(6.dp))
         Text(s.pings[g]?.let { "$it ms" } ?: "— ms", color = Color.White, fontSize = 14.sp)
+        GlowMap(s, clock, Modifier.padding(start = 6.dp).size(width = 92.dp, height = 46.dp), zoom = true, fadeLeft = true)
     }
 }
 
@@ -285,54 +323,6 @@ fun SignalBars(ping: Int?, modifier: Modifier = Modifier) {
             drawRoundRect(if (i < lvl) col else Color(0x33FFFFFF), Offset(i * bw * 1.45f, size.height - h), Size(bw, h),
                 androidx.compose.ui.geometry.CornerRadius(1.5f, 1.5f))
         }
-    }
-}
-
-/**
- * Кнопка-эмблема: тёмный диск, алое кольцо и свечение, в центре — демон.
- * Подключение: по кольцу бежит дуга, демон «дышит». Защита: кольцо и глаза горят, волна при включении.
- */
-@Composable
-private fun DemonButton(status: String, onClick: () -> Unit, modifier: Modifier) {
-    val on = status == "connected"; val busy = status == "connecting"
-    var spin = 0f; var pulse = 0f
-    if (busy || on) {
-        val t = rememberInfiniteTransition(label = "core")
-        if (busy) spin = t.animateFloat(0f, 360f, infiniteRepeatable(tween(1_200, easing = LinearEasing)), label = "spin").value
-        pulse = t.animateFloat(0f, 1f, infiniteRepeatable(tween(if (busy) 700 else 2_400), RepeatMode.Reverse), label = "pulse").value
-    }
-    val heat by animateFloatAsState(if (on) 1f else if (busy) 0.7f else 0.45f, tween(700), label = "heat")
-    val haptic = LocalHapticFeedback.current
-    val wave = remember { Animatable(1f) }
-    LaunchedEffect(on) { if (on) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); wave.snapTo(0f); wave.animateTo(1f, tween(1_300, easing = LinearOutSlowInEasing)) } }
-
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, maxHeight) * 0.92f
-        Canvas(Modifier.size(side)) {
-            val c = center; val r = size.minDimension / 2f * 0.78f
-            // внешнее свечение
-            drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.38f * heat + 0.1f * pulse), Color.Transparent), c, r * 1.32f), r * 1.32f, c)
-            // диск
-            drawCircle(Brush.radialGradient(listOf(Color(0xFF1C0A0F), Color(0xFF070405)), c, r), r, c)
-            drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.22f * heat), Color.Transparent), Offset(c.x, c.y + r * 0.2f), r * 0.85f), r, c)
-            // кольца: тёмное внешнее и алое светящееся
-            drawCircle(Color(0xFF1A1012), r * 1.05f, c, style = Stroke(6.dp.toPx()))
-            drawCircle(BDColors.Red.copy(alpha = 0.25f + 0.55f * heat), r * 0.97f, c, style = Stroke(3.dp.toPx()))
-            drawCircle(BDColors.Red.copy(alpha = 0.18f * heat), r * 0.97f, c, style = Stroke(10.dp.toPx()))
-            if (busy) drawArc(Brush.sweepGradient(listOf(Color.Transparent, BDColors.Neon, Color.White), c), spin, 90f, false,
-                Offset(c.x - r * 0.97f, c.y - r * 0.97f), Size(r * 1.94f, r * 1.94f), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
-            // стеклянный блик
-            drawOval(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color.Transparent), c.y - r * 0.9f, c.y - r * 0.6f),
-                Offset(c.x - r * 0.4f, c.y - r * 0.9f), Size(r * 0.8f, r * 0.3f))
-            // демон
-            val d = r * 1.15f
-            translate(c.x - d / 2, c.y - d / 2) { scale(d / 100f, d / 100f, Offset.Zero) { drawDemonShape(this, 0.55f + 0.45f * heat, on || busy) } }
-            // волна
-            if (wave.value < 1f) drawCircle(BDColors.Red.copy(alpha = (1f - wave.value) * 0.7f), r * (1f + 0.5f * wave.value), c,
-                style = Stroke((5f * (1f - wave.value) + 1f).dp.toPx()))
-        }
-        Box(Modifier.size(side * 0.75f).clip(CircleShape)
-            .clickable(onClickLabel = if (on) "Отключить" else "Подключить") { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() })
     }
 }
 
@@ -397,21 +387,25 @@ private fun Metric(icon: ImageVector, value: String, label: String, m: Modifier)
     }
 }
 
-/** Живой график загрузки за последнюю минуту: тонкая алая линия с мягкой заливкой по низу карточки. */
-private fun DrawScope.speedLine(hist: List<Long>) {
-    if (hist.size < 2) return
-    val max = (hist.maxOrNull() ?: 0L).coerceAtLeast(50_000L).toFloat()
+/** Живой график загрузки по низу карточки: огненная линия со свечением; без трафика — тихая волна. */
+private fun DrawScope.speedLine(hist: List<Long>, t: Float) {
     val n = 60; val step = size.width / (n - 1)
-    val top = size.height * 0.62f; val h = size.height - top - 2f  // график по низу — не мешает цифрам
+    val top = size.height * 0.55f; val h = size.height - top - 3f
+    val max = (hist.maxOrNull() ?: 0L).coerceAtLeast(50_000L).toFloat()
     val start = n - hist.size
     val line = Path(); val fill = Path()
-    hist.forEachIndexed { i, v ->
-        val x = (start + i) * step; val y = top + h * (1f - v / max)
+    for (i in 0 until n) {
+        val x = i * step
+        val idle = 0.16f + 0.10f * kotlin.math.sin(i * 0.45f + t * 1.6f) + 0.07f * kotlin.math.sin(i * 0.17f - t * 0.9f) +
+            0.05f * kotlin.math.sin(i * 1.3f + t * 2.3f)
+        val v = if (i >= start && hist.isNotEmpty()) maxOf(hist[i - start] / max, idle * 0.5f) else idle
+        val y = top + h * (1f - v.coerceIn(0f, 1f))
         if (i == 0) { line.moveTo(x, y); fill.moveTo(x, size.height); fill.lineTo(x, y) } else { line.lineTo(x, y); fill.lineTo(x, y) }
     }
     fill.lineTo(size.width, size.height); fill.close()
-    drawPath(fill, Brush.verticalGradient(listOf(BDColors.Red.copy(alpha = 0.18f), Color.Transparent), top, size.height))
-    drawPath(line, BDColors.Red.copy(alpha = 0.6f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(fill, Brush.verticalGradient(listOf(BDColors.Red.copy(alpha = 0.35f), Color.Transparent), top, size.height))
+    drawPath(line, BDColors.Red.copy(alpha = 0.35f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(line, Color(0xFFFF5468), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
 }
 
 @Composable
@@ -432,62 +426,6 @@ private fun BigTile(title: String, sub: String, m: Modifier, onClick: () -> Unit
     }
 }
 
-/**
- * Карта мира из точек: материки — тусклые точки, страны серверов — алые, выбранная — пульсирует.
- * Карта 48×20 (равнопромежуточная проекция), «#» — суша.
- */
-private val WORLD = listOf(
-    "................................................",
-    "......#####..........###..########..............",
-    "...##########.......####.##############.........",
-    ".##############....###.##################.......",
-    "..############.....##########################...",
-    "...##########.....#########################.....",
-    "....########......########################......",
-    ".....######........######...############........",
-    "......####.........#######....#####..###........",
-    ".......###..........######.....###.....#........",
-    "........####........#####.......#......##.......",
-    "........######.......####...............###.....",
-    "........#######......###...............######...",
-    ".........#####.......##................#######..",
-    "..........###........#..................####....",
-    "..........##...................................",
-    "...........#....................................",
-    "................................................",
-    "................................................",
-    "................................................",
-)
-
-/** Примерные координаты стран (широта, долгота) по коду группы c-XX. */
-private val GEO = mapOf(
-    "CA" to (56f to -106f), "US" to (39f to -98f), "DE" to (51f to 10f), "PL" to (52f to 19f), "NL" to (52f to 5f),
-    "FI" to (62f to 26f), "FR" to (46f to 2f), "GB" to (54f to -2f), "SE" to (60f to 15f), "TR" to (39f to 35f),
-    "KZ" to (48f to 67f), "JP" to (36f to 138f), "SG" to (1f to 104f), "WL" to (56f to 38f),
-)
-
-@Composable
-private fun WorldDots(s: UiState) {
-    val t = rememberInfiniteTransition(label = "map")
-    val p = t.animateFloat(0f, 1f, infiniteRepeatable(tween(1_600), RepeatMode.Restart), label = "ping").value
-    Canvas(Modifier.size(width = 112.dp, height = 44.dp)) {
-        val cols = 48; val rows = 20
-        val cw = size.width / cols; val ch = size.height / rows
-        WORLD.forEachIndexed { y, line -> line.forEachIndexed { x, c ->
-            if (c == '#') drawCircle(Color(0x40FFFFFF), cw * 0.32f, Offset(x * cw + cw / 2, y * ch + ch / 2))
-        } }
-        fun pos(lat: Float, lon: Float) = Offset((lon + 180f) / 360f * size.width, (90f - lat) / 180f * size.height * 1.9f - size.height * 0.05f)
-        s.groups.forEach { g ->
-            val code = if (g == "wl") "WL" else g.removePrefix("c-").uppercase()
-            val (lat, lon) = GEO[code] ?: return@forEach
-            val o = pos(lat, lon)
-            val sel = g == s.selected
-            if (sel) drawCircle(BDColors.Red.copy(alpha = (1f - p) * 0.6f), cw * (1f + 3f * p), o)
-            drawCircle(if (sel) BDColors.Neon else BDColors.Red, cw * (if (sel) 0.9f else 0.6f), o)
-        }
-    }
-}
-
 /** Маленький переключатель-иконка для плитки White list. */
 @Composable
 private fun WlSwitch(on: Boolean, enabled: Boolean) {
@@ -500,14 +438,36 @@ private fun WlSwitch(on: Boolean, enabled: Boolean) {
 }
 
 @Composable
-private fun DemonBar(onProtect: () -> Unit, onPlans: () -> Unit, onProfile: () -> Unit) {
+private fun DemonBar(onProtect: () -> Unit, onTraffic: () -> Unit, onProfile: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).demonPanel(28).padding(4.dp)) {
         Tab(BDIcons.Home, "Главная", true) {}
         Tab(BDIcons.Shield, "Защита", false, onProtect)
-        Tab(BDIcons.Crown, "Тарифы", false, onPlans)
+        Tab(BDIcons.Chart, "Трафик", false, onTraffic)
         Tab(BDIcons.Demon, "Профиль", false, onProfile)
     }
 }
+
+/** Кнопка Premium с короной: ведёт к тарифам. На узком экране — только корона. */
+@Composable
+private fun PremiumPill(narrow: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.height(38.dp).clip(RoundedCornerShape(19.dp))
+            .background(Brush.verticalGradient(listOf(Color(0x33FF2B4A), Color(0x14FF2B4A))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), BDColors.Red)), RoundedCornerShape(19.dp))
+            .clickable(onClickLabel = "Premium", onClick = onClick).padding(horizontal = if (narrow) 9.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(BDIcons.Crown, "Premium", Modifier.size(19.dp), tint = BDColors.Red)
+        if (!narrow) { Spacer(Modifier.width(6.dp)); Text("Premium", color = BDColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+/** Круглая стеклянная кнопка-стрелка в карточках. */
+@Composable
+private fun ArrowBtn() = Box(
+    Modifier.size(32.dp).clip(CircleShape).background(Color(0x1AFFFFFF)).border(1.dp, Color(0x33FFFFFF), CircleShape),
+    contentAlignment = Alignment.Center,
+) { Icon(BDIcons.Chevron, null, Modifier.size(18.dp), tint = Color.White) }
 
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.Tab(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
@@ -525,9 +485,9 @@ private fun androidx.compose.foundation.layout.RowScope.Tab(icon: ImageVector, l
     }
 }
 
-private fun clock(ms: Long): String {
+private fun fmtClock(ms: Long): String {
     val t = (ms / 1000).coerceAtLeast(0)
-    return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%02d:%02d".format(t / 60, t % 60)
+    return "%02d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60)
 }
 
 @Suppress("unused") private val versionTag = BuildConfig.VERSION_NAME

@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import online.blackdemon.app.AppViewModel
 
-enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS, SUPPORT, PREFS, DIAG, PROTECT }
+enum class Screen { HOME, PLANS, ACCOUNT, NOTICES, SETTINGS, ROUTING, APPS, SUPPORT, PREFS, DIAG, PROTECT, TRAFFIC }
 
 
 class MainActivity : ComponentActivity() {
@@ -165,6 +165,7 @@ fun AppRoot(vm: AppViewModel) {
                                         Screen.PREFS -> PrefsScreen(s, vm, open = open, back = back)
                                         Screen.DIAG -> DiagScreen(vm, back)
                                         Screen.PROTECT -> ProtectScreen(s, vm, open, back)
+                                        Screen.TRAFFIC -> TrafficScreen(s, open, back)
                                     }
                                 }
                             }
