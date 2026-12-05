@@ -197,7 +197,7 @@ private fun PopupSheet(onClose: () -> Unit, onBack: () -> Unit, content: @Compos
         properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
         BackHandler { onBack() }
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) { Compact { content() } }
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) { SheetSmoke(); Compact { content() } }
     }
 }
 

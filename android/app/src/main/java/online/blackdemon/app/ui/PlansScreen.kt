@@ -1,5 +1,6 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
@@ -74,26 +75,17 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
             plans.forEach { p ->
                 val sel = p.code == pick
                 val shape = RoundedCornerShape(20.dp)
+                Box(Modifier.padding(top = if (p.code == bestCode) 8.dp else 0.dp)) {
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape)
-                        .background(if (sel) BDColors.Red.copy(alpha = 0.10f) else BDColors.Card)
-                        .border(if (sel) 1.5.dp else 1.dp, if (sel) BDColors.Red else BDColors.Line, shape)
-                        .clickable { pick = p.code }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        .background(Brush.verticalGradient(listOf(Color(0xFF140A0D), if (sel) Color(0xFF2A0A12) else Color(0xFF0C0809))))
+                        .border(if (sel) 1.5.dp else 1.dp, if (sel) BDColors.Red else Color(0x26FF2B4A), shape)
+                        .clickable { pick = p.code }.padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // радиокнопка
-                    Box(Modifier.size(20.dp).clip(CircleShape).border(2.dp, if (sel) BDColors.Red else BDColors.Text2, CircleShape), contentAlignment = Alignment.Center) {
-                        if (sel) Box(Modifier.size(10.dp).clip(CircleShape).background(BDColors.Red))
-                    }
-                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(p.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            if (p.code == bestCode) {
-                                Spacer(Modifier.width(6.dp))
-                                Text("выгодно", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.background(BDColors.Red, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
-                            }
                         }
                         Text(
                             "${p.days} дней" + (if (p.rub > 0 && p.days > 31) " · ${p.rub * 30 / p.days} ₽/мес" else "") +
@@ -105,6 +97,19 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                         Text(if (p.rub > 0) "${p.rub} ₽" else "${p.stars} ⭐", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                         if (p.rub > 0) Text("${p.stars} ⭐", color = BDColors.Text2, fontSize = 11.sp)
                     }
+                    Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(28.dp).background(Color(0x22FFFFFF)))
+                    // выбор — как у серверов
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(if (sel) BDColors.Red else Color.Transparent)
+                        .border(1.5.dp, if (sel) BDColors.Red else BDColors.Text2, CircleShape), contentAlignment = Alignment.Center) {
+                        if (sel) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (p.code == bestCode) Text(
+                    "Выгодно", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = (-44).dp, y = (-8).dp)
+                        .clip(RoundedCornerShape(10.dp)).background(Color(0xFF3A0A14)).border(1.dp, BDColors.Red, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
                 }
             }
             Text(
@@ -115,8 +120,8 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
         // ── закреплённая кнопка оплаты
         plans.firstOrNull { it.code == pick }?.let { p ->
             Box(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).height(48.dp)
-                    .liquidPill(RoundedCornerShape(16.dp)).clickable { payFor = p },
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).height(52.dp)
+                    .liquidPill(RoundedCornerShape(26.dp)).clickable { payFor = p },
                 contentAlignment = Alignment.Center,
             ) {
                 Text("Оплатить «${p.title}» · " + (if (p.rub > 0) "${p.rub} ₽" else "${p.stars} ⭐"),
@@ -154,8 +159,9 @@ private fun PayOption(title: String, sub: String, enabled: Boolean = true, loadi
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .background(if (accent && enabled) Brush.linearGradient(listOf(BDColors.GoldDeep, BDColors.Red)) else Brush.linearGradient(listOf(Color(0x14FFFFFF), Color(0x0AFFFFFF))), shape)
-            .border(1.dp, Color(0x22FFFFFF), shape)
+            .background(if (accent && enabled) Brush.verticalGradient(listOf(Color(0xFF4A0C18), Color(0xFF14070A)))
+                else Brush.verticalGradient(listOf(Color(0xFF140A0D), Color(0xFF0C0809))), shape)
+            .border(if (accent && enabled) 1.5.dp else 1.dp, if (accent && enabled) BDColors.Red else Color(0x33FF2B4A), shape)
             .clickable(enabled = enabled && !loading, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -191,7 +197,7 @@ fun BalanceCard(a: online.blackdemon.app.data.Account, open: (String) -> Unit) {
                     Text(
                         "+${t.sum} ₽", fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.weight(1f).padding(horizontal = 3.dp)
-                            .border(1.dp, BDColors.Red.copy(alpha = .55f), RoundedCornerShape(12.dp))
+                            .background(Color(0xFF120A0C)).border(1.dp, Color(0x55FF2B4A), RoundedCornerShape(12.dp))
                             .clickable { open(t.url) }.padding(vertical = 8.dp),
                     )
                 }

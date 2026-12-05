@@ -101,7 +101,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF2A0710), Color(0xFF120609), BDColors.Card)))
-                    .border(1.dp, BDColors.Red.copy(alpha = 0.35f), RoundedCornerShape(24.dp)).padding(16.dp),
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FF2B4A), Color(0x22FF2B4A), Color(0x99FF2B4A))), RoundedCornerShape(24.dp)).padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -129,7 +129,8 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                         .background(Brush.horizontalGradient(listOf(BDColors.GoldDeep, BDColors.Red, BDColors.Neon))))
                 }
                 Spacer(Modifier.height(12.dp))
-                Pill("Продлить подписку", Modifier.fillMaxWidth(), filled = true) { open(Screen.PLANS) }
+                Box(Modifier.fillMaxWidth().height(46.dp).liquidPill(RoundedCornerShape(23.dp)).clickable { open(Screen.PLANS) },
+                    contentAlignment = Alignment.Center) { Text("Продлить подписку", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             }
 
             // ── настройки приложения
@@ -149,8 +150,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(BDColors.Chip)
-                        .border(1.dp, BDColors.Line, RoundedCornerShape(22.dp))
+                    Modifier.fillMaxWidth().height(46.dp).liquidPill(RoundedCornerShape(23.dp))
                         .clickable { if (a?.topups.isNullOrEmpty()) uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) else topup = !topup },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -218,8 +218,8 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
 
 @Composable
 private fun CabHeader(t: String) = Text(
-    t.uppercase(), color = BDColors.Text2, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold,
-    modifier = Modifier.padding(start = 6.dp, top = 20.dp, bottom = 8.dp),
+    t, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(start = 6.dp, top = 18.dp, bottom = 8.dp),
 )
 
 @Composable
@@ -231,8 +231,7 @@ private fun CabDivider() = Box(Modifier.padding(start = 66.dp).fillMaxWidth().he
 
 @Composable
 private fun IconTile(icon: ImageVector) =
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(BDColors.Chip).border(1.dp, BDColors.Line, RoundedCornerShape(12.dp)),
-        contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), tint = Color.White) }
+    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(24.dp), tint = Color.White) }
 
 /** Строка кабинета: иконка в плитке, название, значение справа, стрелка. */
 @Composable
@@ -353,10 +352,10 @@ private fun NavRow(icon: ImageVector, title: String, value: String?, onClick: ()
 private fun Pill(text: String, m: Modifier = Modifier, filled: Boolean = false, onClick: () -> Unit) {
     Box(
         m.height(40.dp).clip(RoundedCornerShape(14.dp))
-            .then(if (filled) Modifier.liquidPill(RoundedCornerShape(14.dp)) else Modifier.background(BDColors.Chip).border(1.dp, BDColors.Line, RoundedCornerShape(14.dp)))
+            .then(if (filled) Modifier.liquidPill(RoundedCornerShape(14.dp)) else Modifier.background(Color(0xFF120A0C)).border(1.dp, Color(0x40FF2B4A), RoundedCornerShape(14.dp)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (filled) BDColors.OnGold else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    ) { Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
 
 

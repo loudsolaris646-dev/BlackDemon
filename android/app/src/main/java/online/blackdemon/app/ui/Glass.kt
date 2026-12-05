@@ -51,15 +51,27 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = f
 
 /** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
 fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
+    // BlackDemon 2.0: главная кнопка как «Подключиться» — тёмно-алое тело, яркая алая кромка, мягкий блик сверху
     this.clip(shape)
-        .background(Brush.verticalGradient(listOf(Color(0xFFFF6A84), Color(0xFFFF2B4A), Color(0xFFD1102E))), shape)
+        .background(Brush.verticalGradient(listOf(Color(0xFF4A0C18), Color(0xFF240810), Color(0xFF14070A))), shape)
         .drawWithContent {
             drawContent()
-            drawRect(Brush.verticalGradient(listOf(Color(0x80FFFFFF), Color.Transparent), endY = size.height * 0.5f))
+            drawRect(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color.Transparent), endY = size.height * 0.5f))
         }
-        .border(1.dp, Brush.verticalGradient(listOf(Color(0xB3FFE2E8), Color(0x33FF2B4A))), shape)
+        .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFF5470), Color(0xFFFF2B4A), Color(0xFFD1102E))), shape)
 
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
+/** Алая дымка для всплывающих окон — как фон главного экрана, но тише. */
+@Composable
+fun SheetSmoke() = androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+    val w = size.width; val h = size.height
+    drawRect(Color(0xFF070506))
+    drawCircle(Brush.radialGradient(listOf(Color(0x404A0A16), Color.Transparent), androidx.compose.ui.geometry.Offset(0f, h * 0.3f), w * 0.8f),
+        w * 0.8f, androidx.compose.ui.geometry.Offset(0f, h * 0.3f))
+    drawCircle(Brush.radialGradient(listOf(Color(0x334A0A16), Color.Transparent), androidx.compose.ui.geometry.Offset(w, h * 0.75f), w * 0.7f),
+        w * 0.7f, androidx.compose.ui.geometry.Offset(w, h * 0.75f))
+}
+
 @Composable
 fun GlassBackground(content: @Composable () -> Unit) {
     // Дизайн 2.0: чистый чёрный фон
