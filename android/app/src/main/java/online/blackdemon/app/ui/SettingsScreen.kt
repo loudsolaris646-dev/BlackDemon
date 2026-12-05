@@ -385,7 +385,7 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
             // ── настройки
             Section("Настройки") {
                 ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
-                ToggleRow("Ускорение мобильной сети", "Быстрее при слабом сигнале", s.mobileBoost) { vm.setMobileBoost(it) }
+                ToggleRow("Оптимизация под сеть", "Сейчас: ${s.netProfile.label} · авто-настройка Wi-Fi / 5G / LTE / 3G", s.mobileBoost) { vm.setMobileBoost(it) }
                 NavRow(BDIcons.Shield, "Защита и маршрутизация", "автоподключение, Kill Switch, приложения") { open(Screen.PROTECT) }
             }
 

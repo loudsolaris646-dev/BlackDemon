@@ -104,6 +104,18 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
                         Stat("Пинг", s.pings[s.selected]?.let { "$it мс" } ?: "—", Modifier.weight(1f))
                     }
                 }
+                // ── сеть и автонастройка
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Stat("Сеть", s.netProfile.label, Modifier.weight(1f))
+                    Stat("Настройка", if (s.mobileBoost) "Авто" else "Базовая", Modifier.weight(1f))
+                    Stat("Режим", when {
+                        !s.mobileBoost -> "—"
+                        s.netProfile.isCellular || s.netProfile == online.blackdemon.app.data.NetProfile.HOTSPOT -> "Обход DPI"
+                        s.netProfile == online.blackdemon.app.data.NetProfile.WIFI_WEAK -> "Стабильность"
+                        else -> "Скорость"
+                    }, Modifier.weight(1f))
+                }
             }
 
             // ── настройки безопасности

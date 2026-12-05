@@ -35,7 +35,8 @@ class Optimizer(private val ctx: Context, private val prefs: Prefs) {
     init { load() }
 
     /** Проверка транспортов. Возвращает true, если порядок лучших изменился. */
-    suspend fun probe(nodes: List<Node>, mobile: Boolean, netKey: String, force: Boolean = false): Boolean {
+    suspend fun probe(nodes: List<Node>, mobile: Boolean, netKey: String, force: Boolean = false,
+                      tune: online.blackdemon.app.data.NetTune? = null): Boolean {
         if (nodes.isEmpty()) return false
         if (!force && netKey == rankNet && System.currentTimeMillis() - rankAt < 10 * 60_000 &&
             nodes.filterNot(ConfigBuilder::isFrag).all { rank.containsKey(ConfigBuilder.fp(it)) }
@@ -50,7 +51,7 @@ class Optimizer(private val ctx: Context, private val prefs: Prefs) {
                 async(Dispatchers.IO) {
                     sem.withPermit {
                         val ms = withTimeoutOrNull(9_000) {
-                            runCatching { Libv2ray.measureOutboundDelay(ConfigBuilder.probeConfig(n, mobile, res), BD.URL_TEST) }
+                            runCatching { Libv2ray.measureOutboundDelay(ConfigBuilder.probeConfig(n, mobile, res, tune), BD.URL_TEST) }
                                 .getOrDefault(-1L)
                         } ?: -1L
                         ConfigBuilder.fp(n) to ms.takeIf { it > 0 }?.toInt()

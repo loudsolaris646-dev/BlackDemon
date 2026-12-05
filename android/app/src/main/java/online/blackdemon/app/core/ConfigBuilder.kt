@@ -23,6 +23,9 @@ class ConfigBuilder(
     private val rank: Map<String, Int?> = emptyMap(),
     /** Заранее найденные IP серверов (домен → IPv4): без DNS-запроса на каждое соединение. */
     private val resolved: Map<String, String> = emptyMap(),
+    /** Параметры под текущую сеть (Wi-Fi / 5G / LTE / 3G). По умолчанию — из флага mobile. */
+    internal val net: online.blackdemon.app.data.NetTune =
+        (if (mobile) online.blackdemon.app.data.NetProfile.LTE else online.blackdemon.app.data.NetProfile.WIFI).tune,
 ) {
     companion object {
         const val SOCKS_PORT = 10808
@@ -60,8 +63,10 @@ class ConfigBuilder(
         fun fp(n: Node): String = "${n.host}:${n.port}:${n.transport}:${n.outbound.toString().hashCode()}"
 
         /** Конфиг для проверки одного транспорта (Libv2ray.measureOutboundDelay). */
-        fun probeConfig(n: Node, mobile: Boolean, resolved: Map<String, String>): String {
-            val b = ConfigBuilder(listOf(n), n.group, mobile, resolved = resolved)
+        fun probeConfig(n: Node, mobile: Boolean, resolved: Map<String, String>,
+                        net: online.blackdemon.app.data.NetTune? = null): String {
+            val b = if (net != null) ConfigBuilder(listOf(n), n.group, mobile, resolved = resolved, net = net)
+                    else ConfigBuilder(listOf(n), n.group, mobile, resolved = resolved)
             return JSONObject()
                 .put("log", JSONObject().put("loglevel", "none"))
                 .put("outbounds", JSONArray().put(b.tune(JSONObject(n.outbound.toString()), isFrag(n)).put("tag", "proxy"))
@@ -159,7 +164,7 @@ class ConfigBuilder(
             .put("observatory", JSONObject()
                 .put("subjectSelector", JSONArray().put("out-"))
                 .put("probeUrl", BD.URL_TEST)
-                .put("probeInterval", if (mobile) "2m" else "3m") // реже — меньше пробуждений радио и расход батареи
+                .put("probeInterval", net.probe) // реже — меньше пробуждений радио и расход батареи
                 .put("enableConcurrency", true))
             .put("routing", JSONObject()
                 // IPIfNonMatch: если домен не попал ни в одно правило — проверяем IP по geoip:ru
@@ -172,8 +177,8 @@ class ConfigBuilder(
             .put("policy", JSONObject()
                 .put("levels", JSONObject().put("0", JSONObject()
                     // слабый сигнал: даём рукопожатию больше времени; простой держим 10 мин (пуш-уведомления)
-                    .put("handshake", if (mobile) 8 else 4).put("connIdle", 600)
-                    .put("uplinkOnly", if (mobile) 2 else 1).put("downlinkOnly", if (mobile) 5 else 1)))
+                    .put("handshake", net.handshake).put("connIdle", 600)
+                    .put("uplinkOnly", net.uplinkOnly).put("downlinkOnly", net.downlinkOnly)))
                 .put("system", JSONObject().put("statsOutboundUplink", false).put("statsOutboundDownlink", false)))
         return config.toString()
     }
@@ -235,7 +240,7 @@ class ConfigBuilder(
         }
         // Мобильная сеть: QUIC (UDP 443) через туннель на потерях работает хуже TCP —
         // блокируем, браузеры и YouTube мгновенно переходят на TCP/TLS. Прямой трафик не трогаем.
-        if (mobile && mode != RouteMode.BLOCKED_ONLY)
+        if (net.quicOff && mode != RouteMode.BLOCKED_ONLY)
             put(rule("network" to "udp", "port" to "443", "outboundTag" to "block"))
         // всё остальное
         if (mode == RouteMode.BLOCKED_ONLY) put(rule("network" to "tcp,udp", "outboundTag" to "direct"))
@@ -253,8 +258,8 @@ class ConfigBuilder(
         val st = ob.optJSONObject("streamSettings") ?: JSONObject().also { ob.put("streamSettings", it) }
         preResolve(ob, st)
         val so = st.optJSONObject("sockopt") ?: JSONObject()
-        so.put("tcpKeepAliveIdle", if (mobile) 20 else 30)
-            .put("tcpKeepAliveInterval", if (mobile) 10 else 15)
+        so.put("tcpKeepAliveIdle", net.kaIdle)
+            .put("tcpKeepAliveInterval", net.kaInterval)
         // ВАЖНО: без sockopt.domainStrategy — иначе адрес сервера резолвится встроенным DNS Xray,
         // а тот ходит через этот же сервер → замкнутый круг, соединение не поднимается.
         so.remove("domainStrategy")
@@ -266,10 +271,10 @@ class ConfigBuilder(
         val net = st.optString("network").ifEmpty { "raw" }
         val users = ob.optJSONObject("settings")?.optJSONArray("vnext")?.optJSONObject(0)?.optJSONArray("users")
         val hasFlow = users?.optJSONObject(0)?.optString("flow").orEmpty().isNotEmpty()
-        val muxOk = mobile && proto in setOf("vless", "vmess", "trojan") && !hasFlow &&
+        val muxOk = net.mux > 0 && proto in setOf("vless", "vmess", "trojan") && !hasFlow &&
             net in setOf("raw", "tcp", "ws", "httpupgrade")
         ob.remove("mux")
-        if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", 4)
+        if (muxOk) ob.put("mux", JSONObject().put("enabled", true).put("concurrency", net.mux)
             .put("xudpConcurrency", 8).put("xudpProxyUDP443", "reject"))
         return ob
     }
@@ -318,8 +323,8 @@ class ConfigBuilder(
           udp: 'udp'
         misc:
           task-stack-size: 86016
-          tcp-buffer-size: ${if (mobile) 65536 else 131072}
-          connect-timeout: ${if (mobile) 10000 else 5000}
+          tcp-buffer-size: ${net.buf}
+          connect-timeout: ${net.connectTimeout}
           read-write-timeout: 600000
           log-level: warn
     """.trimIndent()

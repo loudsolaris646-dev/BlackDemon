@@ -48,6 +48,19 @@ class ConfigGenTest {
         File(out, "singbox-frag.json").writeText(SingBoxConfig(b, File("src/main/assets/geo").absolutePath).build()!!)
     }
 
+    @Test fun buildsConfigsForEveryNetworkProfile() {
+        // автонастройка под сеть: Wi-Fi / слабый Wi-Fi / точка доступа / 5G / LTE / 3G — оба ядра принимают конфиг
+        val nodes = NodeParser.parseBody(links)
+        for (p in online.blackdemon.app.data.NetProfile.entries) {
+            val b = ConfigBuilder(nodes, "c-DE", p.tune.mobileLike, Routing(), geo = true, net = p.tune)
+            val x = b.build()
+            assertTrue(x.contains("\"handshake\":${p.tune.handshake}"))
+            File(out, "xray-net-${p.name}.json").writeText(x)
+            File(out, "singbox-net-${p.name}.json").writeText(SingBoxConfig(b, File("src/main/assets/geo").absolutePath).build()!!)
+            assertTrue(b.tunnelYaml(8500).contains("connect-timeout: ${p.tune.connectTimeout}"))
+        }
+    }
+
     @Test fun buildsConfigsForEveryCountryAndMode() {
         val nodes = NodeParser.parseBody(links)
         var n = 0

@@ -76,6 +76,7 @@ data class UiState(
     val autoConnect: Boolean = true,
     val mobileBoost: Boolean = true,
     val netKind: NetKind = NetKind.OTHER,
+    val netProfile: online.blackdemon.app.data.NetProfile = online.blackdemon.app.data.NetProfile.WIFI,
     val myHwid: String = "",
     val routing: Routing = Routing(),
     val updateChecking: Boolean = false,
@@ -151,7 +152,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun pingOf(g: String) = pings[g]?.let { " · $it мс" } ?: ""
     /** Состояние в покое: защищено / готово. */
     private fun idleActivity() = when {
-        connected -> "Защищено · ${groupTitle(selected)}${pingOf(selected)}" + if (whitelistMode) " · мост" else ""
+        connected -> "Защищено · ${groupTitle(selected)}${pingOf(selected)} · ${net.profile.value.label}" + if (whitelistMode) " · мост" else ""
         selected.isNotEmpty() -> "Готово · лучший: ${groupTitle(selected)}${pingOf(selected)}"
         else -> "Готово к подключению"
     }
@@ -184,6 +185,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val groups get() = builder().groupTags()
 
     private val mobileMode get() = mobileBoost && net.isMobile
+    /** Параметры соединения под текущую сеть; «Оптимизация под сеть» выключена → базовые. */
+    private val netTune get() = if (mobileBoost) net.profile.value.tune else online.blackdemon.app.data.NetProfile.WIFI.tune
     @Volatile private var geoReady = false
     private val optimizer = Optimizer(ctx, prefs)
     private var probing = false
@@ -191,7 +194,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun effectiveRouting() =
         if (selected == "wl" && wlRoute == "blocked") routing.copy(mode = online.blackdemon.app.core.RouteMode.BLOCKED_ONLY) else routing
 
-    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode, effectiveRouting(), geoReady, optimizer.rank, optimizer.resolved)
+    private fun builder() = ConfigBuilder(sub.nodes, selected, mobileMode, effectiveRouting(), geoReady, optimizer.rank, optimizer.resolved, netTune)
 
     /** Автовыбор транспорта: проверка всех серверов/транспортов в фоне (раз в 10 мин и при смене сети). */
     private fun probeTransports(force: Boolean = false) {
@@ -200,7 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 if (!connected) act("Подбираем лучший протокол…")
-                optimizer.probe(sub.nodes, mobileMode, net.kind.value.name, force)
+                optimizer.probe(sub.nodes, mobileMode, net.kind.value.name, force, netTune)
                 if (status != "connecting") act(idleActivity())
                 checkTransportChange()
             } finally { probing = false }
@@ -214,7 +217,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             best = bestGroup(), pings = pings, nodeStats = nodeStats, account = account, subInfo = sub.info,
             subUpdatedAt = sub.updatedAt, notices = notices.items, unread = notices.unread, update = update,
             updateProgress = updateProgress, connectedAt = connectedAt, whitelistMode = whitelistMode,
-            autoConnect = autoConnect, mobileBoost = mobileBoost, netKind = net.kind.value, myHwid = hwid,
+            autoConnect = autoConnect, mobileBoost = mobileBoost, netKind = net.kind.value, netProfile = net.profile.value, myHwid = hwid,
             routing = routing, updateChecking = updateChecking, latestVersion = latestVersion,
             plans = plans.ifEmpty { account?.plans.orEmpty() },
             speedDown = downHist.lastOrNull() ?: 0, speedUp = upHist.lastOrNull() ?: 0,
@@ -254,6 +257,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { net.kind.drop(1).collect { onNetChange() } }
+        viewModelScope.launch { net.profile.drop(1).collect { onProfileChange(it) } }
         viewModelScope.launch { startup() }
         // живой пинг — каждые 6 с
         // страховка: экран сверяется с фактическим состоянием туннеля каждые 1,5 с
@@ -747,7 +751,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMobileBoost(v: Boolean) = viewModelScope.launch {
         mobileBoost = v; prefs.putBool("mobile_boost", v); publish()
-        if (connected && net.isMobile) restart()
+        if (connected) restart()
     }
 
     // ── пинг и автоматический выбор страны ───────────────────
@@ -937,13 +941,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             delay(1_500)
             if (net.kind.value == NetKind.NONE) return@launch
             optimizer.invalidate(); wlCheckedAt = 0
-            act("Сеть сменилась — перевыбираем сервер…")
+            act("Сеть: ${net.profile.value.label} — ${net.profile.value.hint}, подбираем сервер…")
             // Wi-Fi ↔ мобильная: приоритет стран другой — выбираем заново (если страна не закреплена);
             // applySelected сам перезапускает ядро, иначе перезапускаем здесь
             val pick = if (pinned) null else bestGroup()?.takeIf { it != selected && isAvailable(it) }
             if (pick != null) applySelected(pick) else if (connected) restart()
             measureNow()
             probeTransports(force = true)
+        }
+    }
+
+    private var profileJob: Job? = null
+    private var lastRetune = 0L
+
+    /**
+     * Профиль сети сменился внутри того же типа (LTE ↔ 5G ↔ 3G, сильный ↔ слабый Wi-Fi):
+     * ждём, пока сеть устоится (15 с), и перестраиваем параметры соединения. Не чаще раза в 2 мин,
+     * чтобы не рвать соединения на «скачущем» сигнале. Смену Wi-Fi ↔ мобильная ведёт onNetChange.
+     */
+    private fun onProfileChange(p: online.blackdemon.app.data.NetProfile) {
+        publish()
+        if (p == online.blackdemon.app.data.NetProfile.NONE) return
+        val kindAt = net.kind.value
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
+            delay(15_000)
+            if (net.kind.value != kindAt || net.profile.value != p || !mobileBoost) return@launch
+            if (netJob?.isActive == true) return@launch
+            if (System.currentTimeMillis() - lastRetune < 120_000) return@launch
+            lastRetune = System.currentTimeMillis()
+            act("Сеть: ${p.label} — ${p.hint}")
+            if (connected) restart()
         }
     }
 

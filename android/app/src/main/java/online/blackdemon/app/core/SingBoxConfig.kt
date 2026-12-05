@@ -36,13 +36,12 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
         }
         if (outs.isEmpty()) return null
         val tags = outs.map { it.getString("tag") }
-        val mobile = b.mobile
         val mode = b.routing.mode
 
         val outbounds = JSONArray()
         outs.forEach { outbounds.put(it) }
         outbounds.put(JSONObject().put("type", "urltest").put("tag", "best").put("outbounds", JSONArray(tags))
-            .put("url", BD.URL_TEST).put("interval", if (mobile) "2m" else "3m")
+            .put("url", BD.URL_TEST).put("interval", b.net.probe)
             .put("tolerance", 50).put("idle_timeout", "30m").put("interrupt_exist_connections", false))
         outbounds.put(JSONObject().put("type", "direct").put("tag", "direct"))
 
@@ -54,7 +53,7 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
                 .put("listen", "127.0.0.1").put("listen_port", ConfigBuilder.SOCKS_PORT)))
             .put("outbounds", outbounds)
             .put("route", JSONObject()
-                .put("rules", rules(mode, mobile))
+                .put("rules", rules(mode, b.net.quicOff))
                 .apply {
                     if (ruleSets.isNotEmpty()) put("rule_set", JSONArray().apply {
                         ruleSets.forEach { (tag, path) ->
@@ -86,7 +85,7 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
             .put("final", "remote").put("strategy", "ipv4_only")
     }
 
-    private fun rules(mode: RouteMode, mobile: Boolean) = JSONArray().apply {
+    private fun rules(mode: RouteMode, quicOff: Boolean) = JSONArray().apply {
         put(JSONObject().put("action", "sniff"))
         put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
         put(JSONObject().put("port", 53).put("action", "hijack-dns"))
@@ -104,7 +103,7 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
         if (mode == RouteMode.BLOCKED_ONLY)
             put(JSONObject().put("domain_suffix", arr(ConfigBuilder.BLOCKED_FALLBACK)).put("outbound", "best"))
         // Мобильная сеть: QUIC через туннель хуже TCP — отклоняем, приложения сразу переходят на TCP
-        if (mobile && mode != RouteMode.BLOCKED_ONLY)
+        if (quicOff && mode != RouteMode.BLOCKED_ONLY)
             put(JSONObject().put("network", "udp").put("port", 443).put("action", "reject"))
     }
 
