@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import group, support, config, db, remna, service
+from . import autonews, group, support, config, db, remna, service
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -323,6 +323,7 @@ async def main():
         {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"},
         {"command": "warn", "description": "Предупреждение (ответом на сообщение)"}]})
     await tg_call("setMyDescription", {"description": "BlackDemon — мир светит, тебя не видно. Быстрый VPN без логов."})
+    asyncio.create_task(autonews.loop())  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))
     log.info("бот запущен")
     while True:

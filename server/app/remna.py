@@ -175,4 +175,11 @@ async def nodes() -> list[dict]:
     return lst
 
 
+async def announce() -> str:
+    """Объявление из настроек подписки панели (happAnnounce / announce). Пусто — нет объявления."""
+    r = await _call("GET", "/api/subscription-settings")
+    r = r or {}
+    return str(r.get("happAnnounce") or r.get("announce") or "")
+
+
 __all__ = ["RemnaError", "HttpError"]
