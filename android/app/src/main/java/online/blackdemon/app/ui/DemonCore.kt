@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -125,18 +127,22 @@ fun DemonCore(status: String, clock: androidx.compose.runtime.State<Float>, modi
                 rings(this, c, phase.floatValue, heat, front = false)
             }
             // щит и сфера отдельным слоем: блик ложится только на хрусталь
-            Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
+            Canvas(Modifier.fillMaxSize()) {
                 val t = clock.value
                 drawImage(core, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.55f + 0.45f * heat)
-                // блик пробегает по хрусталю раз в 4 с
+                // блик пробегает по хрусталю раз в 4 с (обрезан контуром щита)
+                val w = size.width; val h = size.height
+                val shield = Path().apply {
+                    moveTo(0.5f * w, 0.04f * h); lineTo(0.86f * w, 0.17f * h); lineTo(0.88f * w, 0.52f * h)
+                    lineTo(0.5f * w, 0.97f * h); lineTo(0.12f * w, 0.52f * h); lineTo(0.14f * w, 0.17f * h); close()
+                }
                 val sw = ((t * 0.25f) % 1f) * 1.8f - 0.4f
-                drawRect(
-                    Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.22f * heat), Color.Transparent),
-                        Offset(size.width * (sw - 0.15f), 0f), Offset(size.width * (sw + 0.15f), size.height * 0.6f),
-                    ),
-                    blendMode = BlendMode.SrcAtop,
-                )
+                clipPath(shield) {
+                    drawRect(Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.10f * heat), Color.Transparent),
+                        Offset(w * (sw - 0.15f), 0f), Offset(w * (sw + 0.15f), h * 0.6f),
+                    ))
+                }
             }
             // 2) демон: парит и покачивается в 3D, глаза горят
             Box(
@@ -299,7 +305,7 @@ fun GlowMap(s: UiState, clock: androidx.compose.runtime.State<Float>, modifier: 
     val img = ImageBitmap.imageResource(R.drawable.bd_world)
     val sel = GEO[codeOf(s.selected)] ?: GEO["DE"]!!
     val heat by animateFloatAsState(if (s.connected) 1f else 0.6f, tween(700), label = "map")
-    Canvas(modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
+    Canvas(modifier.clip(RoundedCornerShape(14.dp))) {
         val t = clock.value
         val iw = img.width.toFloat(); val ih = img.height.toFloat()
         fun ix(lon: Float) = (lon + 180f) / 360f * iw
@@ -351,9 +357,12 @@ fun GlowMap(s: UiState, clock: androidx.compose.runtime.State<Float>, modifier: 
         drawCircle(Color.White, base * 0.45f, hub)
         // мягкое затухание к левому краю (карта в карточке сервера)
         if (fadeLeft) {
-            // карта растворяется к краям — без видимой рамки
-            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black, Color.Black, Color.Transparent), 0f, size.width), blendMode = BlendMode.DstIn)
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black, Color.Black, Color.Transparent), 0f, size.height), blendMode = BlendMode.DstIn)
+            // карта растворяется в стекле карточки — без видимой рамки
+            val bg = Color(0xFF0E070A)
+            drawRect(Brush.horizontalGradient(listOf(bg, Color.Transparent), 0f, size.width * 0.45f))
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, bg), size.width * 0.85f, size.width))
+            drawRect(Brush.verticalGradient(listOf(bg, Color.Transparent), 0f, size.height * 0.3f))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, bg), size.height * 0.7f, size.height))
         }
     }
 }
