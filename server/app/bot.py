@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import support, config, db, remna, service
+from . import group, support, config, db, remna, service
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -180,6 +180,10 @@ async def on_message(m: dict):
     # онлайн-поддержка: регистрация чата поддержки и ответы пользователям приложения
     if await support.maybe_register(m) or await support.on_support_chat(m):
         return
+    # группы и чаты: модератор (приветствие, скрытие ключей, антиреклама, /status, /rules)
+    if m["chat"].get("type") in ("group", "supergroup"):
+        await group.on_group(m)
+        return
 
     if "successful_payment" in m:
         sp = m["successful_payment"]
@@ -296,6 +300,12 @@ async def main():
     await tg_call("setMyCommands", {"commands": [
         {"command": "start", "description": "Открыть BlackDemon"}, {"command": "plans", "description": "Ранги и оплата"},
         {"command": "app", "description": "Скачать приложение"}, {"command": "profile", "description": "Профиль"}]})
+    # меню команд в группах
+    await tg_call("setMyCommands", {"scope": {"type": "all_group_chats"}, "commands": [
+        {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"}]})
+    await tg_call("setMyCommands", {"scope": {"type": "all_chat_administrators"}, "commands": [
+        {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"},
+        {"command": "warn", "description": "Предупреждение (ответом на сообщение)"}]})
     await tg_call("setMyDescription", {"description": "BlackDemon — мир светит, тебя не видно. Быстрый VPN без логов."})
     offset = int(db.kv_get("tg_offset", "0"))
     log.info("бот запущен")
