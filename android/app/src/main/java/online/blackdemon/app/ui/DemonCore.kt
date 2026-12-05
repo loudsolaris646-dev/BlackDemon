@@ -116,13 +116,17 @@ fun DemonCore(status: String, clock: androidx.compose.runtime.State<Float>, modi
         val side: Dp = min(maxWidth.value, maxHeight.value * 1.08f).dp
         Box(Modifier.size(side), contentAlignment = Alignment.Center) {
             // 1) свечение, задние половины колец, щит со сферой
-            Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
+            Canvas(Modifier.fillMaxSize()) {
                 val t = clock.value
                 val c = Offset(size.width / 2, size.height * 0.52f)
                 val pulse = 0.5f + 0.5f * sin(t * (if (busy) 6f else 1.6f))
                 drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.30f * heat + 0.10f * pulse * heat), Color.Transparent), c, size.width * 0.62f),
                     size.width * 0.62f, c)
                 rings(this, c, phase.floatValue, heat, front = false)
+            }
+            // щит и сфера отдельным слоем: блик ложится только на хрусталь
+            Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
+                val t = clock.value
                 drawImage(core, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.55f + 0.45f * heat)
                 // блик пробегает по хрусталю раз в 4 с
                 val sw = ((t * 0.25f) % 1f) * 1.8f - 0.4f
@@ -346,7 +350,11 @@ fun GlowMap(s: UiState, clock: androidx.compose.runtime.State<Float>, modifier: 
             base * 3f, hub)
         drawCircle(Color.White, base * 0.45f, hub)
         // мягкое затухание к левому краю (карта в карточке сервера)
-        if (fadeLeft) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, size.width * 0.45f), blendMode = BlendMode.DstIn)
+        if (fadeLeft) {
+            // карта растворяется к краям — без видимой рамки
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black, Color.Black, Color.Transparent), 0f, size.width), blendMode = BlendMode.DstIn)
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black, Color.Black, Color.Transparent), 0f, size.height), blendMode = BlendMode.DstIn)
+        }
     }
 }
 

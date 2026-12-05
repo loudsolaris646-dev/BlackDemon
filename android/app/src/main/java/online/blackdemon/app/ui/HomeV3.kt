@@ -123,7 +123,7 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
         Column(Modifier.fillMaxSize().blur(blur.dp).padding(horizontal = 16.dp)) {
             // ── шапка: демон + BLACKDEMON / SHADOW NETWORK, Premium, уведомления, настройки
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val narrow = maxWidth < 370.dp
+                val narrow = maxWidth < 340.dp
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) { drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.45f), Color.Transparent))) }
@@ -200,8 +200,11 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                         Text(if (s.connected) "Активна · трафик зашифрован" else "Подключение неактивно", color = if (s.connected) Ok else Soft, fontSize = 12.sp)
                         if (!s.connected) {
                             Spacer(Modifier.width(6.dp))
-                            Box(Modifier.size(15.dp).clip(CircleShape).background(BDColors.Red), contentAlignment = Alignment.Center) {
-                                Text("!", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            Canvas(Modifier.size(15.dp)) {
+                                drawCircle(BDColors.Red)
+                                val w = size.width
+                                drawLine(Color.White, Offset(w / 2, w * 0.24f), Offset(w / 2, w * 0.56f), w * 0.13f, StrokeCap.Round)
+                                drawCircle(Color.White, w * 0.075f, Offset(w / 2, w * 0.76f))
                             }
                         }
                     }
@@ -390,7 +393,7 @@ private fun Metric(icon: ImageVector, value: String, label: String, m: Modifier)
 /** Живой график загрузки по низу карточки: огненная линия со свечением; без трафика — тихая волна. */
 private fun DrawScope.speedLine(hist: List<Long>, t: Float) {
     val n = 60; val step = size.width / (n - 1)
-    val top = size.height * 0.55f; val h = size.height - top - 3f
+    val top = size.height * 0.62f; val h = size.height - top - 3f
     val max = (hist.maxOrNull() ?: 0L).coerceAtLeast(50_000L).toFloat()
     val start = n - hist.size
     val line = Path(); val fill = Path()
