@@ -158,7 +158,7 @@ class ConfigBuilder(
                 .put("tag", "socks-in").put("listen", "127.0.0.1").put("port", LocalProxy.port).put("protocol", "socks")
                 // вход по паролю: чужие приложения не могут пустить трафик через туннель и узнать сервер
                 .put("settings", JSONObject().put("auth", "password").put("udp", true).put("ip", "127.0.0.1")
-                    .put("accounts", JSONArray().put(JSONObject().put("user", LocalProxy.user).put("pass", LocalProxy.pass)))))
+                    .put("accounts", JSONArray().put(JSONObject().put("user", LocalProxy.user).put("pass", LocalProxy.pass))))
                 .put("sniffing", JSONObject().put("enabled", true).put("routeOnly", true)
                     .put("destOverride", JSONArray().put("http").put("tls").put("quic")))))
             .put("outbounds", outbounds)

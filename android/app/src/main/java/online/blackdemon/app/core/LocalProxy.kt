@@ -95,7 +95,10 @@ object LocalProxy {
     }
 
     /** «DNS» без запроса: имя уходит в ядро внутри SOCKS, там и резолвится. */
-    private val passDns = Dns { host -> listOf(InetAddress.getByAddress(host, byteArrayOf(0, 0, 0, 0))) }
+    private val passDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            listOf(InetAddress.getByAddress(hostname, byteArrayOf(0, 0, 0, 0)))
+    }
 
     /** OkHttp через туннель (с входом в локальный SOCKS). */
     fun client(b: OkHttpClient.Builder = OkHttpClient.Builder()): OkHttpClient =
