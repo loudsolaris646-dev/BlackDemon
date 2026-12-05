@@ -21,7 +21,7 @@ import java.io.File
 /** Снимки главного экрана в разных состояниях — CI выкладывает их рядом с APK. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi", application = android.app.Application::class)
 class HomeShotTest {
     @get:Rule val rule = createComposeRule()
 
