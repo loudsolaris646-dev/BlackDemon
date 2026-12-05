@@ -29,8 +29,9 @@ class HomeShotTest {
 
     /** ViewModel без запуска (экрану он нужен только для обработчиков нажатий). */
     private val vm: AppViewModel by lazy {
-        val f = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        (f.get(null) as sun.misc.Unsafe).allocateInstance(AppViewModel::class.java) as AppViewModel
+        val cls = Class.forName("sun.misc.Unsafe")
+        val u = cls.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+        cls.getMethod("allocateInstance", Class::class.java).invoke(u, AppViewModel::class.java) as AppViewModel
     }
 
     private fun state(status: String) = UiState(
