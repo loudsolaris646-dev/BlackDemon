@@ -235,8 +235,8 @@ fun fmtSpeed(bps: Long): String = when {
 fun WlRouteDialog(current: String, onPick: (String) -> Unit, onApps: () -> Unit, onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(BDColors.Sheet).border(1.dp, CardLine, RoundedCornerShape(24.dp)).padding(16.dp)) {
-            Text("White list", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text("Работает, когда оператор пускает только сайты из белого списка. Что пускать через мост?",
+            Text("Белые списки", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Сервер bs.blackdemon.online — для мобильного интернета в режиме белых списков. Что пускать через него?",
                 color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             WlOption("Весь трафик", "Всё, кроме российских сайтов — через мост", current == "all") { onPick("all") }
             WlOption("Только заблокированное", "Мессенджеры, соцсети и закрытые сайты; остальное напрямую — экономит трафик", current == "blocked") { onPick("blocked") }

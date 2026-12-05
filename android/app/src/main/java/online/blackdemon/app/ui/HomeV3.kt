@@ -182,8 +182,8 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigTile("Сменить страну", "Выбрать сервер", Modifier.weight(1f), openCountries) { WorldDots(s) }
                 val wlOn = s.wlForce
-                BigTile("White list",
-                    when { s.wlForce -> if (s.wlRoute == "blocked") "Активно · заблокир." else "Активно"; s.whitelistMode -> "Авто"; !s.wlAvailable -> "Нет адресов"; else -> "Белые списки" },
+                BigTile("Белые списки",
+                    when { s.wlForce -> if (s.wlRoute == "blocked") "Включено · заблокир." else "Включено"; s.whitelistMode -> "Авто"; !s.wlAvailable -> "Сервер недоступен"; else -> "bs.blackdemon.online" },
                     Modifier.weight(1f),
                     { if (wlOn) vm.setWhitelistForce(false) else if (s.wlAvailable) showWlRoute = true else vm.setWhitelistForce(true) }) {
                     WlSwitch(wlOn, s.wlAvailable || wlOn)

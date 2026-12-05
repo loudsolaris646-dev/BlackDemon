@@ -734,7 +734,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Переключатель «White list» на главной: принудительно через мост белых списков. */
     fun setWhitelistForce(v: Boolean, route: String? = null) = viewModelScope.launch {
-        if (v && (sub.nodes.none { it.isWl } || pings["wl"] == null)) { _toast.tryEmit("Адреса White list сейчас недоступны"); return@launch }
+        if (v && (sub.nodes.none { it.isWl } || pings["wl"] == null)) { _toast.tryEmit("Сервер белых списков сейчас недоступен"); return@launch }
         route?.let { wlRoute = it; prefs.putStr("wl_route", it) }
         wlForce = v; prefs.putBool("wl_force", v)
         if (!v) { whitelistMode = false; wlCheckedAt = 0 } else if (sub.nodes.any { it.isWl }) whitelistMode = true

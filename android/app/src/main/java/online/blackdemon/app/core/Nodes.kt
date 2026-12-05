@@ -117,8 +117,9 @@ object NodeParser {
         return Regex("\\b([A-Z]{2})\\b").find(remark)?.groupValues?.get(1) ?: "XX"
     }
 
-    private fun isWl(remark: String, host: String) =
-        host == BD.WL_HOST || Regex("\\bWL\\b|white\\s*list|белые", RegexOption.IGNORE_CASE).containsMatchIn(remark)
+    /** Белые списки — только сервер bs.blackdemon.online (и его поддомены), по названию хоста не определяем. */
+    private fun isWl(@Suppress("UNUSED_PARAMETER") remark: String, host: String) =
+        host.equals(BD.WL_HOST, ignoreCase = true) || host.endsWith("." + BD.WL_HOST, ignoreCase = true)
 
     private fun decodeB64(s: String): String? {
         val clean = s.trim().replace('-', '+').replace('_', '/')

@@ -59,11 +59,11 @@ object Diagnostics {
         val summary: String get() {
             val real = countries.filter { !it.notConfigured }
             val dead = real.filter { !it.works }
-            val wlNote = if (countries.any { it.notConfigured }) " · мост White list не настроен" else ""
+            val wlNote = if (countries.any { it.notConfigured }) " · сервер белых списков не настроен" else ""
             return when {
                 real.isEmpty() -> "В подписке нет серверов$wlNote"
                 dead.isEmpty() -> "Все страны работают$wlNote"
-                whitelist && dead.size == real.size -> "Оператор включил белые списки — нужен мост White list$wlNote"
+                whitelist && dead.size == real.size -> "Оператор включил белые списки — нужен сервер белых списков$wlNote"
                 dead.size == real.size -> "Ни одна страна не работает: " + dead.first().reason + wlNote
                 else -> dead.groupBy { it.reason }.entries.joinToString("; ") { (r, cs) -> cs.joinToString { it.title } + " — " + r } +
                     ". Работает: " + real.filter { it.works }.joinToString { it.title } + wlNote

@@ -163,10 +163,9 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
                 else -> "В подписке нет доступных серверов: она неактивна, истекла или превышен лимит устройств. Проверьте в боте."
             })
         }
-        // свой мост White list (ссылка из настроек главной) — добавляется к серверам подписки
-        parsed = parsed + wlNodes
-        // White list привязан к домену моста: если панель не прислала серверов моста — собираем их сами
-        if (parsed.none { it.isWl }) parsed = parsed + bridgeNodes(parsed)
+        // белые списки — только серверы bs.blackdemon.online из панели; своих «мостов» не собираем
+        parsed = parsed.filterNot { it.isWl && it.host != BD.WL_HOST && !it.host.endsWith("." + BD.WL_HOST) }
+        announce = headers?.let { parseAnnounce(it) }
         // обход DPI: к TLS/Reality-серверам добавляем вариант с дроблением ClientHello — проверка выберет рабочий
         parsed = parsed + fragNodes(parsed)
         announce = headers?.let { parseAnnounce(it) }

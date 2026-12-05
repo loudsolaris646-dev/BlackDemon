@@ -115,7 +115,7 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
                 PDiv()
                 PRow(Icons.Outlined.Dns, "Защита DNS", "Всегда включена: запросы идут в туннеле, российские — через Яндекс напрямую", null)
                 PDiv()
-                PToggle(Icons.Outlined.Shield, "White list", if (s.wlAvailable || s.wlForce) "Мост для белых списков оператора" else "Нет адресов моста",
+                PToggle(Icons.Outlined.Shield, "Белые списки", if (s.wlAvailable || s.wlForce) "Через сервер bs.blackdemon.online" else "Сервер белых списков недоступен",
                     s.wlForce, enabled = s.wlAvailable || s.wlForce) { vm.setWhitelistForce(it) }
             }
 
