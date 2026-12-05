@@ -1,10 +1,7 @@
 package online.blackdemon.app
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import online.blackdemon.app.data.Account
 import online.blackdemon.app.data.NetProfile
 import online.blackdemon.app.ui.BlackDemonTheme
@@ -23,7 +20,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi", application = android.app.Application::class)
 class HomeShotTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val out = File(System.getenv("SHOTS_DIR") ?: "build/shots").apply { mkdirs() }
 
@@ -50,7 +47,10 @@ class HomeShotTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { BlackDemonTheme { content() } }
         rule.mainClock.advanceTimeBy(ms)
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        rule.runOnIdle { }
+        val v = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { v.draw(android.graphics.Canvas(bmp)) }
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
