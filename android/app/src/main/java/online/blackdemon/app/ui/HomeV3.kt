@@ -101,6 +101,7 @@ private fun Modifier.demonPanel(r: Int = 24, hot: Boolean = false) = this
 @Composable
 fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
     var showCountries by remember { mutableStateOf(false) }
+    var showWlRoute by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(s.connected) { while (s.connected) { now = System.currentTimeMillis(); delay(1000) } }
     val openCountries = { vm.measure(); vm.refreshNodes(); showCountries = true }
@@ -158,8 +159,8 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
 
-            // ── плашка защиты
-            Row(
+            // ── плашка защиты — только когда защищено (без красного «не защищена» на каждом открытии)
+            androidx.compose.animation.AnimatedVisibility(s.connected) { Column { Row(
                 Modifier.fillMaxWidth().demonPanel(20, hot = true).clickable { open(Screen.PROTECT) }.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -175,19 +176,26 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 }
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(22.dp), tint = Color.White)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp)) } }
 
             // ── две плитки
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigTile("Сменить страну", "Выбрать сервер", Modifier.weight(1f), openCountries) { WorldDots(s) }
-                BigTile("Kill Switch", "Защита при обрыве", Modifier.weight(1f), { vm.openKillSwitch() }) {
-                    Icon(Icons.Outlined.Shield, null, Modifier.size(34.dp), tint = BDColors.Red)
+                val wlOn = s.wlForce
+                BigTile("White list",
+                    when { s.wlForce -> if (s.wlRoute == "blocked") "Активно · заблокир." else "Активно"; s.whitelistMode -> "Авто"; !s.wlAvailable -> "Нет адресов"; else -> "Белые списки" },
+                    Modifier.weight(1f),
+                    { if (wlOn) vm.setWhitelistForce(false) else if (s.wlAvailable) showWlRoute = true else vm.setWhitelistForce(true) }) {
+                    WlSwitch(wlOn, s.wlAvailable || wlOn)
                 }
             }
             Spacer(Modifier.height(10.dp))
             DemonBar(onProtect = { open(Screen.PROTECT) }, onPlans = { open(Screen.PLANS) }, onProfile = { open(Screen.SETTINGS) })
         }
     }
+
+    if (showWlRoute) WlRouteDialog(s.wlRoute, onPick = { r -> showWlRoute = false; vm.setWhitelistForce(true, r) },
+        onApps = { showWlRoute = false; open(Screen.APPS) }, onClose = { showWlRoute = false })
 
     if (showCountries) {
         ModalBottomSheet(
@@ -397,11 +405,70 @@ private fun BigTile(title: String, sub: String, m: Modifier, onClick: () -> Unit
     }
 }
 
-/** Точки серверов на условной карте мира (флаги стран). */
+/**
+ * Карта мира из точек: материки — тусклые точки, страны серверов — алые, выбранная — пульсирует.
+ * Карта 48×20 (равнопромежуточная проекция), «#» — суша.
+ */
+private val WORLD = listOf(
+    "................................................",
+    "......#####..........###..########..............",
+    "...##########.......####.##############.........",
+    ".##############....###.##################.......",
+    "..############.....##########################...",
+    "...##########.....#########################.....",
+    "....########......########################......",
+    ".....######........######...############........",
+    "......####.........#######....#####..###........",
+    ".......###..........######.....###.....#........",
+    "........####........#####.......#......##.......",
+    "........######.......####...............###.....",
+    "........#######......###...............######...",
+    ".........#####.......##................#######..",
+    "..........###........#..................####....",
+    "..........##...................................",
+    "...........#....................................",
+    "................................................",
+    "................................................",
+    "................................................",
+)
+
+/** Примерные координаты стран (широта, долгота) по коду группы c-XX. */
+private val GEO = mapOf(
+    "CA" to (56f to -106f), "US" to (39f to -98f), "DE" to (51f to 10f), "PL" to (52f to 19f), "NL" to (52f to 5f),
+    "FI" to (62f to 26f), "FR" to (46f to 2f), "GB" to (54f to -2f), "SE" to (60f to 15f), "TR" to (39f to 35f),
+    "KZ" to (48f to 67f), "JP" to (36f to 138f), "SG" to (1f to 104f), "WL" to (56f to 38f),
+)
+
 @Composable
 private fun WorldDots(s: UiState) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        s.groups.filter { it != "wl" }.take(4).forEach { g -> Text(groupFlag(g), fontSize = 18.sp) }
+    val t = rememberInfiniteTransition(label = "map")
+    val p = t.animateFloat(0f, 1f, infiniteRepeatable(tween(1_600), RepeatMode.Restart), label = "ping").value
+    Canvas(Modifier.size(width = 112.dp, height = 44.dp)) {
+        val cols = 48; val rows = 20
+        val cw = size.width / cols; val ch = size.height / rows
+        WORLD.forEachIndexed { y, line -> line.forEachIndexed { x, c ->
+            if (c == '#') drawCircle(Color(0x40FFFFFF), cw * 0.32f, Offset(x * cw + cw / 2, y * ch + ch / 2))
+        } }
+        fun pos(lat: Float, lon: Float) = Offset((lon + 180f) / 360f * size.width, (90f - lat) / 180f * size.height * 1.9f - size.height * 0.05f)
+        s.groups.forEach { g ->
+            val code = if (g == "wl") "WL" else g.removePrefix("c-").uppercase()
+            val (lat, lon) = GEO[code] ?: return@forEach
+            val o = pos(lat, lon)
+            val sel = g == s.selected
+            if (sel) drawCircle(BDColors.Red.copy(alpha = (1f - p) * 0.6f), cw * (1f + 3f * p), o)
+            drawCircle(if (sel) BDColors.Neon else BDColors.Red, cw * (if (sel) 0.9f else 0.6f), o)
+        }
+    }
+}
+
+/** Маленький переключатель-иконка для плитки White list. */
+@Composable
+private fun WlSwitch(on: Boolean, enabled: Boolean) {
+    val x by animateFloatAsState(if (on) 1f else 0f, tween(250), label = "wl")
+    Box(Modifier.size(width = 46.dp, height = 26.dp).clip(RoundedCornerShape(13.dp))
+        .background(if (on) BDColors.Red else if (enabled) Color(0xFF2A2629) else Color(0xFF1A1618))) {
+        Box(Modifier.padding(start = (4 + 20 * x).dp, top = 4.dp).size(18.dp).clip(CircleShape)
+            .background(if (on) Color.White else if (enabled) Soft else Color(0xFF4A4548)))
     }
 }
 

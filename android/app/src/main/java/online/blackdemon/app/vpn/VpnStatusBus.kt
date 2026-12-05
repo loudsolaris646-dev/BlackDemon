@@ -18,6 +18,9 @@ object VpnStatusBus {
 
     private val listeners = mutableSetOf<(String) -> Unit>()
 
+    /** Контекст приложения — чтобы обновлять виджет рабочего стола при смене статуса. */
+    @Volatile var appCtx: android.content.Context? = null
+
     fun post(s: String) {
         if (s.startsWith("error:")) {
             _status.value = "stopped"
@@ -26,6 +29,7 @@ object VpnStatusBus {
             _status.value = s
         }
         synchronized(listeners) { listeners.toList() }.forEach { it(_status.value) }
+        appCtx?.let { runCatching { VpnWidget.refresh(it) } }
     }
 
     fun listen(l: (String) -> Unit) = synchronized(listeners) { listeners += l }

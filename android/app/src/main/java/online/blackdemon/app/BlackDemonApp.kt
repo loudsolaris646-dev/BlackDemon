@@ -9,6 +9,7 @@ class BlackDemonApp : Application() {
         super.onCreate()
         Notifier.init(this)
         UpdateNotify.init(this)
+        online.blackdemon.app.vpn.VpnStatusBus.appCtx = applicationContext // виджет рабочего стола
         UpdateWorker.schedule(this) // фоновая проверка обновлений
         online.blackdemon.app.update.SubWorker.schedule(this) // фоновое обновление подписки
     }

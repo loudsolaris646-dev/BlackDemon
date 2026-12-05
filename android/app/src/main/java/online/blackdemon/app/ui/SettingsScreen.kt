@@ -1,5 +1,6 @@
 package online.blackdemon.app.ui
 
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -384,12 +385,9 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 20.dp)) {
             // ── настройки
             Section("Настройки") {
-                ToggleRow("Подключаться при запуске", "Сразу после открытия", s.autoConnect) { vm.setAutoConnect(it) }
                 ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
                 ToggleRow("Ускорение мобильной сети", "Быстрее при слабом сигнале", s.mobileBoost) { vm.setMobileBoost(it) }
-                NavRow(Icons.Outlined.AltRoute, "Маршрутизация", s.routing.mode.title.substringBefore(" —")) { open(Screen.ROUTING) }
-                NavRow(Icons.Outlined.DataUsage, "Приложения без VPN",
-                    if (s.routing.bypassApps.isEmpty()) "нет" else "${s.routing.bypassApps.size}") { open(Screen.APPS) }
+                NavRow(Icons.Outlined.Shield, "Защита и маршрутизация", "автоподключение, Kill Switch, приложения") { open(Screen.PROTECT) }
             }
 
             // ── помощь и версия
