@@ -56,7 +56,7 @@ object LocalProxy {
         override fun connect(endpoint: SocketAddress, timeout: Int) {
             val a = endpoint as InetSocketAddress
             val host = a.address?.hostName ?: a.hostString
-            super.connect(InetSocketAddress("127.0.0.1", port), timeout.coerceAtLeast(1000))
+            super.connect(InetSocketAddress("127.0.0.1", LocalProxy.port), timeout.coerceAtLeast(1000))
             val old = soTimeout
             soTimeout = timeout.coerceAtLeast(3000)
             handshake(host, a.port)
@@ -68,7 +68,7 @@ object LocalProxy {
             val inp = DataInputStream(getInputStream())
             out.write(byteArrayOf(5, 1, 2)); out.flush()
             if (inp.readByte().toInt() != 5 || inp.readByte().toInt() != 2) throw IOException("SOCKS: нет входа по паролю")
-            val u = user.toByteArray(); val p = pass.toByteArray()
+            val u = LocalProxy.user.toByteArray(); val p = LocalProxy.pass.toByteArray()
             out.write(byteArrayOf(1, u.size.toByte()) + u + byteArrayOf(p.size.toByte()) + p); out.flush()
             inp.readByte(); if (inp.readByte().toInt() != 0) throw IOException("SOCKS: вход отклонён")
             val h = host.toByteArray()
