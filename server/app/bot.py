@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import autonews, group, support, config, db, remna, service, tgproxy
+from . import autonews, forum, group, links, support, config, db, remna, service, tgproxy
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -30,7 +30,8 @@ def miniapp_kb(page: str = "home", label: str = "🌑 Открыть BlackDemon"
     return {"inline_keyboard": [
         [{"text": label, "web_app": {"url": f"{MINIAPP_URL}?p={page}"}}],
         [{"text": "✈️ Прокси для Telegram", "callback_data": "tgproxy"}],
-        [{"text": "🆘 Поддержка", "url": config.SUPPORT_URL}],
+        [{"text": "💬 Сообщество", "url": links.get("chat")}, {"text": "📢 Канал", "url": links.get("news")}],
+        [{"text": "🆘 Поддержка", "url": links.get("support")}],
     ]}
 
 
@@ -311,6 +312,22 @@ async def admin(chat: int, text: str) -> bool:
         return await admin_proxy(chat, rest)
     if cmd == "/brand":
         return await admin_brand(chat, rest)
+    if cmd == "/links":
+        rows = [f"<b>{html.escape(t)}</b> ({k})\n{html.escape(links.get(k))}\nпостоянная: {links.short(k)}" for k, t in links.KEYS.items()]
+        await service.tg_send(chat, "🔗 <b>Ссылки BlackDemon</b>\n\n" + "\n\n".join(rows) +
+                              "\n\nСменить: /setlink chat|news|support|bot|all https://t.me/…")
+        return True
+    if cmd == "/setlink":
+        key, _, url = rest.partition(" ")
+        url = url.strip()
+        if key not in links.KEYS or not url.startswith("https://"):
+            await service.tg_send(chat, "Формат: /setlink chat|news|support|bot|all https://t.me/…")
+            return True
+        links.set_link(key, url)
+        await forum.bot_profile()
+        await service.tg_send(chat, f"✅ {links.KEYS[key]}: {html.escape(url)}\nВсе ссылки {links.short(key)} уже ведут сюда; "
+                                    "в боте и Mini App — сразу. Пост-навигацию канала обновит /setup.")
+        return True
     if cmd == "/give" and rest:
         tg, days = rest.split()[:2]
         u = await service.user_for_tg(int(tg))
@@ -396,9 +413,7 @@ async def main():
     await tg_call("setMyCommands", {"scope": {"type": "all_chat_administrators"}, "commands": [
         {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"},
         {"command": "warn", "description": "Предупреждение (ответом на сообщение)"}]})
-    await tg_call("setMyDescription", {"description": "BlackDemon — твой интернет без границ.\n\nОдна подписка на телефон, компьютер и весь дом. "
-                                                     "Сервер выбирается сам, работает на мобильной сети. Пробный период — без карты."})
-    await tg_call("setMyShortDescription", {"short_description": "Твой интернет. Без границ. Поддержка: @blackdemon_support2"})
+    await forum.bot_profile()
     asyncio.create_task(autonews.loop())
     asyncio.create_task(tgproxy.loop())  # прокси для Telegram: конфиг и отключение истёкших подписок  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))
