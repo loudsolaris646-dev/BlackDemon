@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import autonews, forum, group, links, support, config, db, remna, service, tgproxy
+from . import autonews, forum, group, hub_bot, links, support, config, db, remna, service, tgproxy
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -195,7 +195,9 @@ async def on_message(m: dict):
         return
     # группы и чаты: модератор (приветствие, скрытие ключей, антиреклама, /status, /rules)
     if m["chat"].get("type") in ("group", "supergroup"):
-        await group.on_group(m)
+        # подключён служебный бот — сообществом занимается он, клиентский бот в группах молчит
+        if not service.service_token():
+            await group.on_group(m)
         return
 
     if "successful_payment" in m:
@@ -313,6 +315,30 @@ async def admin(chat: int, text: str) -> bool:
         return await admin_proxy(chat, rest)
     if cmd == "/brand":
         return await admin_brand(chat, rest)
+    if cmd == "/servicebot":
+        tok = rest.strip()
+        if tok in ("", "?"):
+            cur = service.service_token()
+            await service.tg_send(chat, ("Служебный бот подключён: @" + (hub_bot.username() or "…")) if cur else
+                                  "Служебный бот не подключён. Создайте бота в @BotFather и пришлите: /servicebot <токен>")
+            return True
+        if tok == "off":
+            db.kv_set("service_bot_token", "")
+            await service.tg_send(chat, "Служебный бот отключён — сообществом снова занимается этот бот (после перезапуска).")
+            return True
+        async with service.as_bot(tok):
+            me = await tg_call("getMe", {})
+        if not (me and me.get("ok")):
+            await service.tg_send(chat, "⚠️ Токен не подошёл. Скопируйте его из @BotFather целиком.")
+            return True
+        db.kv_set("service_bot_token", tok)
+        u = me["result"].get("username", "")
+        await service.tg_send(chat, f"✅ Служебный бот @{html.escape(u)} подключён (запустится в течение 20 секунд).\n\n"
+                                    "Дальше:\n1. Добавьте его в @blackdemon_hub админом (Telegram сам предложит нужные права).\n"
+                                    "2. Если новости идут в канал — добавьте его и туда админом с правом публикации.\n"
+                                    f"3. Напишите в сообществе /setup — он оформит всё от своего имени.\n"
+                                    f"4. @{config.BOT_USERNAME} из сообщества можно убрать: в группах он теперь молчит.")
+        return True
     if cmd == "/setnews":
         if not rest.strip().startswith(("https://t.me/", "@")):
             await service.tg_send(chat, f"Сейчас новости идут сюда: {html.escape(links.news_link())}\n"
@@ -418,16 +444,24 @@ async def main():
         {"command": "start", "description": "Открыть BlackDemon"}, {"command": "plans", "description": "Ранги и оплата"},
         {"command": "app", "description": "Скачать приложение"}, {"command": "proxy", "description": "Прокси для Telegram"},
         {"command": "profile", "description": "Профиль"}]})
-    # меню команд в группах
-    await tg_call("setMyCommands", {"scope": {"type": "all_group_chats"}, "commands": [
-        {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"}]})
-    await tg_call("setMyCommands", {"scope": {"type": "all_chat_administrators"}, "commands": [
-        {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"},
-        {"command": "warn", "description": "Предупреждение (ответом на сообщение)"}]})
     await forum.bot_profile()
     hub = db.kv_get("forum:hub_chat", "")
-    if hub:
-        await forum.adapt_bot(int(hub))
+    if service.service_token():
+        # сообществом занимается служебный бот: у клиентского бота в группах команд нет
+        for sc in ("all_group_chats", "all_chat_administrators"):
+            await tg_call("deleteMyCommands", {"scope": {"type": sc}})
+        if hub:
+            await tg_call("deleteMyCommands", {"scope": {"type": "chat", "chat_id": int(hub)}})
+            await tg_call("deleteMyCommands", {"scope": {"type": "chat_administrators", "chat_id": int(hub)}})
+    else:
+        await tg_call("setMyCommands", {"scope": {"type": "all_group_chats"}, "commands": [
+            {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"}]})
+        await tg_call("setMyCommands", {"scope": {"type": "all_chat_administrators"}, "commands": [
+            {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"},
+            {"command": "warn", "description": "Предупреждение (ответом на сообщение)"}]})
+        if hub:
+            await forum.adapt_bot(int(hub))
+    asyncio.create_task(hub_bot.loop())  # служебный бот сообщества (если подключён)
     asyncio.create_task(autonews.loop())
     asyncio.create_task(tgproxy.loop())  # прокси для Telegram: конфиг и отключение истёкших подписок  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))

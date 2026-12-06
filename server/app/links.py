@@ -7,7 +7,7 @@
 import re
 
 from . import config, db
-from .service import tg_send
+from .service import as_service, tg_send
 
 KEYS = {
     "chat": "Сообщество (группа с разделами)",
@@ -104,6 +104,12 @@ def news_target() -> tuple[str | int, int | None]:
 
 
 async def send_news(text: str, **kw) -> dict | None:
+    """Новости публикует служебный бот сообщества (если подключён), иначе клиентский."""
+    async with as_service():
+        return await _send_news(text, **kw)
+
+
+async def _send_news(text: str, **kw) -> dict | None:
     chat, thread = news_target()
     r = await tg_send(chat, text, **({"message_thread_id": thread} if thread else {}), **kw)
     if thread and not (r and r.get("ok")):  # тему удалили — публикуем в общий чат группы

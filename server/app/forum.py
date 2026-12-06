@@ -10,7 +10,7 @@ import logging
 import pathlib
 
 from . import config, db, links
-from .service import tg_call, tg_send, tg_upload
+from .service import as_main, as_service, tg_call, tg_send, tg_upload
 
 log = logging.getLogger("blackdemon.forum")
 
@@ -98,7 +98,8 @@ def status_thread() -> tuple[str, int] | None:
 async def post_status(text: str):
     t = status_thread()
     if t:
-        await tg_send(int(t[0]), text, message_thread_id=t[1])
+        async with as_service():
+            await tg_send(int(t[0]), text, message_thread_id=t[1])
 
 
 def nav_kb() -> dict:
@@ -108,7 +109,12 @@ def nav_kb() -> dict:
 
 
 async def bot_profile():
-    """Описание бота со ссылками бренда (вызывается при старте и после смены ссылок)."""
+    """Описание клиентского бота со ссылками бренда (вызывается при старте и после смены ссылок)."""
+    async with as_main():
+        await _bot_profile()
+
+
+async def _bot_profile():
     await tg_call("setMyDescription", {"description":
         "BlackDemon — твой интернет без границ.\n\nОдна подписка на телефон, компьютер и весь дом. "
         "Сервер выбирается сам, работает на мобильной сети. Пробный период — без карты.\n\n"
@@ -117,14 +123,14 @@ async def bot_profile():
         f"Твой интернет. Без границ. Сообщество: {links.get('chat').replace('https://', '')}"[:120]})
 
 
-async def adapt_bot(chat: int, out: list | None = None) -> None:
+async def adapt_bot(chat: int, out: list | None = None, name: str = "BlackDemon") -> None:
     """Бот перестраивает себя под сообщество: имя, меню команд в группе (своё для участников и админов),
     права, которые Telegram предлагает при добавлении бота в группы и каналы."""
     def ok(step, r):
         if out is not None:
             good = bool(r and r.get("ok"))
             out.append(("✅ " if good else "⚠️ ") + "бот: " + step + ("" if good else f" — {(r or {}).get('description', 'нет ответа')}"))
-    ok("имя «BlackDemon»", await tg_call("setMyName", {"name": "BlackDemon"}))
+    ok(f"имя «{name}»", await tg_call("setMyName", {"name": name}))
     members = [{"command": "help", "description": "Разделы сообщества и куда писать"},
                {"command": "status", "description": "Статус серверов"},
                {"command": "rules", "description": "Правила сообщества"}]
@@ -255,7 +261,9 @@ async def setup(chat: int, rules: str) -> str:
         out.append("⚠️ не удалось получить ссылку группы (дайте боту право «Приглашение пользователей»)")
     await bot_profile()
     out.append("✅ описание бота обновлено")
-    await adapt_bot(chat, out)
+    from .service import TOKEN, service_token
+    hub_bot = bool(service_token()) and TOKEN.get() == service_token()
+    await adapt_bot(chat, out, "BlackDemon · Hub" if hub_bot else "BlackDemon")
     await brand_channel(out)
     out.append("\nОсталось вручную: Настройки канала → Обсуждение → эта группа "
                "(посты канала будут появляться в «Новостях и обсуждениях»). "
