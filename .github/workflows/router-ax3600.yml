@@ -27,6 +27,10 @@ jobs:
           TAG=router-ax3600
           . out/versions.txt
           NOTES="BlackDemon Router для Xiaomi AX3600 (OpenWrt $openwrt, Podkop $podkop, sing-box $sing_box).
-          Подробнее: openwrt/ax3600/README.md"
+          Уже OpenWrt: Система → Резервная копия/прошивка → прошить sysupgrade.bin.
+          Со стоковой Xiaomi: сначала официальный openwrt-$openwrt-qualcommax-ipq807x-xiaomi_ax3600-initramfs-factory.ubi
+          (https://downloads.openwrt.org/releases/$openwrt/targets/qualcommax/ipq807x/, инструкция https://openwrt.org/toh/xiaomi/ax3600), затем sysupgrade.bin.
+          После прошивки: http://192.168.1.1 → BlackDemon VPN → вставить ссылку подписки из @BlackDemonkvn_bot.
+          Wi-Fi: BlackDemon / BlackDemon-5G, пароль blackdemon."
           gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" out/BlackDemon-* out/sha256sums.txt --title "BlackDemon Router · Xiaomi AX3600" --notes "$NOTES" --target "$GITHUB_SHA"

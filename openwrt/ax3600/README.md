@@ -9,16 +9,21 @@
 - Раздел **BlackDemon VPN**: вставьте ссылку подписки из бота [@BlackDemonkvn_bot](https://t.me/BlackDemonkvn_bot) → «Обновить и включить VPN». Роутер скачает серверы, выберет лучший и пустит через VPN заблокированные ресурсы; российские сайты — напрямую. Подписка обновляется автоматически.
 - Ссылки: бот, кабинет https://app.blackdemon.online, сайт https://blackdemon.online, новости https://t.me/blackdemon_news, поддержка https://t.me/blackdemon_support2.
 
-## Файлы
-- `…-factory.ubi` — первая установка со стоковой прошивки Xiaomi.
-- `…-sysupgrade.bin` — обновление, если на роутере уже стоит OpenWrt.
+## Файл
+- `BlackDemon-Router-AX3600-<версия>-sysupgrade.bin` — прошивка BlackDemon.
 
 ## Установка
-**С OpenWrt:** Система → Резервная копия/прошивка → «Прошить новый образ» → `sysupgrade.bin`.
+**Если на роутере уже OpenWrt:** Система → Резервная копия/прошивка → «Прошить новый образ» → `sysupgrade.bin`
+(галочку «Сохранить настройки» лучше снять, чтобы применились настройки BlackDemon).
 
-**Со стоковой прошивки Xiaomi** — по инструкции OpenWrt для AX3600 (получение SSH, затем `ubiformat` с `factory.ubi`):
-https://openwrt.org/toh/xiaomi/ax3600
-Нужна версия стоковой прошивки, для которой доступен SSH. Ошибка на этом шаге может сделать роутер неработоспособным до восстановления через Xiaomi Recovery Tool — делайте строго по инструкции.
+**Со стоковой прошивки Xiaomi** — два шага:
+1. По инструкции OpenWrt для AX3600 получить SSH и записать **официальный** образ первой установки
+   `openwrt-<версия>-qualcommax-ipq807x-xiaomi_ax3600-initramfs-factory.ubi`
+   (https://downloads.openwrt.org/releases/ → targets/qualcommax/ipq807x). Инструкция: https://openwrt.org/toh/xiaomi/ax3600
+2. Зайти на http://192.168.1.1 и прошить `BlackDemon-…-sysupgrade.bin` как выше.
+
+Нужна версия стоковой прошивки, для которой доступен SSH. Ошибка на шаге 1 может потребовать восстановления
+через Xiaomi Recovery Tool — делайте строго по инструкции.
 
 ## Командная строка (SSH)
 ```
