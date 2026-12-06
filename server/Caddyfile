@@ -18,6 +18,19 @@ app.blackdemon.online {
 	reverse_proxy web:8000
 }
 
+# Обновления прошивки роутеров BlackDemon: образы, latest.json и пакеты OpenWrt через наш домен.
+# DNS: A-запись router.blackdemon.online → IP этого VDS.
+router.blackdemon.online {
+	encode zstd gzip
+	# пакеты OpenWrt (apk) — роутеры не ходят на downloads.openwrt.org напрямую
+	handle_path /openwrt/* {
+		reverse_proxy https://downloads.openwrt.org {
+			header_up Host downloads.openwrt.org
+		}
+	}
+	reverse_proxy web:8000
+}
+
 # sub.layersync.online — подписки. Сейчас они отдаются панелью Remnawave на её сервере.
 # Если хочешь, чтобы домен смотрел на этот VDS, раскомментируй блок и задай SUB_UPSTREAM
 # (адрес страницы подписок панели, например https://srv-data-sync.pro:443 или http://IP_панели:3010).
