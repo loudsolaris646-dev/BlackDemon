@@ -31,12 +31,15 @@
     <a class="btn small ghost" style="margin-top:16px" href="{{ bot }}">Открыть бота</a></div>
   <div class="card glass"><div class="caps" style="margin-bottom:8px">Роутер</div><h3>BlackDemon Gate <span class="soon">скоро</span></h3>
     <p>Роутер с прошивкой DemonOS: поставил — и весь дом в сети, включая телевизор.</p>
-    <a class="btn small ghost" style="margin-top:16px" href="https://t.me/blackdemon_news">Следить за новостями</a></div>
+    <a class="btn small ghost" style="margin-top:16px" href="{{ community }}">Обсудить в сообществе</a></div>
 </div>
 
 <div class="glass cta">
   <h2 style="margin:0 0 8px">Попробуй бесплатно</h2>
   <p class="lead" style="margin-bottom:20px">Открой бота — пробный период включится сам, без карты.</p>
-  <a class="btn" href="{{ bot }}">Открыть BlackDemon</a>
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+    <a class="btn" href="{{ bot }}">Открыть BlackDemon</a>
+    <a class="btn ghost" href="{{ folder }}">Все чаты BlackDemon</a>
+  </div>
 </div>
 {% endblock %}

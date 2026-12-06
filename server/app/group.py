@@ -8,6 +8,7 @@ import re
 import time
 
 from . import config, db, forum, remna
+from . import links as brand_links
 from .service import tg_call, tg_send
 
 # ключи и ссылки подписки — пользователи часто публикуют их случайно
@@ -164,7 +165,8 @@ async def on_group(m: dict):
                               "пользоваться твоим аккаунтом. Если ключ уже видели — обнови его в @BlackDemonkvn_bot → «Профиль».")
         return
     # 2. реклама: чужие ссылки и приглашения
-    links = [l for l in LINK.findall(text) if not any(a in l.lower() for a in ALLOWED)]
+    own = ALLOWED + tuple(brand_links.allowed_hosts())
+    links = [l for l in LINK.findall(text) if not any(a in l.lower() for a in own)]
     if links or "t.me/+" in low or "joinchat" in low:
         await _delete(chat, m["message_id"])
         await _warn(chat, frm, "ссылки на сторонние ресурсы запрещены")

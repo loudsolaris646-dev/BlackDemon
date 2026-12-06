@@ -20,7 +20,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainT
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import support, config, db, miniapp, remna, service
+from . import support, config, db, links, miniapp, remna, service
 from .http import request as http_request
 
 log = logging.getLogger("blackdemon.web")
@@ -33,7 +33,8 @@ APK_DIR = config.DATA_DIR / "apk"
 def render(name: str, http_status: int = 200, **ctx) -> HTMLResponse:
     base = {"site": config.SITE_URL, "api": config.API_URL, "app": config.APP_URL, "bot": config.miniapp_link(),
             "bot_ranks": config.miniapp_link("ranks"),
-            "support": config.SUPPORT_URL, "latest": latest_manifest()}
+            "support": config.SUPPORT_URL, "latest": latest_manifest(),
+            "community": links.short("chat"), "news": links.short("news"), "folder": links.short("all")}
     return HTMLResponse(jinja.get_template(name).render(**base, **ctx), status_code=http_status)
 
 
@@ -422,6 +423,14 @@ async def miniapp_page(req: Request):
     return render("miniapp.html")
 
 
+async def tg_link(req: Request):
+    """Постоянные ссылки бренда: /tg/chat, /tg/news, /tg/support, /tg/bot, /tg/all."""
+    key = req.path_params["key"]
+    if key not in links.KEYS:
+        return RedirectResponse(config.SITE_URL, 302)
+    return RedirectResponse(links.get(key), 302)
+
+
 async def health(req: Request):
     return PlainTextResponse("ok")
 
@@ -436,6 +445,7 @@ async def lifespan(app):
 routes = [
     Route("/", index),
     Route("/health", health),
+    Route("/tg/{key}", tg_link),
     # API
     Route("/v1/sync", v1_sync),
     Route("/v1/account", v1_account),

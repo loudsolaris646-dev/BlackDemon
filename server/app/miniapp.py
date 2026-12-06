@@ -15,7 +15,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import config, db, remna, service
+from . import links, config, db, remna, service
 
 
 def verify_init_data(raw: str, max_age: int = 86400) -> dict | None:
@@ -91,7 +91,8 @@ async def me(req: Request):
         "version": f"{latest.get('versionName', '—')} · сборка {latest.get('versionCode', '—')}" if latest else "—",
         "plans": plans,
         "topups": [{"sum": s, "ym": service.ym_link(f"t:{pid}:{secrets.token_hex(3)}", s, "BlackDemon · баланс")} for s in (100, 300, 500, 1000)],
-        "support": config.SUPPORT_URL,
+        "support": links.get("support"),
+        "community": links.get("chat"), "news": links.get("news"),
     })
 
 
