@@ -2,19 +2,58 @@
 	"admin/blackdemon": {
 		"title": "BlackDemon",
 		"order": 1,
-		"action": { "type": "firstchild" },
-		"depends": { "acl": [ "luci-app-blackdemon" ] }
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-blackdemon"
+			]
+		}
 	},
 	"admin/blackdemon/vpn": {
 		"title": "VPN и подписка",
 		"order": 1,
-		"action": { "type": "view", "path": "blackdemon/main" },
-		"depends": { "acl": [ "luci-app-blackdemon" ], "uci": { "blackdemon": true } }
+		"action": {
+			"type": "view",
+			"path": "blackdemon/main"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-blackdemon"
+			],
+			"uci": {
+				"blackdemon": true
+			}
+		}
 	},
 	"admin/blackdemon/setup": {
 		"title": "Мастер настройки",
+		"order": 3,
+		"action": {
+			"type": "view",
+			"path": "blackdemon/setup"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-blackdemon"
+			]
+		}
+	},
+	"admin/blackdemon/firmware": {
+		"title": "Прошивка",
 		"order": 2,
-		"action": { "type": "view", "path": "blackdemon/setup" },
-		"depends": { "acl": [ "luci-app-blackdemon" ] }
+		"action": {
+			"type": "view",
+			"path": "blackdemon/firmware"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-blackdemon"
+			],
+			"uci": {
+				"blackdemon": true
+			}
+		}
 	}
 }

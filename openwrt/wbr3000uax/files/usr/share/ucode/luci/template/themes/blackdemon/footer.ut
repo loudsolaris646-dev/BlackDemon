@@ -1,7 +1,8 @@
 		{% if (!blank_page): %}
 		<footer>
 			<span>
-				<b class="bd-foot">BlackDemon Router</b> ·
+				{% let bdrel = {}; for (let l in split(readfile('/etc/blackdemon_release') || '', '\n')) { let m = match(l, /^([A-Z]+)='?([^']*)'?$/); if (m) bdrel[m[1]] = m[2]; } %}
+				<b class="bd-foot">BlackDemon Router</b>{% if (bdrel.BUILD): %} · <a href="{{ dispatcher.build_url('admin/blackdemon/firmware') }}">сборка {{ bdrel.BUILD }}</a>{% endif %} ·
 				<a href="https://t.me/BlackDemonkvn_bot" target="_blank" rel="noreferrer">Подписка</a> ·
 				<a href="https://blackdemon.online" target="_blank" rel="noreferrer">blackdemon.online</a> ·
 				<a href="https://blackdemon.online/tg/chat" target="_blank" rel="noreferrer">Сообщество</a> ·

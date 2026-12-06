@@ -43,6 +43,9 @@ async def main():
             await page.goto(BASE + "/admin/blackdemon/vpn", wait_until="networkidle")
             await page.wait_for_timeout(2500)
             await page.screenshot(path=f"{OUT}/router-blackdemon-{name}.png", full_page=True)
+            await page.goto(BASE + "/admin/blackdemon/firmware", wait_until="networkidle")
+            await page.wait_for_timeout(4000)
+            await page.screenshot(path=f"{OUT}/router-firmware-{name}.png", full_page=True)
             if name == "desktop":
                 await page.goto(BASE + "/admin/status/overview", wait_until="networkidle")
                 await page.wait_for_timeout(2500)

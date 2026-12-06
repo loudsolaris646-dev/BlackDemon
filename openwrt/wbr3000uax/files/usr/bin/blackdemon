@@ -121,9 +121,12 @@ case "$1" in
 		;;
 	fw-update) fw_update ;;
 	fw-cron)
+		# проверка — несколько раз в сутки; установка (если включено автообновление) — только ночью, 3:00–5:59
 		out=$(fw_check) || exit 0
 		echo "$out" | grep -q '"available":1' || exit 0
-		if [ "$(get fw_auto)" = "1" ]; then fw_update; else log "Доступна новая прошивка BlackDemon — «BlackDemon VPN → Прошивка»."; fi
+		h=$(date +%H)
+		if [ "$(get fw_auto)" = "1" ] && [ "$h" -ge 3 ] && [ "$h" -lt 6 ]; then fw_update
+		else log "Доступна новая прошивка BlackDemon — «BlackDemon → Прошивка»."; fi
 		;;
 	cron)
 		[ "$(get auto_update)" = "1" ] && [ "$(get enabled)" = "1" ] || exit 0
@@ -145,8 +148,11 @@ case "$1" in
 		;;
 	status)
 		run=0; pidof xray >/dev/null && run=1
-		printf '{"running":%s,"enabled":"%s","servers":"%s","last_update":"%s","hwid":"%s"}\n' \
-			"$run" "$(get enabled)" "$(get servers)" "$(get last_update)" "$(hwid)"
+		BUILD=0; VARIANT=; OPENWRT=; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release
+		xv=$(xray version 2>/dev/null | head -1 | cut -d' ' -f2)
+		printf '{"running":%s,"enabled":"%s","servers":"%s","last_update":"%s","hwid":"%s","build":%s,"variant":"%s","openwrt":"%s","xray":"%s","fw_auto":"%s","fw_latest":"%s","fw_checked":"%s"}\n' \
+			"$run" "$(get enabled)" "$(get servers)" "$(get last_update)" "$(hwid)" "${BUILD:-0}" "${VARIANT:-$(fw_variant)}" \
+			"$OPENWRT" "$xv" "$(get fw_auto)" "$(get fw_latest)" "$(get fw_checked)"
 		;;
 	*) echo "Использование: blackdemon update|cron|watchdog|off|status|fw-check|fw-update|selftest"; exit 1 ;;
 esac
