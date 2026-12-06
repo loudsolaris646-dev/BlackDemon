@@ -15,7 +15,8 @@ var LINKS = [
 	['📡', 'Раздел «Роутер Gate»', 'https://blackdemon.online/tg/router'],
 	['📣', 'Новости', 'https://blackdemon.online/tg/news'],
 	['💬', 'Поддержка', 'https://t.me/blackdemon_support2'],
-	['⬇️', 'Приложение для Android', 'https://github.com/loudsolaris646-dev/BlackDemon/releases/download/app-latest/BlackDemon.apk']
+	['⬇️', 'Приложение для Android', 'https://app.blackdemon.online/downloads/blackdemon-latest.apk'],
+	['🛠', 'Обновления прошивки', 'https://router.blackdemon.online']
 ];
 
 var CSS = '' +
@@ -35,7 +36,8 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			uci.load('blackdemon'),
-			L.resolveDefault(fs.exec('/usr/bin/blackdemon', ['status']), {})
+			L.resolveDefault(fs.exec('/usr/bin/blackdemon', ['status']), {}),
+			L.resolveDefault(fs.exec('/usr/bin/blackdemon', ['fw-check']), {})
 		]);
 	},
 
@@ -48,15 +50,16 @@ return view.extend({
 	},
 
 	render: function(data) {
-		var st = {};
+		var st = {}, fw = {};
 		try { st = JSON.parse((data[1] && data[1].stdout) || '{}'); } catch (e) {}
+		try { fw = JSON.parse((data[2] && data[2].stdout) || '{}'); } catch (e) {}
 		var self = this;
 		var on = st.running == 1;
 
 		var hero = E('div', { 'class': 'bd-hero' }, [
 			E('img', { src: '/luci-static/blackdemon/demon.png' }),
 			E('div', {}, [
-				E('div', { 'class': 'bd-t' }, ['BLACK', E('b', {}, 'DEMON')]),
+				E('div', { 'class': 'bd-t', style: 'font-family:Unbounded,Inter,sans-serif' }, 'BlackDemon'),
 				E('div', { 'class': 'bd-s' }, 'SHADOW NETWORK · ROUTER')
 			]),
 			E('div', { 'class': 'bd-st' }, [
@@ -101,12 +104,35 @@ return view.extend({
 		o.inputstyle = 'reset';
 		o.onclick = function() { return self.run('off'); };
 
+		// ── прошивка: обновления только с router.blackdemon.online
+		o = s.option(form.Flag, 'fw_auto', 'Автообновление прошивки',
+			'Раз в сутки (ночью) роутер проверяет router.blackdemon.online и сам ставит новую версию. Настройки и подписка сохраняются.');
+		o.default = '0';
+
+		var fwText = fw.error ? fw.error :
+			('Установлена сборка ' + (fw.current || '—') + ' (' + (fw.variant || '—') + ')' +
+			 (fw.available == 1 ? ' · доступна сборка ' + fw.latest : ' · это последняя версия'));
+		var fwBox = E('div', { 'class': 'bd-hero', style: 'margin-top:16px' }, [
+			E('div', {}, [
+				E('div', { style: 'font-weight:700;color:#eee' }, 'Прошивка BlackDemon'),
+				E('div', { style: 'color:#a9a4aa;margin-top:4px' }, fwText),
+				E('div', { style: 'color:#777;font-size:12px;margin-top:4px' }, 'Сервер обновлений: router.blackdemon.online')
+			]),
+			E('div', { style: 'margin-left:auto' }, [
+				E('button', { 'class': 'btn cbi-button cbi-button-' + (fw.available == 1 ? 'apply' : 'neutral'),
+					click: function() {
+						if (!confirm('Установить новую прошивку? Роутер перезагрузится (около 3 минут), настройки сохранятся.')) return;
+						return self.run('fw-update');
+					}, disabled: fw.available == 1 ? null : true }, fw.available == 1 ? 'Обновить прошивку' : 'Обновлений нет')
+			])
+		]);
+
 		var links = E('div', { 'class': 'bd-links' }, LINKS.map(function(l) {
 			return E('a', { href: l[2], target: '_blank', rel: 'noopener' }, [l[0] + ' ', E('b', {}, l[1])]);
 		}));
 
 		return m.render().then(function(node) {
-			return E([], [E('style', {}, CSS), hero, node,
+			return E([], [E('style', {}, CSS), hero, node, fwBox,
 				E('h3', {}, 'BlackDemon'), links,
 				E('p', { style: 'color:#888;font-size:12px' },
 					'Тонкие настройки маршрутизации — в разделе «Службы → Podkop». ID роутера для лимита устройств: ' + (st.hwid || '—'))]);

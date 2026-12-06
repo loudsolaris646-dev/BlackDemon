@@ -4,10 +4,13 @@
 #   blackdemon cron     — то же, если включено автообновление и подошёл интервал
 #   blackdemon status   — состояние в JSON (для веб-интерфейса)
 #   blackdemon off      — выключить VPN на роутере
+#   blackdemon fw-check — есть ли новая прошивка на router.blackdemon.online (JSON)
+#   blackdemon fw-update — скачать, проверить SHA-256 и установить новую прошивку (настройки сохраняются)
 #   blackdemon watchdog — сторож: VPN включён, а ядро упало — перезапускаем (раз в 5 мин из cron;
 #                         живой сервер при сбое выбирает сам urltest Podkop)
 
 SUB_HOST="https://sub.layersync.online"
+FW_HOST="https://router.blackdemon.online"
 TAG="blackdemon"
 
 log() { logger -t "$TAG" "$*"; echo "$*"; }
@@ -65,8 +68,45 @@ update() {
 	rm -f "$raw"
 }
 
+# ── прошивка: обновления только с router.blackdemon.online ──
+fw_variant() { case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in *ubootmod*) echo ubootmod ;; *) echo stock ;; esac; }
+fw_current() { BUILD=0; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release; echo "${BUILD:-0}"; }
+
+fw_check() {
+	v=$(fw_variant); cur=$(fw_current)
+	if ! curl -fsSL --max-time 20 -o /tmp/bd_fw.json "$FW_HOST/latest.json"; then
+		printf '{"current":%s,"variant":"%s","error":"Нет связи с router.blackdemon.online"}\n' "$cur" "$v"; return 1
+	fi
+	latest=$(jsonfilter -i /tmp/bd_fw.json -e '@.build' 2>/dev/null); latest=${latest:-0}
+	file=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.file" 2>/dev/null)
+	avail=0; [ -n "$file" ] && [ "$latest" -gt "$cur" ] 2>/dev/null && avail=1
+	uci set blackdemon.main.fw_latest="$latest"; uci set blackdemon.main.fw_checked="$(date '+%d.%m.%Y %H:%M')"; uci commit blackdemon
+	printf '{"current":%s,"latest":%s,"variant":"%s","available":%s}\n' "$cur" "$latest" "$v" "$avail"
+}
+
+fw_update() {
+	out=$(fw_check) || { log "Сервер обновлений router.blackdemon.online недоступен — попробуйте позже."; return 1; }
+	echo "$out" | grep -q '"available":1' || { log "Установлена последняя версия прошивки (сборка $(fw_current))."; return 0; }
+	v=$(fw_variant)
+	url=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.url"); sha=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.sha256")
+	[ -n "$url" ] && [ -n "$sha" ] || { log "На сервере нет прошивки для варианта $v."; return 1; }
+	log "Скачиваем прошивку ($v)…"
+	curl -fsSL --max-time 900 -o /tmp/bd_fw.img "$url" || { log "Не удалось скачать прошивку."; rm -f /tmp/bd_fw.img; return 1; }
+	[ "$(sha256sum /tmp/bd_fw.img | cut -d' ' -f1)" = "$sha" ] || { log "Контрольная сумма не совпала — установка отменена."; rm -f /tmp/bd_fw.img; return 1; }
+	sysupgrade -T /tmp/bd_fw.img >/dev/null 2>&1 || { log "Прошивка не подходит этому роутеру — установка отменена."; rm -f /tmp/bd_fw.img; return 1; }
+	log "Прошивка проверена. Устанавливаем — роутер перезагрузится примерно через 3 минуты, настройки и подписка сохранятся."
+	( sleep 3; sysupgrade /tmp/bd_fw.img ) >/dev/null 2>&1 &
+}
+
 case "$1" in
 	update) update "$2" ;;
+	fw-check) fw_check ;;
+	fw-update) fw_update ;;
+	fw-cron)
+		out=$(fw_check) || exit 0
+		echo "$out" | grep -q '"available":1' || exit 0
+		if [ "$(get fw_auto)" = "1" ]; then fw_update; else log "Доступна новая прошивка BlackDemon — «BlackDemon VPN → Прошивка»."; fi
+		;;
 	cron)
 		[ "$(get auto_update)" = "1" ] && [ "$(get enabled)" = "1" ] || exit 0
 		h=$(get interval); h=${h:-6}
@@ -90,5 +130,5 @@ case "$1" in
 		printf '{"running":%s,"enabled":"%s","servers":"%s","last_update":"%s","hwid":"%s"}\n' \
 			"$run" "$(get enabled)" "$(get servers)" "$(get last_update)" "$(hwid)"
 		;;
-	*) echo "Использование: blackdemon update|cron|watchdog|off|status"; exit 1 ;;
+	*) echo "Использование: blackdemon update|cron|watchdog|off|status|fw-check|fw-update"; exit 1 ;;
 esac

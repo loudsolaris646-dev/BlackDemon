@@ -1,0 +1,10 @@
+#!/bin/sh
+# BlackDemon: обновления только со своего сервера router.blackdemon.online.
+# Пакеты OpenWrt — через наш домен (прокси), сервер «Attended Sysupgrade» OpenWrt не используется.
+for f in /etc/apk/repositories.d/distfeeds.list /etc/apk/repositories /etc/opkg/distfeeds.conf; do
+	[ -f "$f" ] && sed -i 's|https\?://downloads\.openwrt\.org|https://router.blackdemon.online/openwrt|g' "$f"
+done
+rm -f /etc/config/attendedsysupgrade
+uci -q get blackdemon.main.fw_auto >/dev/null || { uci set blackdemon.main.fw_auto='0'; uci commit blackdemon; }
+grep -q 'blackdemon fw-cron' /etc/crontabs/root 2>/dev/null || echo '43 4 * * * /usr/bin/blackdemon fw-cron' >> /etc/crontabs/root
+exit 0

@@ -32,6 +32,13 @@
 Аварийное восстановление — TFTP + официальный `openwrt-<версия>-mediatek-filogic-cudy_wbr3000uax-v1-initramfs-kernel.bin`
 (https://downloads.openwrt.org/releases/ → targets/mediatek/filogic) по инструкции OpenWrt для Cudy WR3000-серии.
 
+## Обновления прошивки
+Роутер не связан с серверами обновлений OpenWrt: «Attended Sysupgrade» и owut убраны.
+- Прошивка обновляется только с **router.blackdemon.online** (наш VDS): «BlackDemon VPN → Прошивка» → «Обновить прошивку»,
+  или галочка «Автообновление прошивки» (проверка раз в сутки ночью). По SSH: `blackdemon fw-check`, `blackdemon fw-update`.
+- Перед установкой роутер проверяет SHA-256 и совместимость образа (`sysupgrade -T`); настройки, Wi-Fi и подписка сохраняются.
+- Пакеты OpenWrt («Система → Программное обеспечение») тоже идут через наш домен: `https://router.blackdemon.online/openwrt/…`.
+
 ## Первоначальная настройка
 При первом входе на http://192.168.1.1 открывается **мастер настройки**: пароль администратора → подключение к интернету
 (автоматически / PPPoE / статический IP) → имя и пароль Wi-Fi → ссылка подписки VPN. Позже он доступен в «BlackDemon → Мастер настройки».

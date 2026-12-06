@@ -19,6 +19,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OUT: ${{ github.workspace }}/out
+          BUILD_ID: ${{ github.run_number }}
         run: openwrt/wbr3000uax/build.sh
       - name: Публикация
         env:
@@ -31,9 +32,10 @@ jobs:
           Ошибка «Device … not supported» — выбран не тот вариант, принудительно не прошивать.
           Уже OpenWrt: Система → Резервная копия/прошивка → прошить нужный файл (без сохранения настроек).
           Со стоковой прошивки Cudy: сначала промежуточная OpenWrt от Cudy (https://www.cudy.com/blogs/faq/openwrt-software-download, папка WBR3000UAX), затем sysupgrade.bin.
+          Дальше роутер обновляется сам с router.blackdemon.online («BlackDemon VPN → Прошивка»).
           После прошивки: http://192.168.1.1 → мастер настройки → ссылка подписки из @BlackDemonkvn_bot.
           Wi-Fi: BlackDemon / BlackDemon-5G, пароль blackdemon."
           # прошивка для Xiaomi AX3600 больше не актуальна — убираем её релиз
           gh release delete router-ax3600 -y --cleanup-tag 2>/dev/null || true
           gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" out/BlackDemon-* out/sha256sums.txt --title "BlackDemon Router · Cudy WBR3000UAX" --notes "$NOTES" --target "$GITHUB_SHA"
+          gh release create "$TAG" out/BlackDemon-* out/sha256sums.txt out/router.json --title "BlackDemon Router · Cudy WBR3000UAX" --notes "$NOTES" --target "$GITHUB_SHA"
