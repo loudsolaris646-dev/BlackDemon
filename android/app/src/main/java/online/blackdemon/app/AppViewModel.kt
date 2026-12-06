@@ -303,7 +303,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 delay(30_000)
-                if (connected && !foreground && !healing) onHealth(Latency.realDelay() != null)
+                if (connected && !foreground && !healing) onHealth(tunnelAlive())
             }
         }
     }
@@ -795,7 +795,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (connected && selected in groups) {
                 val rd = Latency.realDelay()
                 if (rd != null) p[selected] = rd
-                onHealth(rd != null)
+                onHealth(rd != null || tunnelAlive())
             }
             pings = p
             monitorCountries()
@@ -871,14 +871,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         verifyJob?.cancel()
         verifyJob = viewModelScope.launch {
             delay(4_000)
-            if (!connected || Latency.realDelay() != null) return@launch
+            if (!connected || tunnelAlive()) return@launch
             delay(4_000)
-            if (!connected || Latency.realDelay() != null) return@launch
+            if (!connected || tunnelAlive()) return@launch
             healNow("Сервер не пропускает трафик — подбираем рабочий…")
         }
     }
 
     private var healing = false
+    private var aliveRx = -1L
+
+    /**
+     * Идёт ли трафик через туннель. Переподключение рвёт загрузки (Chrome пишет «VPN может быть включён»),
+     * поэтому «мёртвым» считаем туннель только если не прошли ОБЕ проверки (ядро и второй адрес через прокси)
+     * и при этом через приложение не прокачалось заметного трафика.
+     */
+    private suspend fun tunnelAlive(): Boolean {
+        val rx = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid())
+        val flowing = aliveRx >= 0 && rx - aliveRx > 2L * 1024 * 1024
+        aliveRx = rx
+        if (flowing) return true
+        if (Latency.realDelay() != null) return true
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                online.blackdemon.app.core.LocalProxy.client(6_000)
+                    .newCall(okhttp3.Request.Builder().url("http://cp.cloudflare.com/generate_204").build())
+                    .execute().use { it.code in 200..399 }
+            }.getOrDefault(false)
+        }
+    }
 
     /** Немедленное лечение: свежая проверка всех протоколов в этой сети и переподключение на лучший. */
     private suspend fun healNow(text: String) {
@@ -903,7 +924,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (++healthFails < 3) return
         healthFails = 0
-        if (System.currentTimeMillis() - lastHealRestart < 120_000) return
+        if (System.currentTimeMillis() - lastHealRestart < 300_000) return
         lastHealRestart = System.currentTimeMillis()
         healNotified = true
         viewModelScope.launch { healNow("Нет связи через VPN — переподключаемся…") }

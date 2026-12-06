@@ -216,7 +216,8 @@ class ConfigBuilder(
 
     private fun rules(): JSONArray = JSONArray().apply {
         // DNS-запросы из туннеля → встроенный DNS Xray
-        put(rule("inboundTag" to arr("socks-in"), "port" to "53", "network" to "udp", "outboundTag" to "dns-out"))
+        // DNS на адрес туннеля (10.10.14.2) — и UDP, и TCP — отвечает ядро
+        put(rule("inboundTag" to arr("socks-in"), "port" to "53", "network" to "tcp,udp", "outboundTag" to "dns-out"))
         put(rule("ip" to JSONArray(PRIVATE), "outboundTag" to "direct"))
         val mode = routing.mode
         put(rule("ip" to arr(RU_DNS), "outboundTag" to "direct"))
