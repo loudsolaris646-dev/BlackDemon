@@ -187,13 +187,29 @@ async def handle_yoomoney(f: dict) -> str:
 
 # ── уведомления в Telegram ───────────────────────────────────
 
-async def tg_call(method: str, payload: dict) -> dict | None:
+async def tg_call(method: str, payload: dict, attempts: int = 3) -> dict | None:
+    """Bot API с повторами: обрыв сети, 5xx и 429 (лимит Telegram) не роняют бота и не теряют сообщение."""
     if not config.BOT_TOKEN:
         return None
-    code, raw, _ = await request("POST", f"{config.TG_API}/bot{config.BOT_TOKEN}/{method}", json_body=payload, timeout=40)
-    try:
-        data = __import__("json").loads(raw)
-    except ValueError:
+    import asyncio as _asyncio, json as _json
+    data = None
+    for i in range(attempts):
+        try:
+            code, raw, _ = await request("POST", f"{config.TG_API}/bot{config.BOT_TOKEN}/{method}", json_body=payload,
+                                         timeout=40 if method != "getUpdates" else 45)
+        except Exception as e:  # обрыв соединения, таймаут, DNS
+            log.warning("telegram %s: сеть (%s), попытка %d/%d", method, e, i + 1, attempts)
+            await _asyncio.sleep(min(2 ** i, 10)); continue
+        try:
+            data = _json.loads(raw)
+        except ValueError:
+            data = None
+        if code == 429 or code >= 500:
+            wait = ((data or {}).get("parameters") or {}).get("retry_after") or min(2 ** i, 10)
+            log.warning("telegram %s: HTTP %s, ждём %s с", method, code, wait)
+            await _asyncio.sleep(min(float(wait), 30)); continue
+        break
+    if data is None:
         return None
     if not data.get("ok"):
         log.warning("telegram %s: %s", method, data.get("description"))
