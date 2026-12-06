@@ -98,7 +98,12 @@ def _name(u: dict) -> str:
 
 
 async def _delete(chat: int, mid: int):
-    await tg_call("deleteMessage", {"chat_id": chat, "message_id": mid})
+    r = await tg_call("deleteMessage", {"chat_id": chat, "message_id": mid})
+    if r and r.get("ok"):
+        db.ex("DELETE FROM junk WHERE chat_id=? AND msg_id=?", chat, mid)
+    else:  # сразу не вышло (нет прав, сбой) — попробует ночная уборка
+        from . import cleaner
+        cleaner.mark(chat, mid)
 
 
 async def _say_temp(chat: int, text: str, ttl: int = 60, thread: int = 0, **kw):
@@ -107,6 +112,8 @@ async def _say_temp(chat: int, text: str, ttl: int = 60, thread: int = 0, **kw):
     r = await tg_send(chat, text, **({"message_thread_id": thread} if thread else {}), **kw)
     mid = ((r or {}).get("result") or {}).get("message_id")
     if mid:
+        from . import cleaner
+        cleaner.mark(chat, mid)  # если бот перезапустится раньше таймера — уберёт ночная уборка
         async def later():
             await asyncio.sleep(ttl)
             await _delete(chat, mid)
@@ -222,6 +229,11 @@ async def on_group(m: dict):
     if cmd == "/clean" and await _is_admin(chat, frm.get("id", 0)):
         arg = text.split(maxsplit=1)[1].strip().lower() if " " in text else ""
         await _delete(chat, m["message_id"])
+        if arg in ("day", "день", "all"):
+            from . import cleaner
+            n, total = await cleaner.run(chat=chat)
+            await _say_temp(chat, f"🧹 Уборка за день: убрано {n} служебных сообщений", 10, thread)
+            return
         if arg in ("on", "off"):
             db.kv_set(f"clean:{chat}", "1" if arg == "on" else "0")
             await _say_temp(chat, "🧹 Автоуборка служебных сообщений " + ("включена" if arg == "on" else "выключена"), 15, thread)

@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS notices (
     created_at  INTEGER
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS junk (                -- служебные сообщения для ночной уборки
+    chat_id INTEGER, msg_id INTEGER, ts INTEGER, bot TEXT, PRIMARY KEY (chat_id, msg_id)
+);
 CREATE TABLE IF NOT EXISTS support_msgs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     short       TEXT,                          -- shortUuid подписки = диалог
