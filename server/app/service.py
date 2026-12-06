@@ -275,6 +275,25 @@ async def tg_upload(method: str, fields: dict, file_field: str, filename: str, c
     return data
 
 
+def sync_service_token_file():
+    """Токен служебного бота — в data/, чтобы автообновление (updater.sh) слало уведомления от его имени."""
+    f = config.DATA_DIR / "service_bot.token"
+    tok = service_token()
+    try:
+        if tok:
+            f.write_text(tok); f.chmod(0o600)
+        elif f.exists():
+            f.unlink()
+    except OSError:
+        pass
+
+
 async def tg_send(chat_id: int, text: str, **kw) -> dict | None:
+    # Служебный бот пишет только админам и в группы/каналы. Клиентам — всегда клиентский бот:
+    # служебного они не запускали, и Telegram не даст ему написать им первым.
+    if TOKEN.get() and TOKEN.get() == service_token() and isinstance(chat_id, int) and chat_id > 0 \
+            and chat_id not in config.ADMIN_IDS:
+        async with as_main():
+            return await tg_send(chat_id, text, **kw)
     return await tg_call("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
                                           "disable_web_page_preview": True, **kw})
