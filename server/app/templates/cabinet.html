@@ -72,4 +72,17 @@
   {% else %}<p style="color:var(--mut)">Пока ни одного устройства.</p>{% endfor %}
  </div>
 </div>
+<div class="glass card" style="margin-top:16px">
+  <div class="caps" style="margin-bottom:6px">Сообщество @blackdemon_hub</div>
+  <p style="color:var(--mut);margin:0 0 12px">Помощь от команды и других пользователей — по разделам.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn small" href="{{ topics.connect }}">Не подключается</a>
+    <a class="btn ghost small" href="{{ topics.plans }}">Тарифы и оплата</a>
+    <a class="btn ghost small" href="{{ topics.app }}">Приложение</a>
+    <a class="btn ghost small" href="{{ topics.router }}">Роутер Gate</a>
+    <a class="btn ghost small" href="{{ topics.reviews }}">Отзывы</a>
+    <a class="btn ghost small" href="{{ community }}">Всё сообщество</a>
+  </div>
+</div>
+
 {% endblock %}

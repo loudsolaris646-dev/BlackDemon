@@ -34,7 +34,8 @@ def render(name: str, http_status: int = 200, **ctx) -> HTMLResponse:
     base = {"site": config.SITE_URL, "api": config.API_URL, "app": config.APP_URL, "bot": config.miniapp_link(),
             "bot_ranks": config.miniapp_link("ranks"),
             "support": config.SUPPORT_URL, "latest": latest_manifest(),
-            "community": links.short("chat"), "news": links.short("news"), "folder": links.short("all")}
+            "community": links.short("chat"), "news": links.short("news"), "folder": links.short("all"),
+            "topics": {k: links.short(k) for k in links.TOPICS}}
     return HTMLResponse(jinja.get_template(name).render(**base, **ctx), status_code=http_status)
 
 
@@ -426,7 +427,7 @@ async def miniapp_page(req: Request):
 async def tg_link(req: Request):
     """Постоянные ссылки бренда: /tg/chat, /tg/news, /tg/support, /tg/bot, /tg/all."""
     key = req.path_params["key"]
-    if key not in links.KEYS:
+    if key not in links.KEYS and key not in links.TOPICS:
         return RedirectResponse(config.SITE_URL, 302)
     return RedirectResponse(links.get(key), 302)
 

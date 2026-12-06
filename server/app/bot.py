@@ -30,7 +30,10 @@ def miniapp_kb(page: str = "home", label: str = "🌑 Открыть BlackDemon"
     return {"inline_keyboard": [
         [{"text": label, "web_app": {"url": f"{MINIAPP_URL}?p={page}"}}],
         [{"text": "✈️ Прокси для Telegram", "callback_data": "tgproxy"}],
-        [{"text": "💬 Сообщество", "url": links.get("chat")}, {"text": "📢 Канал", "url": links.get("news")}],
+        *([[{"text": t, "url": links.get(k)}]] for t, k in [
+            {"ranks": ("💳 Вопросы об оплате", "plans"), "app": ("📲 Помощь с приложением", "app"),
+             "me": ("⚡ Не подключается?", "connect")}.get(page, ("⚡ Помощь с подключением", "connect"))]),
+        [{"text": "💬 Сообщество", "url": links.get("chat")}, {"text": "📢 Новости", "url": links.get("news")}],
         [{"text": "🆘 Поддержка", "url": links.get("support")}],
     ]}
 

@@ -93,6 +93,7 @@ async def me(req: Request):
         "topups": [{"sum": s, "ym": service.ym_link(f"t:{pid}:{secrets.token_hex(3)}", s, "BlackDemon · баланс")} for s in (100, 300, 500, 1000)],
         "support": links.get("support"),
         "community": links.get("chat"), "news": links.get("news"),
+        "topics": {k: links.get(k) for k in links.TOPICS},
     })
 
 

@@ -17,6 +17,18 @@ KEYS = {
     "all": "Папка «BlackDemon» (все чаты одной ссылкой)",
 }
 
+# Разделы сообщества @blackdemon_hub: ключ = ключ темы в forum.topics()
+TOPICS = {
+    "connect": "Подключение",
+    "app": "Приложение",
+    "router": "Роутер Gate",
+    "plans": "Тарифы и оплата",
+    "reviews": "Отзывы",
+    "rules": "Правила",
+    "status": "Статус серверов",
+    "talk": "Общий чат",
+}
+
 
 def get(key: str) -> str:
     v = db.kv_get(f"link:{key}", "")
@@ -28,9 +40,28 @@ def get(key: str) -> str:
         "news": news,
         "support": config.SUPPORT_URL,
         "bot": config.BOT_URL,
-        "chat": news,                       # пока группы нет — ведём в канал
-        "all": db.kv_get("link:chat", "") or news,
-    }.get(key, config.SITE_URL)
+        "chat": config.COMMUNITY_URL,
+        "all": db.kv_get("link:chat", "") or config.COMMUNITY_URL,
+    }.get(key) or topic(key)
+
+
+def topic(key: str) -> str:
+    """Ссылка на раздел сообщества: t.me/blackdemon_hub/<тема>. Раздела ещё нет — ведём в само сообщество."""
+    hub = get("chat")
+    chat = db.kv_get("forum:hub_chat", "")
+    tid = 0
+    if chat:
+        import json
+        saved = json.loads(db.kv_get(f"forum:{chat}", "{}") or "{}")
+        tid = saved.get("chat" if key == "talk" else key) or 0
+    if not tid or key not in TOPICS:
+        return hub
+    m = re.match(r"https://t\.me/([A-Za-z0-9_]{5,})/?$", hub)
+    if m:
+        return f"https://t.me/{m.group(1)}/{tid}"
+    if chat.startswith("-100"):
+        return f"https://t.me/c/{chat[4:]}/{tid}"
+    return hub
 
 
 def set_link(key: str, url: str):
