@@ -200,6 +200,29 @@ async def tg_call(method: str, payload: dict) -> dict | None:
     return data
 
 
+async def tg_upload(method: str, fields: dict, file_field: str, filename: str, content: bytes) -> dict | None:
+    """Вызов Bot API с загрузкой файла (multipart/form-data) — например, setChatPhoto."""
+    if not config.BOT_TOKEN:
+        return None
+    import json as _json, secrets as _secrets
+    b = "----bd" + _secrets.token_hex(12)
+    parts = []
+    for k, v in fields.items():
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
+                 f'Content-Type: application/octet-stream\r\n\r\n'.encode() + content + b"\r\n")
+    parts.append(f"--{b}--\r\n".encode())
+    code, raw, _ = await request("POST", f"{config.TG_API}/bot{config.BOT_TOKEN}/{method}", data=b"".join(parts),
+                                 headers={"Content-Type": f"multipart/form-data; boundary={b}"}, timeout=60)
+    try:
+        data = _json.loads(raw)
+    except ValueError:
+        return None
+    if not data.get("ok"):
+        log.warning("telegram %s: %s", method, data.get("description"))
+    return data
+
+
 async def tg_send(chat_id: int, text: str, **kw) -> dict | None:
     return await tg_call("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
                                           "disable_web_page_preview": True, **kw})

@@ -1,13 +1,19 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}BlackDemon — мир светит, тебя не видно{% endblock %}</title>
-<meta name="description" content="BlackDemon VPN: быстрый и анонимный доступ к свободному интернету.">
-<meta name="theme-color" content="#030205"><link rel="icon" href="/static/eclipse.svg">
+<title>{% block title %}BlackDemon — твой интернет без границ{% endblock %}</title>
+<meta name="description" content="BlackDemon — своя защищённая сеть: приложение, Telegram-бот и роутер. Одна подписка на телефон, компьютер и весь дом.">
+<meta name="theme-color" content="#0A0A0A">
+<meta property="og:title" content="BlackDemon — твой интернет без границ">
+<meta property="og:description" content="Одна подписка на телефон, компьютер и весь дом.">
+<meta property="og:image" content="{{ site }}/static/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/static/mask.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css"></head><body>
 <div class="wrap">
-<nav class="nav"><a class="brand" href="{{ site }}/"><img src="/static/eclipse.svg" alt="">BLACK<b>DEMON</b></a>
+<nav class="nav"><a class="brand" href="{{ site }}/"><img src="/static/mask.svg" alt="">BlackDemon</a>
 <div style="display:flex;gap:10px">{% block navbtn %}<a class="btn ghost small" href="{{ site }}/cabinet">Кабинет</a>{% endblock %}</div></nav>
 {% block body %}{% endblock %}
-<div class="foot">BlackDemon · <a href="{{ bot }}">бот</a> · <a href="{{ app }}">приложение</a> · <a href="{{ support }}">поддержка</a></div>
+<div class="foot">BlackDemon · <a href="{{ bot }}">бот</a> · <a href="{{ app }}">приложение</a> · <a href="https://t.me/blackdemon_news">новости</a> · <a href="{{ support }}">поддержка</a></div>
 </div>
 <script>function cp(t,b){navigator.clipboard.writeText(t).then(()=>{const o=b.textContent;b.textContent='Скопировано';setTimeout(()=>b.textContent=o,1500)})}</script>
 </body></html>
