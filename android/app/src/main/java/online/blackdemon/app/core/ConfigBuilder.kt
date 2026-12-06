@@ -220,6 +220,10 @@ class ConfigBuilder(
         put(rule("ip" to JSONArray(PRIVATE), "outboundTag" to "direct"))
         val mode = routing.mode
         put(rule("ip" to arr(RU_DNS), "outboundTag" to "direct"))
+        // IPv6-адрес (браузер узнал его сам, через свой DNS) напрямую не отправляем: в мобильных сетях
+        // IPv6 часто нет, и прямое соединение сразу сбрасывается (ERR_CONNECTION_RESET на российских сайтах).
+        // Через сервер IPv6 работает.
+        put(rule("ip" to arr("::/0"), "balancerTag" to "best"))
         // зарубежный DoH — только через VPN
         put(rule("ip" to arr("1.1.1.1", "8.8.8.8"), "balancerTag" to "best"))
         // свои правила пользователя — важнее всего остального

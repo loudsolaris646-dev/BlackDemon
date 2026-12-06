@@ -182,7 +182,9 @@ class XrayVpnService : VpnService() {
                 .addAddress("fd66:6c65:7663::1", 126)
                 .addRoute("0.0.0.0", 0)
                 .addRoute("::", 0)            // IPv6 тоже в туннель — без утечек
-                .addDnsServer("1.1.1.1")
+                // DNS — внутренний адрес туннеля: запросы перехватывает ядро и отвечает только IPv4.
+                // С 1.1.1.1 Chrome сам включал свой DoH, получал IPv6 и ломал прямые российские сайты.
+                .addDnsServer("10.10.14.2")
                 .addDisallowedApplication(packageName)
             getSharedPreferences("vpn", MODE_PRIVATE).getStringSet("bypass", emptySet()).orEmpty()
                 .filter { it != packageName }

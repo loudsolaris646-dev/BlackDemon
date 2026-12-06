@@ -92,6 +92,8 @@ class SingBoxConfig(private val b: ConfigBuilder, ruleSetDir: String? = null) {
         put(JSONObject().put("port", 53).put("action", "hijack-dns"))
         put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
         put(JSONObject().put("ip_cidr", arr(listOf(ConfigBuilder.RU_DNS))).put("outbound", "direct"))
+        // IPv6 напрямую в мобильной сети часто не работает — такие соединения через сервер
+        put(JSONObject().put("ip_cidr", arr(listOf("::/0"))).put("outbound", "best"))
         put(JSONObject().put("ip_cidr", arr(listOf("1.1.1.1", "8.8.8.8"))).put("outbound", "best"))
         val r = b.routing
         if (r.proxyDomains.isNotEmpty()) put(JSONObject().put("domain_suffix", arr(r.proxyDomains)).put("outbound", "best"))
