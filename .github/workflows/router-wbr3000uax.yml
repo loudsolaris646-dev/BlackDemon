@@ -27,7 +27,9 @@ jobs:
           TAG=router-wbr3000uax
           . out/versions.txt
           NOTES="BlackDemon Router для Cudy WBR3000UAX v1 (OpenWrt $openwrt, Podkop $podkop, sing-box $sing_box).
-          Уже OpenWrt: Система → Резервная копия/прошивка → прошить BlackDemon-…-sysupgrade.bin (без сохранения настроек).
+          Два варианта: ubootmod (sysupgrade.itb) — если на роутере OpenWrt U-Boot layout; stock (sysupgrade.bin) — после промежуточной прошивки Cudy.
+          Ошибка «Device … not supported» — выбран не тот вариант, принудительно не прошивать.
+          Уже OpenWrt: Система → Резервная копия/прошивка → прошить нужный файл (без сохранения настроек).
           Со стоковой прошивки Cudy: сначала промежуточная OpenWrt от Cudy (https://www.cudy.com/blogs/faq/openwrt-software-download, папка WBR3000UAX), затем sysupgrade.bin.
           После прошивки: http://192.168.1.1 → мастер настройки → ссылка подписки из @BlackDemonkvn_bot.
           Wi-Fi: BlackDemon / BlackDemon-5G, пароль blackdemon."

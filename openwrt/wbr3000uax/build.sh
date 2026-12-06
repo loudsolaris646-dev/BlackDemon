@@ -5,7 +5,10 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$HERE/out}
 TARGET=${TARGET:-mediatek/filogic}
-PROFILE=${PROFILE:-cudy_wbr3000uax-v1}
+# Два варианта разметки: заводской загрузчик (после промежуточной прошивки Cudy) и ubootmod (OpenWrt U-Boot).
+# Какой стоит на роутере, видно в «Система → Обзор» или по ошибке sysupgrade («Device cudy,wbr3000uax-v1-ubootmod …»).
+PROFILES=${PROFILES:-${PROFILE:-cudy_wbr3000uax-v1 cudy_wbr3000uax-v1-ubootmod}}
+PROFILE=${PROFILES%% *}
 SB_ARCH=${SB_ARCH:-arm64}
 SB_VER=${SB_VER:-1.12.25}
 NAME=${NAME:-WBR3000UAX}
@@ -22,7 +25,9 @@ cd "$IB"
 if [ "$PROFILE" != generic ]; then
 	make info > ../ib-info.txt
 	grep -iE '^[a-z0-9_.-]*wbr3000[a-z0-9_.-]*:$' ../ib-info.txt || true
-	grep -qE "^$PROFILE:$" ../ib-info.txt || { echo "::error::Профиль $PROFILE не найден в OpenWrt $V"; exit 1; }
+	for P in $PROFILES; do
+		grep -qE "^$P:$" ../ib-info.txt || { echo "::error::Профиль $P не найден в OpenWrt $V"; exit 1; }
+	done
 fi
 
 # Podkop (без изменений) — последние пакеты для OpenWrt 25.12 (apk)
@@ -60,21 +65,22 @@ install -Dm755 "sing-box-$SB_VER-linux-$SB_ARCH/sing-box" files/usr/bin/sing-box
 
 PKGS="luci luci-ssl luci-theme-bootstrap luci-i18n-base-ru luci-i18n-firewall-ru luci-i18n-package-manager-ru \
  sing-box curl jq kmod-nft-tproxy coreutils-base64 bind-dig ca-bundle $EXTRA"
-make image PROFILE="$PROFILE" PACKAGES="$PKGS" FILES=files EXTRA_IMAGE_NAME=blackdemon
-
-# Результат: понятные имена
-cd "bin/targets/$TARGET"
-ls -la
 # предпросмотр в QEMU (x86): тот же интерфейс, другая платформа
-if [ "$PROFILE" = generic ]; then cp *generic-squashfs-combined.img.gz "$OUT/preview-x86.img.gz"; exit 0; fi
-for f in *"$PROFILE"*; do
-	case "$f" in
-		*squashfs-sysupgrade*) n="BlackDemon-Router-$NAME-$V-sysupgrade.bin" ;;
-		*initramfs-kernel*) n="BlackDemon-Router-$NAME-$V-initramfs-kernel.bin" ;;
-		*) continue ;;
-	esac
-	cp "$f" "$OUT/$n"
+if [ "$PROFILE" = generic ]; then
+	make image PROFILE=generic PACKAGES="$PKGS" FILES=files EXTRA_IMAGE_NAME=blackdemon
+	cp bin/targets/$TARGET/*generic-squashfs-combined.img.gz "$OUT/preview-x86.img.gz"; exit 0
+fi
+
+for P in $PROFILES; do
+	make image PROFILE="$P" PACKAGES="$PKGS" FILES=files EXTRA_IMAGE_NAME=blackdemon
+	case "$P" in *ubootmod*) VAR="ubootmod" ;; *) VAR="stock" ;; esac
+	# файлы именно этого профиля: у заводского варианта в имени нет «-ubootmod»
+	for f in bin/targets/$TARGET/*-"$P"-squashfs-sysupgrade.*; do
+		[ -f "$f" ] || continue
+		ext="${f##*.}"
+		cp "$f" "$OUT/BlackDemon-Router-$NAME-$VAR-$V-sysupgrade.$ext"
+	done
+	ls "$OUT"/BlackDemon-Router-$NAME-$VAR-* >/dev/null || { echo "::error::нет sysupgrade для $P"; ls bin/targets/$TARGET; exit 1; }
 done
-ls "$OUT"/BlackDemon-*sysupgrade* >/dev/null || { echo "::error::sysupgrade-образ не собран"; exit 1; }
 cd "$OUT" && sha256sum BlackDemon-* > sha256sums.txt && cat sha256sums.txt
 echo "openwrt=$V" > "$OUT/versions.txt"; echo "podkop=$PODKOP_VER" >> "$OUT/versions.txt"; echo "sing_box=$SB_VER" >> "$OUT/versions.txt"

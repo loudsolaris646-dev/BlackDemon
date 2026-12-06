@@ -9,8 +9,14 @@
 - Раздел **BlackDemon VPN**: вставьте ссылку подписки из бота [@BlackDemonkvn_bot](https://t.me/BlackDemonkvn_bot) → «Обновить и включить VPN». Роутер скачает серверы, выберет лучший и пустит через VPN заблокированные ресурсы; российские сайты — напрямую. Подписка обновляется автоматически.
 - Ссылки: бот, кабинет https://app.blackdemon.online, сайт https://blackdemon.online, сообщество https://blackdemon.online/tg/chat, новости https://blackdemon.online/tg/news, поддержка https://t.me/blackdemon_support2.
 
-## Файлы
-- `BlackDemon-Router-WBR3000UAX-<версия>-sysupgrade.bin` — прошивка BlackDemon.
+## Файлы — выберите вариант под свой роутер
+- `BlackDemon-Router-WBR3000UAX-ubootmod-<версия>-sysupgrade.itb` — если на роутере OpenWrt с загрузчиком ubootmod
+  (в «Система → Обзор» модель «Cudy WBR3000UAX v1 (OpenWrt U-Boot layout)», или sysupgrade пишет `Device cudy,wbr3000uax-v1-ubootmod`).
+- `BlackDemon-Router-WBR3000UAX-stock-<версия>-sysupgrade.bin` — если OpenWrt ставился через промежуточную прошивку Cudy
+  (заводской загрузчик, устройство `cudy,wbr3000uax-v1`).
+
+Ошибка «Device … not supported by this image» значит, что выбран не тот вариант. Не прошивайте принудительно —
+разметка памяти у вариантов разная.
 
 ## Установка
 **Если на роутере уже OpenWrt:** Система → Резервная копия/прошивка → «Прошить новый образ» → `sysupgrade.bin`
