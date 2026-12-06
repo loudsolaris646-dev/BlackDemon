@@ -48,7 +48,7 @@
 	<body class="lang_{{ dispatcher.lang }} {{ entityencode(striptags(node?.title ?? ''), true) }}" data-page="{{ entityencode(join('-', ctx.request_path), true) }}">
 		{% if (!blank_page): %}
 		<header>
-			<a class="brand" href="/"><img src="{{ media }}/demon.png" alt=""><span class="bd-name">BLACK<b>DEMON</b></span><span class="bd-host">{{ striptags(boardinfo.hostname ?? '?') }}</span></a>
+			<a class="brand" href="/"><img src="{{ media }}/demon.png" alt=""><span class="bd-name">BLACK<b>DEMON</b></span><span class="bd-host">{{ (boardinfo.hostname == 'BlackDemon') ? 'ROUTER' : striptags(boardinfo.hostname ?? '?') }}</span></a>
 			<ul class="nav" id="topmenu" style="display:none"></ul>
 			<div id="indicators" class="pull-right"></div>
 		</header>
