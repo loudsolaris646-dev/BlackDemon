@@ -14,6 +14,7 @@ uci -q commit luci
 # Название системы
 BD_BUILD=$(. /etc/blackdemon_release 2>/dev/null; echo "$BUILD")
 sed -i "s/^DISTRIB_DESCRIPTION=.*/DISTRIB_DESCRIPTION='BlackDemon OS $(. /etc/openwrt_release; echo $DISTRIB_RELEASE)${BD_BUILD:+ · сборка $BD_BUILD}'/" /etc/openwrt_release
+[ -f /usr/share/ucode/luci/version.uc ] && sed -i "s/branch = '[^']*'/branch = 'BlackDemon'/" /usr/share/ucode/luci/version.uc
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="BlackDemon OS"/; s/^OPENWRT_DEVICE_MANUFACTURER=.*/OPENWRT_DEVICE_MANUFACTURER="BlackDemon"/; s|^HOME_URL=.*|HOME_URL="https://blackdemon.online"|; s|^BUG_URL=.*|BUG_URL="https://t.me/blackdemon_support2"|; s|^SUPPORT_URL=.*|SUPPORT_URL="https://blackdemon.online/tg/router"|' /usr/lib/os-release
 
 # VPN (служба blackdemon-vpn на Xray) не запускаем, пока не добавлена подписка — blackdemon update включит сам.

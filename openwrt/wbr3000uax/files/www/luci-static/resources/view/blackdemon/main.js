@@ -16,7 +16,7 @@ var LINKS = [
 	['📣', 'Новости', 'https://blackdemon.online/tg/news'],
 	['⬇️', 'Приложение для Android', 'https://app.blackdemon.online/downloads/blackdemon-latest.apk']
 ];
-var MODES = { blocked: 'Только заблокированное', all: 'Всё, кроме РФ', full: 'Весь трафик' };
+var MODES = { blocked: 'Обход блокировок', all: 'Всё, кроме РФ', full: 'Весь трафик' };
 
 var CSS = '' +
 	'.bd-hero{display:flex;align-items:center;gap:16px;padding:18px 20px;margin:0 0 16px;border-radius:18px;' +
@@ -75,7 +75,7 @@ return view.extend({
 				[E('div', { 'class': 'bdc-k' }, k), E('div', { 'class': 'bdc-v', style: 'font-size:18px' }, v), E('div', { 'class': 'bdc-s' }, sub)]);
 		}
 		var quick = E('div', { 'class': 'bdc-grid' }, [
-			tile('countries', 'Страна', cc == 'auto' ? '⚡ Авто' : bd.flag(cc) + ' ' + bd.cname(cc),
+			tile('countries', 'Страна', (cc = srv.country || cc) == 'auto' ? '⚡ Авто' : bd.flag(cc) + ' ' + bd.cname(cc),
 				(srv.servers || []).length ? 'серверов в подписке: ' + srv.servers.length : 'выбор страны'),
 			tile('routing', 'Маршрутизация', MODES[uci.get('blackdemon', 'main', 'mode') || 'blocked'], 'сайты, сервисы, устройства'),
 			tile('account', 'Подписка', !acc.has ? 'Не подключена' : (days == null ? 'Бессрочно' : (days < 0 ? 'Истекла' : days + ' ' + bd.plural(days, 'день', 'дня', 'дней'))),

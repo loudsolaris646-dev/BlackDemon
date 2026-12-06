@@ -49,8 +49,8 @@ return view.extend({
 		var tiles = E('div', { 'class': 'bdc-grid' }, [
 			E('div', { 'class': 'bdc' }, [E('div', { 'class': 'bdc-k' }, 'Тариф'),
 				E('div', { 'class': 'bdc-v' }, a.title || 'BlackDemon VPN'),
-				E('div', { 'class': 'bdc-s' }, (st.servers ? st.servers + ' ' + bd.plural(+st.servers, 'сервер', 'сервера', 'серверов') : '') +
-					(st.running == 1 ? ' · VPN работает' : ' · VPN выключен'))]),
+				E('div', { 'class': 'bdc-s' }, [st.servers ? st.servers + ' ' + bd.plural(+st.servers, 'сервер', 'сервера', 'серверов') : '',
+					st.running == 1 ? 'VPN работает' : 'VPN выключен'].filter(Boolean).join(' · '))]),
 			E('div', { 'class': 'bdc' + expCls }, [E('div', { 'class': 'bdc-k' }, 'Осталось'),
 				E('div', { 'class': 'bdc-v' }, expTitle), E('div', { 'class': 'bdc-s' }, expSub)]),
 			E('div', { 'class': 'bdc' }, [E('div', { 'class': 'bdc-k' }, 'Трафик'),

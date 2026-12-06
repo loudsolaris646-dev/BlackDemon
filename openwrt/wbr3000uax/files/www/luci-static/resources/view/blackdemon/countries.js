@@ -24,8 +24,8 @@ return view.extend({
 		var self = this;
 		var info = bd.json(data[1]);
 		var servers = info.servers || [];
-		var cur = uci.get('blackdemon', 'main', 'country') || 'auto';
-		if (info.country && info.country != cur && cur != 'auto') cur = info.country;
+		// что реально применено в подключении; если списка ещё нет — из настроек
+		var cur = info.country || uci.get('blackdemon', 'main', 'country') || 'auto';
 
 		var groups = {}, order = [];
 		servers.forEach(function(s) {

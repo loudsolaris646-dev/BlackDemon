@@ -29,7 +29,7 @@ const MENU = [
 		['network/network', 'Подключение'], ['network/dhcp', 'Адреса и DNS'], ['network/firewall', 'Защита и порты'],
 		['network/diagnostics', 'Диагностика'] ] },
 	{ id: 'status', title: 'Состояние', icon: 'status', items: [
-		['status/overview', 'Обзор и устройства'], ['status/realtime', 'Графики нагрузки'], ['status/syslog', 'Журнал'] ] },
+		['status/overview', 'Обзор и устройства'], ['status/realtime', 'Графики нагрузки'], ['status/logs', 'Журнал'], ['status/syslog', 'Журнал'] ] },
 	{ id: 'system', title: 'Система', icon: 'system', items: [
 		['system/admin', 'Пароль и доступ'], ['system/system', 'Имя и время'],
 		['system/flash', 'Резервная копия и сброс'], ['system/reboot', 'Перезагрузка'] ] },
@@ -129,7 +129,7 @@ return baseclass.extend({
 				const tag = n.parentNode && n.parentNode.nodeName;
 				if (tag == 'TEXTAREA' || tag == 'SCRIPT' || tag == 'STYLE' || tag == 'CODE' || tag == 'PRE') continue;
 				const v = t.replace(/\s*\/\s*LuCI\b.*$/, '').replace(/LuCI\s+\S+\s+branch\s*\S*/g, 'BlackDemon')
-					.replace(/OpenWrt/g, 'BlackDemon OS');
+					.replace(/OpenWrt/g, 'BlackDemon OS').replace(/(BlackDemon OS [0-9.]+)\s+r\d+-[0-9a-f]+/, '$1');
 				if (v != t) n.nodeValue = v;
 			}
 		};
