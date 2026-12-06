@@ -30,7 +30,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Help
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -337,15 +343,25 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
                 NavRow(BDIcons.Shield, "Защита и маршрутизация", "автоподключение, Kill Switch, приложения") { open(Screen.PROTECT) }
             }
 
+            // ── сообщество @blackdemon_hub: все разделы (ссылки ведут через сервер — смена группы не требует обновления)
+            Section("Сообщество @blackdemon_hub") {
+                NavRow(Icons.Outlined.Forum, "Открыть сообщество", "все разделы BlackDemon") { uri.openUri(BD.COMMUNITY_URL) }
+                NavRow(Icons.Outlined.Campaign, "Новости", "обновления, акции, гайды") { uri.openUri(BD.NEWS_URL) }
+                NavRow(Icons.Outlined.Dns, "Статус серверов", "сбои и восстановление") { uri.openUri(BD.topic("status")) }
+                NavRow(Icons.Outlined.Bolt, "Подключение", "не подключается или медленно") { uri.openUri(BD.topic("connect")) }
+                NavRow(Icons.Outlined.PhoneAndroid, "Приложение", "вопросы, идеи, ошибки") { uri.openUri(BD.topic("app")) }
+                NavRow(Icons.Outlined.Router, "Роутер Gate", "прошивка DemonOS и настройка") { uri.openUri(BD.topic("router")) }
+                NavRow(Icons.Outlined.Payments, "Тарифы и оплата", "ранги, звёзды, карта, баланс") { uri.openUri(BD.topic("plans")) }
+                NavRow(Icons.Outlined.ChatBubbleOutline, "Общий чат", "свободное общение") { uri.openUri(BD.topic("talk")) }
+                NavRow(Icons.Outlined.StarOutline, "Отзывы", "как работает у других") { uri.openUri(BD.topic("reviews")) }
+                NavRow(Icons.Outlined.Gavel, "Правила", "порядок в сообществе") { uri.openUri(BD.topic("rules")) }
+            }
+
             // ── помощь и версия
             Section("Помощь") {
                 NavRow(Icons.Outlined.SupportAgent, "Поддержка онлайн", null) { open(Screen.SUPPORT) }
                 NavRow(Icons.Outlined.DataUsage, "Диагностика и логи", "почему не подключается") { open(Screen.DIAG) }
                 NavRow(Icons.Outlined.Language, "Telegram-бот", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
-                NavRow(Icons.Outlined.Forum, "Сообщество BlackDemon", "@blackdemon_hub · разделы, помощь, отзывы") { uri.openUri(BD.COMMUNITY_URL) }
-                NavRow(Icons.Outlined.Help, "Не подключается?", "раздел «Подключение» в сообществе") { uri.openUri(BD.topic("connect")) }
-                NavRow(Icons.Outlined.Router, "Роутер Gate", "прошивка и помощь с настройкой") { uri.openUri(BD.topic("router")) }
-                NavRow(Icons.Outlined.Campaign, "Канал новостей", "обновления и статус серверов") { uri.openUri(BD.NEWS_URL) }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(20.dp), tint = BDColors.Neon)
                     Spacer(Modifier.width(12.dp))
