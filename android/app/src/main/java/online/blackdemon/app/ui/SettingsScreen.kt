@@ -135,7 +135,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
 
             // ── настройки приложения
             CabHeader("Настройки приложения")
-            AppSettings(s, vm, open, onLogout = { back?.invoke() })
+            AppSettings(s, vm, open, onLogout = { back?.invoke() }, showLogout = false)
 
             // ── баланс
             Spacer(Modifier.height(10.dp))
@@ -212,6 +212,8 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 CabDivider()
                 CabRow(Icons.Outlined.Speed, "Диагностика подключения", null, onClick = { open(Screen.DIAG) })
             }
+            LogoutButton(vm) { back?.invoke() }
+
         }
     }
 }
@@ -377,7 +379,7 @@ private fun StatTile(m: Modifier, icon: ImageVector, value: String, label: Strin
 
 /** Настройки приложения — прямо в «Профиле» (отдельной шестерёнки больше нет). */
 @Composable
-fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: () -> Unit = {}) {
+fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: () -> Unit = {}, showLogout: Boolean = true) {
     val uri = LocalUriHandler.current
     val a = s.account
     var confirm by remember { mutableStateOf(false) }
@@ -387,7 +389,7 @@ fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: 
                 ToggleRow("Всплывающие уведомления", "Новости и обновления сразу, поверх экрана", s.popups) { vm.setPopups(it) }
                 ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
                 ToggleRow("Оптимизация под сеть", "Сейчас: ${s.netProfile.label} · авто-настройка Wi-Fi / 5G / LTE / 3G", s.mobileBoost) { vm.setMobileBoost(it) }
-                NavRow(BDIcons.Shield, "Защита и маршрутизация", "белые списки, приложения") { open(Screen.PROTECT) }
+                NavRow(BDIcons.Shield, "Защита и маршрутизация", null) { open(Screen.PROTECT) }
             }
 
             // ── помощь и версия
@@ -417,7 +419,7 @@ fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: 
                 }
             }
 
-            Text(
+            if (showLogout) Text(
                 "Выйти и удалить ключ", color = BDColors.Danger.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).clickable { confirm = true }.padding(12.dp),
@@ -443,4 +445,23 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
             AppSettings(s, vm, open, onLogout = back)
         }
     }
+}
+
+
+/** «Выйти и удалить ключ» с подтверждением — внизу профиля. */
+@Composable
+private fun LogoutButton(vm: AppViewModel, onLogout: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    Text(
+        "Выйти и удалить ключ", color = BDColors.Danger.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).clickable { confirm = true }.padding(12.dp),
+    )
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Удалить ключ?") },
+        text = { Text("VPN отключится. Ключ можно снова получить в боте.") },
+        confirmButton = { TextButton(onClick = { confirm = false; onLogout(); vm.logout() }) { Text("Удалить") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
+    )
 }
