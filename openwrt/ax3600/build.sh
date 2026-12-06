@@ -24,7 +24,10 @@ jq -r '.assets[] | select(.name|endswith(".ipk")) | .browser_download_url' podko
 	curl -fsSL -o "packages/$(basename "$u")" "$u"
 done
 ls -la packages
-EXTRA=$(for f in packages/*.ipk; do basename "$f" | cut -d_ -f1; done | grep -E '^(podkop|luci-app-podkop|luci-i18n-podkop-ru)$' | sort -u | tr '\n' ' ')
+EXTRA=""
+for n in podkop luci-app-podkop luci-i18n-podkop-ru; do
+	ls packages/ | grep -qE "^${n}[-_]v?[0-9]" && EXTRA="$EXTRA $n"
+done
 echo "Podkop $PODKOP_VER: $EXTRA"
 
 # Файлы прошивки + sing-box $SB_VER (Podkop требует ≥ 1.12; в ленте OpenWrt может быть старее)
