@@ -38,13 +38,13 @@ return view.extend({
 		try { st = JSON.parse((data[1] && data[1].stdout) || '{}'); } catch (e) {}
 		try { fw = JSON.parse((data[2] && data[2].stdout) || '{}'); } catch (e) {}
 		var self = this;
-		var cur = st.build || fw.current || '—';
+		var cur = String(st.build || fw.current || '');
 		var avail = fw.available == 1;
 		var latest = fw.latest || st.fw_latest || '—';
 
 		var tiles = E('div', { 'class': 'bdf-grid' }, [
 			E('div', { 'class': 'bdf-tile' }, [E('div', { 'class': 'bdf-k' }, 'Установлена'),
-				E('div', { 'class': 'bdf-v' }, ['Сборка ' + cur, E('small', {}, 'вариант ' + (st.variant || fw.variant || '—'))])]),
+				E('div', { 'class': 'bdf-v' }, [(cur && cur != '0' ? 'Сборка ' + cur : 'Тестовая'), E('small', {}, 'вариант ' + (st.variant || fw.variant || '—'))])]),
 			E('div', { 'class': 'bdf-tile' + (avail ? ' bdf-new' : '') }, [E('div', { 'class': 'bdf-k' }, 'На сервере'),
 				E('div', { 'class': 'bdf-v' }, [fw.error ? 'нет связи' : ('Сборка ' + latest),
 					E('small', {}, fw.error ? fw.error : (avail ? 'доступно обновление' : 'у вас последняя версия'))])]),
@@ -64,7 +64,7 @@ return view.extend({
 			E('button', { 'class': 'btn cbi-button cbi-button-neutral', click: function() { return self.run('fw-check'); } }, 'Проверить сейчас')
 		]);
 
-		var m = new form.Map('blackdemon', 'Прошивка BlackDemon',
+		var m = new form.Map('blackdemon', '',
 			'Обновления приходят только с нашего сервера router.blackdemon.online. Перед установкой роутер проверяет ' +
 			'контрольную сумму и совместимость образа; настройки, Wi-Fi, пароль и подписка сохраняются.');
 		var s = m.section(form.NamedSection, 'main', 'blackdemon');

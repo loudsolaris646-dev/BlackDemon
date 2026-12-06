@@ -149,6 +149,7 @@ case "$1" in
 	status)
 		run=0; pidof xray >/dev/null && run=1
 		BUILD=0; VARIANT=; OPENWRT=; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release
+		[ -n "$OPENWRT" ] || OPENWRT=$(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_RELEASE")
 		xv=$(xray version 2>/dev/null | head -1 | cut -d' ' -f2)
 		printf '{"running":%s,"enabled":"%s","servers":"%s","last_update":"%s","hwid":"%s","build":%s,"variant":"%s","openwrt":"%s","xray":"%s","fw_auto":"%s","fw_latest":"%s","fw_checked":"%s"}\n' \
 			"$run" "$(get enabled)" "$(get servers)" "$(get last_update)" "$(hwid)" "${BUILD:-0}" "${VARIANT:-$(fw_variant)}" \

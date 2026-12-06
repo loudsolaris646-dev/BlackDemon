@@ -417,3 +417,8 @@ h1, h2, h3, .cbi-map > h2, h2[name=content], .bdw-title, .bd-login-title, .bd-t 
 	body.bd-menu-open .bd-bottom { display: none; }
 }
 @media screen and (max-width: 380px) { .bd-bottom a, .bd-bottom button { font-size: 9.5px !important; } }
+
+/* «Сохранить и применить»: выпадающая часть без тёмной плашки внутри кнопки */
+.cbi-dropdown.btn > ul, .cbi-dropdown.cbi-button > ul,
+.cbi-dropdown.btn > ul > li, .cbi-dropdown.cbi-button > ul > li { background: transparent !important; border: 0 !important; box-shadow: none !important; color: inherit !important; }
+.cbi-dropdown.btn > ul > li[display], .cbi-dropdown.cbi-button > ul > li[display] { padding-left: 0 !important; }
