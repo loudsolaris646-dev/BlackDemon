@@ -153,7 +153,7 @@ async def adapt_bot(chat: int, out: list | None = None, name: str = "BlackDemon"
 async def brand_channel(out: list) -> None:
     """Канал новостей: название, описание, аватарка и закреп-навигация с кнопками (обновляется при повторе)."""
     ch = config.NEWS_CHANNEL
-    if not ch:
+    if not ch or db.kv_get("newsmove:done") == "1":  # новости переехали в сообщество — старый канал не трогаем
         return
 
     def ok(step, r):
