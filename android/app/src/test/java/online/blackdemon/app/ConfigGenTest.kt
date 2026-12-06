@@ -5,7 +5,6 @@ import online.blackdemon.app.core.ConfigHealer
 import online.blackdemon.app.core.NodeParser
 import online.blackdemon.app.core.RouteMode
 import online.blackdemon.app.core.Routing
-import online.blackdemon.app.core.SingBoxConfig
 import online.blackdemon.app.core.SubLink
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -17,7 +16,7 @@ import java.io.File
 
 /**
  * Проверка на реальных форматах ссылок Remnawave 3.4 для нод DE/PL/CA (5 транспортов на ноду).
- * Конфиги пишутся в build/bd-configs — CI прогоняет их через настоящие `xray run -test` и `sing-box check`.
+ * Конфиги пишутся в build/bd-configs — CI прогоняет их через настоящий `xray run -test`.
  */
 class ConfigGenTest {
     private val links = javaClass.classLoader!!.getResource("remnawave-nodes.txt")!!.readText()
@@ -45,18 +44,16 @@ class ConfigGenTest {
         val x = b.build()
         assertTrue(x.contains("\"dialerProxy\":\"frag\""))
         File(out, "xray-frag.json").writeText(x)
-        File(out, "singbox-frag.json").writeText(SingBoxConfig(b, File("src/main/assets/geo").absolutePath).build()!!)
     }
 
     @Test fun buildsConfigsForEveryNetworkProfile() {
-        // автонастройка под сеть: Wi-Fi / слабый Wi-Fi / точка доступа / 5G / LTE / 3G — оба ядра принимают конфиг
+        // автонастройка под сеть: Wi-Fi / слабый Wi-Fi / точка доступа / 5G / LTE / 3G — Xray принимает конфиг
         val nodes = NodeParser.parseBody(links)
         for (p in online.blackdemon.app.data.NetProfile.entries) {
             val b = ConfigBuilder(nodes, "c-DE", p.tune.mobileLike, Routing(), geo = true, net = p.tune)
             val x = b.build()
             assertTrue(x.contains("\"handshake\":${p.tune.handshake}"))
             File(out, "xray-net-${p.name}.json").writeText(x)
-            File(out, "singbox-net-${p.name}.json").writeText(SingBoxConfig(b, File("src/main/assets/geo").absolutePath).build()!!)
             assertTrue(b.tunnelYaml(8500).contains("connect-timeout: ${p.tune.connectTimeout}"))
         }
     }
@@ -70,9 +67,6 @@ class ConfigGenTest {
             val x = b.build()
             JSONObject(x) // валидный JSON
             File(out, "xray-$g-${if (mobile) "mob" else "wifi"}-$mode.json").writeText(x)
-            val sb = SingBoxConfig(b, File("src/main/assets/geo").absolutePath).build()
-            assertNotNull("sing-box: нет серверов для $g", sb)
-            File(out, "singbox-$g-${if (mobile) "mob" else "wifi"}-$mode.json").writeText(sb!!)
             n++
         }
         assertEquals(18, n)
@@ -108,6 +102,10 @@ class ConfigGenTest {
         val outs = x.getJSONArray("outbounds")
         val before = (0 until outs.length()).count { outs.getJSONObject(it).optString("tag").startsWith("out-") }
         // 1) ошибка с тегом — уходит только этот сервер
+        // убрали запасной сервер балансировщика (out-0) — fallbackTag переназначается на оставшийся
+        val (h0, _) = ConfigHealer.heal(x.toString(), "infra/conf: failed to build outbound config with tag out-0 > bad", 0)!!
+        val fb = JSONObject(h0).getJSONObject("routing").getJSONArray("balancers").getJSONObject(0).getString("fallbackTag")
+        assertTrue("fallbackTag указывает на живой сервер", fb != "out-0" && h0.contains("\"tag\":\"$fb\""))
         val (h1, s1) = ConfigHealer.heal(x.toString(), "infra/conf: failed to build outbound config with tag out-1 > bad", 0)!!
         val o1 = JSONObject(h1).getJSONArray("outbounds")
         assertEquals(before - 1, (0 until o1.length()).count { o1.getJSONObject(it).optString("tag").startsWith("out-") })

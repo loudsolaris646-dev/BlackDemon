@@ -284,47 +284,6 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun InfoRow(
-    icon: ImageVector, label: String, value: String,
-    valueColor: Color = Color.White,
-    onCopy: (() -> Unit)? = null,
-    extra: (@Composable () -> Unit)? = null,
-) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(18.dp), tint = BDColors.Neon)
-        Spacer(Modifier.width(12.dp))
-        Text(label, color = if (value.isEmpty()) Color.White else BDColors.Text2, fontSize = 14.sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (value.isNotEmpty()) Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
-        extra?.let { Spacer(Modifier.width(12.dp)); it() }
-        onCopy?.let {
-            Spacer(Modifier.width(12.dp))
-            Icon(Icons.Outlined.ContentCopy, "Скопировать $label", Modifier.size(19.dp).clickable(onClick = it), tint = BDColors.Text2)
-        }
-    }
-}
-
-@Composable
-private fun TrafficRow(used: Long, limit: Long) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.DataUsage, null, Modifier.size(20.dp), tint = BDColors.Neon)
-            Spacer(Modifier.width(12.dp))
-            Text("Трафик", color = BDColors.Text2, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text(fmtBytes(used) + " / " + (if (limit > 0) fmtBytes(limit) else "∞"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (limit > 0) {
-            val f = (used.toFloat() / limit).coerceIn(0f, 1f)
-            Box(Modifier.padding(top = 8.dp, start = 32.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x1AFFFFFF))) {
-                Box(Modifier.fillMaxWidth(f.coerceAtLeast(0.02f)).height(5.dp).clip(RoundedCornerShape(3.dp))
-                    .background(if (f > 0.9f) BDColors.Danger else BDColors.Red))
-            }
-        }
-    }
-}
-
-@Composable
 private fun ToggleRow(title: String, sub: String, on: Boolean, set: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -357,21 +316,6 @@ private fun Pill(text: String, m: Modifier = Modifier, filled: Boolean = false, 
         contentAlignment = Alignment.Center,
     ) { Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
-
-
-@Composable
-private fun StatTile(m: Modifier, icon: ImageVector, value: String, label: String, onClick: (() -> Unit)? = null) {
-    Column(
-        m.glass(RoundedCornerShape(18.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = BDColors.Red)
-        Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp))
-        Text(label, color = BDColors.Text2, fontSize = 11.sp, maxLines = 1)
-    }
-}
-
 
 /** Настройки (⚙ рядом с колокольчиком): подключение, маршрутизация, помощь, версия, выход. */
 @Composable

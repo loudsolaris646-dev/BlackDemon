@@ -138,21 +138,15 @@ fun Wordmark(small: Boolean = false) {
                 Modifier.size(if (small) 92.dp else 132.dp),
             )
         }
-        Text(BrandName, fontSize = if (small) 22.sp else 28.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp, color = Color.White, maxLines = 1)
+        Text(BrandName, fontSize = if (small) 20.sp else 26.sp, fontWeight = FontWeight.Bold, fontFamily = Unbounded, color = Color(0xFFF2F2F2), maxLines = 1)
         Spacer(Modifier.height(10.dp))
         Text("Мир светит. Тебя не видно.", fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.Medium, color = BDColors.EmberSoft)
     }
 }
 
-/**
- * Имя бренда: BLACK белым, DEMON — алой короной; в шапке набирается с широкой разрядкой.
- */
+/** Имя бренда по брендбуку: «BlackDemon» одним словом. */
 val BrandName: androidx.compose.ui.text.AnnotatedString
-    get() = androidx.compose.ui.text.buildAnnotatedString {
-        append("BLACK")
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = BDColors.Red)); append("DEMON"); pop()
-    }
-
+    get() = androidx.compose.ui.text.AnnotatedString("BlackDemon")
 
 /** Номер «круга» римскими цифрами: 1 → I, 4 → IV. */
 fun roman(n: Int): String {
@@ -161,51 +155,12 @@ fun roman(n: Int): String {
     return sb.toString()
 }
 
-/** Пинг в реальном времени: пульсирующая точка, плавная смена значения, полоски качества. */
-@Composable
-fun PingLive(ping: Int?, measured: Boolean = true, bars: Boolean = false) {
-    if (!measured) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); return }
-    if (ping == null) { Text("недоступна", color = BDColors.Text2, fontSize = 12.sp); return }
-    val color = pingColor(ping)
-    val t = rememberInfiniteTransition(label = "live")
-    val a by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "a")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(6.dp).alpha(a).clip(CircleShape).background(color))
-        Spacer(Modifier.width(6.dp))
-        AnimatedContent(ping, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "ping") {
-            Text("$it мс", color = color, fontWeight = FontWeight.SemiBold)
-        }
-        if (bars) {
-            val level = if (ping < 150) 3 else if (ping < 350) 2 else 1
-            Spacer(Modifier.width(8.dp))
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for (b in 1..3) {
-                    Box(Modifier.width(4.dp).height((6 + b * 4).dp).clip(RoundedCornerShape(2.dp))
-                        .background(if (b <= level) color else BDColors.CardHi))
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun BDCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     Box(
         modifier.glass(RoundedCornerShape(22.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) { content() }
-}
-
-@Composable
-fun Hint(icon: ImageVector, text: String, color: Color = BDColors.Text2) {
-    Row(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = color)
-        Spacer(Modifier.width(12.dp))
-        Text(text, color = color)
-    }
 }
 
 @Composable

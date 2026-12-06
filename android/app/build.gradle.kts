@@ -83,7 +83,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
-    // Тесты: разбор подписки и генерация конфигов (CI проверяет их настоящими Xray и sing-box)
+    // Тесты: разбор подписки и генерация конфигов (CI проверяет их настоящим Xray)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     // Снимки экранов (только debug): Robolectric рисует настоящий Compose без телефона

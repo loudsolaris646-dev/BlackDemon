@@ -86,8 +86,6 @@ import online.blackdemon.app.UiState
 import online.blackdemon.app.core.groupFlag
 import online.blackdemon.app.core.groupTitle
 
-private val Panel = Color(0xFF0C0809)
-private val Edge = Color(0x33E11D2E)
 private val Soft = Color(0xFFA9A4AA)
 private val Ok = Color(0xFF2ECC71)
 
@@ -126,16 +124,12 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 val narrow = maxWidth < 340.dp
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                        Canvas(Modifier.fillMaxSize()) { drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.45f), Color.Transparent))) }
-                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.bd_demon3d), null, Modifier.size(40.dp))
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(44.dp))
                     }
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text("BLACK", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color(0xFFE9E4E6), letterSpacing = (-0.3).sp)
-                            Text("DEMON", fontSize = 18.sp, fontWeight = FontWeight.Black, color = BDColors.Red, letterSpacing = (-0.3).sp)
-                        }
-                        Text("SHADOW NETWORK", fontSize = 8.sp, color = Soft, letterSpacing = 3.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text("BlackDemon", fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Unbounded, color = Color(0xFFF2F2F2), maxLines = 1, softWrap = false)
+                        Text("SHADOW NETWORK", fontSize = 8.sp, color = BDColors.Neon, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     PremiumPill(narrow) { open(Screen.PLANS) }
                     Spacer(Modifier.width(6.dp))
@@ -413,21 +407,6 @@ private fun DrawScope.speedLine(hist: List<Long>, t: Float) {
 
 @Composable
 private fun VLine() = Box(Modifier.width(1.dp).height(44.dp).background(Color(0x22FFFFFF)))
-
-@Composable
-private fun BigTile(title: String, sub: String, m: Modifier, onClick: () -> Unit, art: @Composable () -> Unit) {
-    Column(m.demonPanel(22).clickable(onClick = onClick).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
-            Icon(BDIcons.Chevron, null, Modifier.size(18.dp), tint = Soft)
-        }
-        Text(sub, color = Soft, fontSize = 11.sp, maxLines = 1)
-        Row(Modifier.fillMaxWidth().height(46.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { art() }
-            Icon(BDIcons.Arrow, null, Modifier.size(18.dp), tint = Color.White)
-        }
-    }
-}
 
 /** Маленький переключатель-иконка для плитки White list. */
 @Composable

@@ -57,7 +57,15 @@ object ConfigHealer {
         val proxy = { o: JSONObject -> o.optString("tag").startsWith("out-") || o.optString("tag") == "proxy" }
         val drop = all.filter { proxy(it) && pred(it) }
         if (drop.isEmpty() || drop.size == all.count(proxy)) return false
-        cfg.put("outbounds", JSONArray(all.filter { it !in drop }))
+        val left = all.filter { it !in drop }
+        cfg.put("outbounds", JSONArray(left))
+        // запасной сервер балансировщика мог оказаться среди убранных — назначаем первый оставшийся,
+        // иначе до первых замеров ядра трафику некуда идти
+        val firstProxy = left.first(proxy).optString("tag")
+        val tags = left.map { it.optString("tag") }.toSet()
+        cfg.optJSONObject("routing")?.optJSONArray("balancers")?.let { bs ->
+            for (i in 0 until bs.length()) bs.optJSONObject(i)?.let { if (it.optString("fallbackTag") !in tags) it.put("fallbackTag", firstProxy) }
+        }
         return true
     }
 

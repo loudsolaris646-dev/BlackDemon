@@ -25,7 +25,7 @@ object BDColors {
     val Orange = Color(0xFFFF8A65)
     val Green = Color(0xFF2ECC71)
     val Yellow = Color(0xFFFFC542)
-    val Text2 = Color(0xFFA9A4AA)   // светлее — читаемость
+    val Text2 = Color(0xFFA9A4AA)   // вторичный текст (светлее Dust из брендбука — читаемость на солнце)
     val Glow = Brush.verticalGradient(listOf(Color(0xFFFF6A2B), Color(0xFFE11D2E)))
     val Stripe1 = Color(0xFFFF6A2B)
     val Stripe2 = Color(0xFF2A0612)
@@ -50,13 +50,22 @@ val Inter = androidx.compose.ui.text.font.FontFamily(
     androidx.compose.ui.text.font.Font(online.blackdemon.app.R.font.inter_extrabold, androidx.compose.ui.text.font.FontWeight.Black),
 )
 
+/** Unbounded — фирменный шрифт заголовков и логотипа BlackDemon (OFL). */
+val Unbounded = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(online.blackdemon.app.R.font.unbounded_semibold, androidx.compose.ui.text.font.FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(online.blackdemon.app.R.font.unbounded_bold, androidx.compose.ui.text.font.FontWeight.Bold),
+    androidx.compose.ui.text.font.Font(online.blackdemon.app.R.font.unbounded_bold, androidx.compose.ui.text.font.FontWeight.ExtraBold),
+    androidx.compose.ui.text.font.Font(online.blackdemon.app.R.font.unbounded_bold, androidx.compose.ui.text.font.FontWeight.Black),
+)
+
 private fun interTypography(): androidx.compose.material3.Typography {
     val t = androidx.compose.material3.Typography()
     fun f(s: androidx.compose.ui.text.TextStyle) = s.copy(fontFamily = Inter)
+    fun u(s: androidx.compose.ui.text.TextStyle) = s.copy(fontFamily = Unbounded)
     return t.copy(
-        displayLarge = f(t.displayLarge), displayMedium = f(t.displayMedium), displaySmall = f(t.displaySmall),
-        headlineLarge = f(t.headlineLarge), headlineMedium = f(t.headlineMedium), headlineSmall = f(t.headlineSmall),
-        titleLarge = f(t.titleLarge), titleMedium = f(t.titleMedium), titleSmall = f(t.titleSmall),
+        displayLarge = u(t.displayLarge), displayMedium = u(t.displayMedium), displaySmall = u(t.displaySmall),
+        headlineLarge = u(t.headlineLarge), headlineMedium = u(t.headlineMedium), headlineSmall = u(t.headlineSmall),
+        titleLarge = u(t.titleLarge), titleMedium = f(t.titleMedium), titleSmall = f(t.titleSmall),
         bodyLarge = f(t.bodyLarge), bodyMedium = f(t.bodyMedium), bodySmall = f(t.bodySmall),
         labelLarge = f(t.labelLarge), labelMedium = f(t.labelMedium), labelSmall = f(t.labelSmall),
     )

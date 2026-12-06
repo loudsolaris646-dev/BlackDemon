@@ -650,8 +650,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val b = builder()
         val mtu = TUN_MTU
         kotlinx.coroutines.currentCoroutineContext().ensureActive() // пользователь успел нажать «стоп»
-        val sb = runCatching { online.blackdemon.app.core.SingBoxConfig(b, ctx.filesDir.absolutePath).build() }.getOrNull()
-        XrayVpnService.start(ctx, b.build(), b.tunnelYaml(mtu), mtu, sb)
+        XrayVpnService.start(ctx, b.build(), b.tunnelYaml(mtu), mtu)
         publish()
     }
 

@@ -228,11 +228,8 @@ private fun IntroSplash() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(84.dp))
             Spacer(Modifier.height(14.dp))
-            Row {
-                Text("BLACK", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                Text("DEMON.", color = BDColors.Red, fontSize = 22.sp, fontWeight = FontWeight.Black)
-            }
-            Text("SHADOW NETWORK", color = BDColors.Red.copy(alpha = 0.8f), fontSize = 9.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
+            Text("BlackDemon", color = Color(0xFFF2F2F2), fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Unbounded)
+            Text("SHADOW NETWORK", color = BDColors.Neon, fontSize = 9.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
