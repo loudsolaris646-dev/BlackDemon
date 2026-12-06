@@ -342,8 +342,10 @@ private fun NavRow(icon: ImageVector, title: String, value: String?, onClick: ()
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(18.dp), tint = BDColors.Neon)
         Spacer(Modifier.width(12.dp))
-        Text(title, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        value?.let { Text(it, color = BDColors.Text2, fontSize = 13.sp, maxLines = 1) }
+        Text(title, color = Color.White, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+        // подпись справа не сжимает заголовок: ограничена по ширине и обрезается многоточием
+        value?.let { Text(it, color = BDColors.Text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp).widthIn(max = 150.dp)) }
         Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = BDColors.Text2)
     }
 }
@@ -385,7 +387,7 @@ fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: 
                 ToggleRow("Всплывающие уведомления", "Новости и обновления сразу, поверх экрана", s.popups) { vm.setPopups(it) }
                 ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
                 ToggleRow("Оптимизация под сеть", "Сейчас: ${s.netProfile.label} · авто-настройка Wi-Fi / 5G / LTE / 3G", s.mobileBoost) { vm.setMobileBoost(it) }
-                NavRow(BDIcons.Shield, "Защита и маршрутизация", "автоподключение, белые списки, приложения") { open(Screen.PROTECT) }
+                NavRow(BDIcons.Shield, "Защита и маршрутизация", "белые списки, приложения") { open(Screen.PROTECT) }
             }
 
             // ── помощь и версия
