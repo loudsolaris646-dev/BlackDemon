@@ -2,6 +2,8 @@ name: Router firmware preview (QEMU screenshots)
 
 on:
   workflow_dispatch:
+  push:
+    paths: [ 'openwrt/preview/**', '.github/workflows/router-preview.yml' ]
 
 permissions:
   contents: write
