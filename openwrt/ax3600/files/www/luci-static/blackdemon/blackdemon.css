@@ -339,3 +339,6 @@ header.bd-top .brand .bd-name { line-height: 1.05; align-self: end; }
 header.bd-top .brand .bd-host { padding: 0 !important; align-self: start; line-height: 1.3; font-size: 9px; }
 /* в мастере пароль задаётся первым шагом — общее предупреждение не дублируем */
 body[data-page="admin-blackdemon-setup"] #maincontent > .alert-message.warning { display: none; }
+@media screen and (max-width: 900px) {
+	#bd-side { align-self: stretch !important; height: 100vh; height: 100dvh; }
+}
