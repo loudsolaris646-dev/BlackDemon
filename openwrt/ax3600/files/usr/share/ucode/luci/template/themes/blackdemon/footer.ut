@@ -1,0 +1,16 @@
+		{% if (!blank_page): %}
+		</div>
+		<footer>
+			<span>
+				<b class="bd-foot">BlackDemon Router</b> ·
+				<a href="https://t.me/BlackDemonkvn_bot" target="_blank" rel="noreferrer">Подписка</a> ·
+				<a href="https://blackdemon.online" target="_blank" rel="noreferrer">blackdemon.online</a> ·
+				<a href="https://t.me/blackdemon_support2" target="_blank" rel="noreferrer">Поддержка</a>
+				<br><small>на базе {{ version.distname }} {{ version.distversion }} · {{ version.luciname }}</small>
+			</span>
+			<ul class="breadcrumb pull-right" id="modemenu" style="display:none"></ul>
+		</footer>
+		<script>L.require('menu-bootstrap')</script>
+		{% endif %}
+	</body>
+</html>

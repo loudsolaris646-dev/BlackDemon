@@ -7,7 +7,8 @@ uci set system.@system[0].zonename='Europe/Moscow'
 uci set system.@system[0].timezone='MSK-3'
 uci commit system
 uci -q set luci.main.lang='ru'
-uci -q set luci.main.mediaurlbase='/luci-static/bootstrap-dark'
+uci -q set luci.themes.BlackDemon='/luci-static/blackdemon'
+uci -q set luci.main.mediaurlbase='/luci-static/blackdemon'
 uci -q commit luci
 
 # Название системы

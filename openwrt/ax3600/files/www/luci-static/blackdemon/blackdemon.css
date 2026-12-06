@@ -1,0 +1,205 @@
+/* BlackDemon Router — тема LuCI в стиле проекта (поверх bootstrap). */
+
+/* ── палитра: чёрно-бордовое стекло, алые акценты ───────────── */
+:root, :root[data-darkmode="true"] {
+	--background-color-delta-l-sign: 1;
+	--background-color-h: 345;
+	--background-color-s: 28%;
+	--background-color-l: 6%;
+	--text-color-delta-l-sign: -1;
+	--text-color-h: 340;
+	--text-color-s: 6%;
+	--text-color-l: 96%;
+	--border-color-delta-l-sign: 1;
+	--border-color-h: 350;
+	--border-color-s: 45%;
+	--border-color-l: 8%;
+
+	--primary-color-high: #ff2b4a;
+	--primary-color-medium: #e01f3d;
+	--primary-color-low: #b0102a;
+	--on-primary-color: #fff;
+
+	--error-color-high-rgb: 255, 59, 92;
+	--error-color-medium: #e0284a;
+	--error-color-low: #b81737;
+
+	--success-color-high-rgb: 61, 220, 132;
+	--success-color-medium: #2fbf70;
+	--success-color-low: #229a58;
+
+	--warn-color-high: #ff9f43;
+	--warn-color-medium: #f08a2a;
+	--warn-color-low: #d9761a;
+	--on-warn-color: #1a0a0d;
+
+	--bd-red: #ff2b4a;
+	--bd-glass: linear-gradient(180deg, rgba(36, 16, 21, .78), rgba(12, 6, 8, .86));
+	--bd-edge: rgba(255, 43, 74, .38);
+	color-scheme: dark;
+}
+
+html { background: #07030a; }
+body {
+	background: #07030a url(bg.jpg) center top / cover no-repeat fixed;
+	min-height: 100vh;
+	font-family: Inter, Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+body::before {
+	content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+	background: radial-gradient(90% 60% at 50% 0%, rgba(255, 43, 74, .14), transparent 60%),
+		linear-gradient(180deg, rgba(7, 3, 10, .55), rgba(7, 3, 10, .86) 40%, rgba(7, 3, 10, .94));
+}
+a { color: #ff5a72; }
+a:hover { color: #ff8a9b; }
+
+/* ── шапка ────────────────────────────────────────────────── */
+header {
+	background: linear-gradient(180deg, rgba(26, 10, 14, .92), rgba(10, 4, 6, .9)) !important;
+	backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+	border-bottom: 1px solid var(--bd-edge);
+	box-shadow: 0 6px 24px rgba(255, 43, 74, .12), 0 1px 0 rgba(255, 255, 255, .06) inset !important;
+}
+header .brand { display: flex !important; align-items: center; gap: 10px; padding: 6px 18px !important; font-weight: 800 !important; }
+header .brand img { width: 34px; height: 34px; filter: drop-shadow(0 0 8px rgba(255, 43, 74, .8)); }
+header .brand .bd-name { font-size: 18px; letter-spacing: .5px; color: #eee; }
+header .brand .bd-name b { color: var(--bd-red); }
+header .brand .bd-host { font-size: 10px; letter-spacing: 3px; color: #a9a4aa; text-transform: uppercase; font-weight: 500; align-self: flex-end; padding-bottom: 3px; }
+header .brand:hover, header ul .active > a { background: rgba(255, 43, 74, .10) !important; }
+header a { color: #e6dfe1 !important; text-shadow: none !important; }
+header .nav > li > a:hover { color: #fff !important; background: rgba(255, 43, 74, .12) !important; }
+.dropdown-menu, header .nav .dropdown-menu {
+	background: rgba(16, 7, 10, .96) !important; border: 1px solid var(--bd-edge) !important;
+	border-radius: 14px !important; box-shadow: 0 12px 30px rgba(0, 0, 0, .6), 0 0 18px rgba(255, 43, 74, .12) !important;
+	backdrop-filter: blur(12px);
+}
+.dropdown-menu li a:hover { background: linear-gradient(90deg, rgba(255, 43, 74, .28), transparent) !important; color: #fff !important; }
+#indicators span, #indicators [data-indicator] { border-radius: 10px !important; }
+
+/* ── карточки-секции, жидкое стекло ───────────────────────── */
+#maincontent > .container, #maincontent { background: transparent !important; }
+.cbi-map > h2, h2[name=content] { color: #fff; font-weight: 800; letter-spacing: .3px; }
+.cbi-map > h2::after, h2[name=content]::after {
+	content: ""; display: block; width: 46px; height: 3px; margin-top: 6px; border-radius: 2px;
+	background: linear-gradient(90deg, var(--bd-red), transparent); box-shadow: 0 0 10px rgba(255, 43, 74, .7);
+}
+.cbi-section, .cbi-tblsection, .cbi-section-node, fieldset.cbi-section {
+	background: var(--bd-glass) !important;
+	border: 1px solid var(--bd-edge) !important;
+	border-radius: 18px !important;
+	box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 -14px 28px -18px rgba(255, 43, 74, .55) inset, 0 10px 30px rgba(0, 0, 0, .35);
+	padding: 14px 16px !important;
+	margin-bottom: 14px !important;
+}
+.cbi-section .cbi-section, .cbi-section .cbi-section-node, .cbi-section .cbi-tblsection { box-shadow: none; background: transparent !important; border-color: rgba(255, 43, 74, .18) !important; }
+.cbi-section > h3, .cbi-section legend, .cbi-section h3 { color: #fff; font-weight: 700; }
+.cbi-section-descr, .cbi-map-descr { color: #b9b1b4 !important; }
+.cbi-value-title { color: #d9d2d4 !important; }
+.cbi-value-description { color: #9b9397 !important; }
+
+/* таблицы */
+.table, table { border-color: rgba(255, 43, 74, .18) !important; }
+.table .th, .table th { color: #ff8a9b !important; font-weight: 700; border-bottom-color: rgba(255, 43, 74, .35) !important; }
+.table .tr:hover .td, .table tr:hover td { background: rgba(255, 43, 74, .06) !important; }
+.table .td, .table td { border-top-color: rgba(255, 255, 255, .05) !important; }
+
+/* вкладки */
+.tabs, .cbi-tabmenu { border-bottom: 1px solid var(--bd-edge) !important; }
+.tabs > li > a, .cbi-tabmenu > li > a { color: #cfc7ca !important; border-radius: 12px 12px 0 0 !important; }
+.tabs > li.active > a, .cbi-tabmenu > .cbi-tab > a, .tabs > li > a:hover, .cbi-tabmenu > li > a:hover {
+	color: #fff !important; background: linear-gradient(180deg, rgba(255, 43, 74, .22), rgba(255, 43, 74, .04)) !important;
+	border-color: var(--bd-edge) var(--bd-edge) transparent !important;
+}
+
+/* ── поля ввода ───────────────────────────────────────────── */
+input[type=text], input[type=password], input[type=number], input[type=email], input[type=url], input[type=search],
+input:not([type]), select, textarea, .cbi-dropdown, .cbi-input-text {
+	background: rgba(8, 3, 5, .75) !important; color: #f2eced !important;
+	border: 1px solid rgba(255, 43, 74, .32) !important; border-radius: 12px !important;
+}
+input:focus, select:focus, textarea:focus, .cbi-dropdown:focus, .cbi-dropdown[open] {
+	border-color: var(--bd-red) !important; outline: none !important;
+	box-shadow: 0 0 0 3px rgba(255, 43, 74, .22), 0 0 14px rgba(255, 43, 74, .35) !important;
+}
+.cbi-dropdown > ul, .cbi-dropdown[open] > ul.dropdown { background: rgba(16, 7, 10, .98) !important; border: 1px solid var(--bd-edge) !important; border-radius: 12px !important; }
+.cbi-dropdown > ul > li[selected], .cbi-dropdown > ul > li:hover { background: rgba(255, 43, 74, .18) !important; }
+input[type=checkbox]:checked::before, input[type=radio]:checked::before { background: var(--bd-red) !important; border-color: var(--bd-red) !important; }
+
+/* ── кнопки ───────────────────────────────────────────────── */
+.btn, button, .cbi-button, input[type=button], input[type=submit], input[type=reset] {
+	border-radius: 14px !important; font-weight: 600 !important; text-shadow: none !important;
+	background: linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02)) !important;
+	color: #f2eced !important; border: 1px solid rgba(255, 255, 255, .16) !important;
+	transition: box-shadow .15s, border-color .15s, transform .05s;
+}
+.btn:hover, button:hover, .cbi-button:hover { border-color: var(--bd-red) !important; box-shadow: 0 0 14px rgba(255, 43, 74, .35) !important; }
+.btn:active, button:active, .cbi-button:active { transform: translateY(1px); }
+.cbi-button-apply, .cbi-button-positive, .cbi-button-save, .btn.primary, .important, .cbi-page-actions .cbi-button-apply {
+	background: linear-gradient(180deg, #ff4560, #d3143a 60%, #a80d2c) !important;
+	border: 1px solid #ff6a80 !important; color: #fff !important;
+	box-shadow: 0 6px 18px rgba(255, 43, 74, .35), 0 1px 0 rgba(255, 255, 255, .35) inset !important;
+}
+.cbi-button-negative, .cbi-button-reset, .cbi-button-remove {
+	background: transparent !important; border: 1px solid rgba(255, 90, 114, .7) !important; color: #ff8a9b !important;
+}
+.cbi-button-action, .cbi-button-edit, .cbi-button-add, .cbi-button-neutral {
+	border-color: rgba(255, 43, 74, .45) !important; color: #ffb3be !important;
+}
+.cbi-page-actions {
+	background: var(--bd-glass) !important; border: 1px solid var(--bd-edge) !important; border-radius: 18px !important;
+	padding: 12px 14px !important; backdrop-filter: blur(10px);
+}
+
+/* ── уведомления, метки, прогресс ─────────────────────────── */
+.alert-message {
+	border-radius: 16px !important; border: 1px solid rgba(255, 159, 67, .55) !important; text-shadow: none !important;
+	background: linear-gradient(180deg, rgba(60, 24, 8, .92), rgba(30, 12, 6, .92)) !important; color: #ffe2c4 !important;
+}
+.alert-message.error, .alert-message.danger { border-color: rgba(255, 43, 74, .7) !important; background: linear-gradient(180deg, rgba(70, 8, 18, .92), rgba(30, 4, 10, .92)) !important; color: #ffd6dd !important; }
+.alert-message.success, .alert-message.info, .alert-message.notice { border-color: rgba(255, 43, 74, .4) !important; background: var(--bd-glass) !important; color: #eee !important; }
+.alert-message h4 { color: #fff !important; }
+.label, .zonebadge, .ifacebadge { border-radius: 10px !important; }
+.label.notice, .label.success { background: rgba(61, 220, 132, .18) !important; color: #7ff0b0 !important; }
+.cbi-progressbar { background: rgba(255, 255, 255, .06) !important; border-radius: 10px !important; border: 1px solid rgba(255, 43, 74, .25) !important; overflow: hidden; }
+.cbi-progressbar > div { background: linear-gradient(90deg, #7a0a1a, var(--bd-red), #ff6a7e) !important; box-shadow: 0 0 10px rgba(255, 43, 74, .6); }
+.spinning::before { filter: hue-rotate(140deg) saturate(2); }
+
+/* ── модальные окна и вход ────────────────────────────────── */
+#modal_overlay { background: rgba(4, 1, 3, .72) !important; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.modal {
+	background: linear-gradient(180deg, rgba(34, 13, 18, .96), rgba(10, 4, 6, .97)) !important;
+	border: 1px solid var(--bd-edge) !important; border-radius: 22px !important;
+	box-shadow: 0 0 40px rgba(255, 43, 74, .22), 0 20px 60px rgba(0, 0, 0, .7) !important;
+}
+.modal.login { max-width: 420px !important; padding: 26px 26px 22px !important; }
+.modal.login > h4 { display: none; }
+.modal.login .cbi-section, .modal.login .cbi-section-node { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+.modal.login .cbi-value { display: block; margin-bottom: 12px; }
+.modal.login .cbi-value-title { display: block; width: auto !important; text-align: left !important; padding: 0 0 6px !important; float: none !important; }
+.modal.login .cbi-value-field { margin: 0 !important; }
+.modal.login input { width: 100% !important; height: 42px; }
+.modal.login hr { border-color: rgba(255, 43, 74, .2) !important; }
+.modal.login .btn { width: 100%; height: 46px; font-size: 16px; }
+.bd-login-brand { text-align: center; margin: -6px 0 18px; }
+.bd-login-brand img { width: 92px; height: 92px; filter: drop-shadow(0 0 18px rgba(255, 43, 74, .85)); animation: bd-float 4s ease-in-out infinite; }
+.bd-login-title { font-size: 26px; font-weight: 900; letter-spacing: .5px; color: #eee; margin-top: 6px; }
+.bd-login-title b { color: var(--bd-red); }
+.bd-login-sub { font-size: 10px; letter-spacing: 4px; color: #a9a4aa; margin-top: 2px; }
+@keyframes bd-float { 0%, 100% { transform: translateY(0); filter: drop-shadow(0 0 14px rgba(255, 43, 74, .7)); } 50% { transform: translateY(-5px); filter: drop-shadow(0 0 24px rgba(255, 43, 74, 1)); } }
+
+/* ── подвал ───────────────────────────────────────────────── */
+footer { border-top: 1px solid rgba(255, 43, 74, .25) !important; color: #9b9397 !important; background: transparent !important; }
+footer .bd-foot { color: #ff5a72; }
+footer small { color: #6f676b; }
+
+/* полоса прокрутки */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 43, 74, .35); border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ── телефон ──────────────────────────────────────────────── */
+@media screen and (max-width: 854px) {
+	header .brand .bd-host { display: none; }
+	header .brand img { width: 28px; height: 28px; }
+	.cbi-section, .cbi-section-node { border-radius: 16px !important; padding: 10px 12px !important; }
+}

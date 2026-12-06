@@ -18,7 +18,7 @@ var LINKS = [
 
 var CSS = '' +
 	'.bd-hero{display:flex;align-items:center;gap:16px;padding:18px 20px;margin:0 0 16px;border-radius:18px;' +
-	'background:radial-gradient(120% 140% at 0% 0%,#3a0a12 0%,#12070a 55%,#0b0507 100%);border:1px solid rgba(255,43,74,.55);' +
+	'background:radial-gradient(120% 140% at 0% 0%,rgba(90,14,28,.85) 0%,rgba(18,7,10,.82) 55%,rgba(11,5,7,.9) 100%);border:1px solid rgba(255,43,74,.55);backdrop-filter:blur(10px);' +
 	'box-shadow:0 0 24px rgba(255,43,74,.18) inset}' +
 	'.bd-hero img{width:64px;height:64px;filter:drop-shadow(0 0 10px rgba(255,43,74,.7))}' +
 	'.bd-t{font-weight:900;font-size:22px;letter-spacing:.5px;color:#eee}.bd-t b{color:#ff2b4a}' +
