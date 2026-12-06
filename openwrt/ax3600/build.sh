@@ -35,7 +35,7 @@ rm -rf files && cp -a "$HERE/files" files
 curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v$SB_VER/sing-box-$SB_VER-linux-arm64.tar.gz" | tar -xz
 install -Dm755 "sing-box-$SB_VER-linux-arm64/sing-box" files/usr/bin/sing-box
 
-PKGS="luci luci-ssl luci-theme-bootstrap luci-i18n-base-ru luci-i18n-firewall-ru luci-i18n-opkg-ru \
+PKGS="luci luci-ssl luci-theme-bootstrap luci-i18n-base-ru luci-i18n-firewall-ru luci-i18n-package-manager-ru \
  sing-box curl jq kmod-nft-tproxy coreutils-base64 bind-dig ca-bundle $EXTRA"
 make image PROFILE="$PROFILE" PACKAGES="$PKGS" FILES=files EXTRA_IMAGE_NAME=blackdemon
 
