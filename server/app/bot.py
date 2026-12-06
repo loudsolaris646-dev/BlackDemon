@@ -3,7 +3,7 @@ Telegram-бот BlackDemon в стиле «Затмение» — напряму
 
 Вместо кнопочного меню — Mini App ({SITE_URL}/miniapp): кнопка в сообщении и кнопка меню чата.
 Оплата: звёзды Telegram (XTR), картой через ЮMoney, с баланса — всё внутри Mini App.
-Админ: /stats, /broadcast <текст>, /give <tg_id> <дней>, /addbal <tg_id> <₽>
+Админ: /stats, /broadcast <текст>, /give <tg_id> <дней>, /addbal <tg_id> <₽>, /proxy
 """
 import asyncio
 import html
@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import autonews, group, support, config, db, remna, service
+from . import autonews, group, support, config, db, remna, service, tgproxy
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -29,6 +29,7 @@ MINIAPP_URL = f"{config.SITE_URL}/miniapp"
 def miniapp_kb(page: str = "home", label: str = "🌑 Открыть BlackDemon") -> dict:
     return {"inline_keyboard": [
         [{"text": label, "web_app": {"url": f"{MINIAPP_URL}?p={page}"}}],
+        [{"text": "✈️ Прокси для Telegram", "callback_data": "tgproxy"}],
         [{"text": "🆘 Поддержка", "url": config.SUPPORT_URL}],
     ]}
 
@@ -213,6 +214,8 @@ async def on_message(m: dict):
         return await miniapp_msg(chat, u, "ranks")
     if text in ("/app",):
         return await miniapp_msg(chat, u, "app")
+    if text in ("/proxy", "/tgproxy") or arg == "proxy":
+        return await send_proxy(chat, u, tg)
     if text in ("/profile", "/me"):
         return await miniapp_msg(chat, u, "me")
     await miniapp_msg(chat, u)
@@ -225,6 +228,8 @@ async def on_callback(c: dict):
     chat, mid = msg.get("chat", {}).get("id", tg), msg.get("message_id")
     await tg_call("answerCallbackQuery", {"callback_query_id": c["id"]})
     u = await service.user_for_tg(tg, c["from"].get("username"))
+    if data == "tgproxy":
+        return await send_proxy(chat, u, tg)
     if data in SCREENS or data.startswith(("plan:", "bal:")):
         # старые кнопки из прошлых сообщений — переводим в Mini App
         return await miniapp_msg(chat, u, {"plans": "ranks", "app": "app", "profile": "me"}.get(data, "ranks" if ":" in data else "home"))
@@ -240,6 +245,20 @@ async def on_callback(c: dict):
         return await show(chat, await screen_profile(await remna.user_by_id(remna.uid(u))))
     if data == "sublink":
         return await service.tg_send(chat, f"🔗 Подписка (v2rayNG, Hiddify, Streisand и др.):\n<code>{remna.sub_url(u)}</code>")
+
+
+async def send_proxy(chat: int, u: dict, tg: int):
+    l, why = await tgproxy.get_link(u, tg)
+    if not l:
+        return await service.tg_send(chat, "✈️ " + why, reply_markup=miniapp_kb("ranks", "🔥 Выбрать ранг"))
+    await service.tg_send(
+        chat,
+        "✈️ <b>Прокси для Telegram</b>\n"
+        "Telegram работает быстро и без VPN. Ссылка личная — не делись ею: при подозрении на раздачу ключ перевыпускается.\n\n"
+        "Нажми кнопку — Telegram сам предложит подключить.\n"
+        f"Вручную: сервер <code>{l['server']}</code>, порт <code>{l['port']}</code>,\nсекрет <code>{l['secret']}</code>",
+        reply_markup={"inline_keyboard": [[{"text": "✈️ Подключить прокси", "url": l["https"]}]]},
+    )
 
 
 async def on_pre_checkout(q: dict):
@@ -274,6 +293,8 @@ async def admin(chat: int, text: str) -> bool:
         title, _, body = rest.partition("\n")
         await service.tg_send(chat, await _post_news(title, body))
         return True
+    if cmd == "/proxy":
+        return await admin_proxy(chat, rest)
     if cmd == "/give" and rest:
         tg, days = rest.split()[:2]
         u = await service.user_for_tg(int(tg))
@@ -289,6 +310,38 @@ async def admin(chat: int, text: str) -> bool:
         await service.tg_send(chat, f"✅ +{rub} ₽ на баланс {tg}")
         return True
     return False
+
+
+async def admin_proxy(chat: int, rest: str) -> bool:
+    """/proxy — статус; /proxy on|off; /proxy reset <tg_id>|all; /proxy ad <тег>|off"""
+    a = rest.split()
+    if a[:1] == ["on"] or a[:1] == ["off"]:
+        tgproxy.set_enabled(a[0] == "on")
+    elif a[:1] == ["reset"] and len(a) > 1:
+        if a[1] == "all":
+            n = tgproxy.reissue_all()
+            await service.tg_send(chat, f"🔄 Перевыпущено ключей: {n}. Старые ссылки больше не работают.")
+        else:
+            accs = db.q("SELECT panel_id FROM accounts WHERE tg_id=?", int(a[1]))
+            ok = any(tgproxy.reissue(r["panel_id"]) for r in accs)
+            await service.tg_send(chat, "🔄 Ключ перевыпущен" if ok else "У пользователя нет ключа прокси")
+            if ok:
+                await service.tg_send(int(a[1]), "✈️ Ссылка на прокси для Telegram обновлена — получи новую: /proxy")
+        return True
+    elif a[:1] == ["ad"] and len(a) > 1:
+        tgproxy.set_ad_tag("" if a[1] == "off" else a[1])
+    st = tgproxy.stats()
+    await service.tg_send(chat,
+        "✈️ <b>Прокси для Telegram</b> (MTProto · Fake TLS)\n"
+        f"Состояние: {'🟢 включён' if st['enabled'] else '⚪️ выключен'}\n"
+        f"Адрес: <code>{st['host']}:{st['port']}</code> · маска {st['tls_domain']}\n"
+        f"Ключей: {st['users']}, активных: {st['active']}\n"
+        f"Промо-тег: {st['ad_tag'] or '—'}\n\n"
+        "<code>/proxy on</code> · <code>/proxy off</code>\n"
+        "<code>/proxy reset &lt;tg_id&gt;</code> — новый ключ пользователю\n"
+        "<code>/proxy reset all</code> — перевыпустить всем\n"
+        "<code>/proxy ad &lt;тег&gt;</code> — тег канала от @MTProxybot (<code>off</code> — убрать)")
+    return True
 
 
 async def handle(upd: dict):
@@ -315,7 +368,8 @@ async def main():
     await tg_call("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "BlackDemon", "web_app": {"url": MINIAPP_URL}}})
     await tg_call("setMyCommands", {"commands": [
         {"command": "start", "description": "Открыть BlackDemon"}, {"command": "plans", "description": "Ранги и оплата"},
-        {"command": "app", "description": "Скачать приложение"}, {"command": "profile", "description": "Профиль"}]})
+        {"command": "app", "description": "Скачать приложение"}, {"command": "proxy", "description": "Прокси для Telegram"},
+        {"command": "profile", "description": "Профиль"}]})
     # меню команд в группах
     await tg_call("setMyCommands", {"scope": {"type": "all_group_chats"}, "commands": [
         {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"}]})
@@ -323,7 +377,8 @@ async def main():
         {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"},
         {"command": "warn", "description": "Предупреждение (ответом на сообщение)"}]})
     await tg_call("setMyDescription", {"description": "BlackDemon — мир светит, тебя не видно. Быстрый VPN без логов."})
-    asyncio.create_task(autonews.loop())  # автоновости: обновления, статус серверов, объявления панели
+    asyncio.create_task(autonews.loop())
+    asyncio.create_task(tgproxy.loop())  # прокси для Telegram: конфиг и отключение истёкших подписок  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))
     log.info("бот запущен")
     while True:
