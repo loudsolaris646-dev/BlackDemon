@@ -121,8 +121,6 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
             // ── настройки безопасности
             PHeader("Безопасность")
             PGroup {
-                PRow(Icons.Outlined.PowerSettingsNew, "Kill Switch", "Без VPN интернет блокируется — включается в системе") { vm.openKillSwitch() }
-                PDiv()
                 PToggle(Icons.Outlined.Sync, "Автоподключение", "При запуске приложения", s.autoConnect) { vm.setAutoConnect(it) }
                 PDiv()
                 PRow(Icons.Outlined.Dns, "Защита DNS", "Всегда включена: запросы идут в туннеле, российские — через Яндекс напрямую", null)
@@ -152,25 +150,6 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
                         s.nodeStats[g.removePrefix("c-")]?.let { Text("${it.online} онлайн  ", color = BDColors.Text2, fontSize = 12.sp) }
                         Box(Modifier.size(7.dp).clip(CircleShape).background(if (p != null) Color(0xFF3DDC84) else BDColors.Red))
                         Text(p?.let { " $it мс" } ?: " нет", color = BDColors.Text2, fontSize = 12.sp)
-                    }
-                }
-            }
-
-            PHeader("История подключений")
-            PGroup {
-                if (s.history.isEmpty()) Text("Пока пусто — здесь появятся ваши сессии", color = BDColors.Text2, fontSize = 13.sp,
-                    modifier = Modifier.padding(14.dp))
-                s.history.take(10).forEachIndexed { i, h ->
-                    if (i > 0) PDiv()
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.History, null, Modifier.size(16.dp), tint = BDColors.Text2)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("${groupFlag(h.country)} ${groupTitle(h.country)}", color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(h.startMs)) +
-                                " · " + dur(h.endMs - h.startMs), color = BDColors.Text2, fontSize = 11.sp)
-                        }
-                        Text("↓${fmtBytes(h.down)}  ↑${fmtBytes(h.up)}", color = BDColors.Text2, fontSize = 11.sp)
                     }
                 }
             }

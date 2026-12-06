@@ -143,8 +143,7 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                         RoundBtn(BDIcons.Bell, "Уведомления") { open(Screen.NOTICES) }
                         if (s.unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(8.dp).clip(CircleShape).background(BDColors.Red))
                     }
-                    Spacer(Modifier.width(6.dp))
-                    RoundBtn(BDIcons.Gear, "Настройки") { open(Screen.PREFS) }
+
                 }
             }
             s.update?.let { u -> Banner("Доступна версия ${u.versionName}", s.updateProgress?.let { "${(it * 100).toInt()}%" } ?: "Обновить") { vm.installUpdate() } }

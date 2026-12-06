@@ -87,6 +87,7 @@ data class UiState(
     val downHistory: List<Long> = emptyList(),
     val upHistory: List<Long> = emptyList(),
     val notifyStatus: Boolean = true,
+    val popups: Boolean = true,
     val buying: String? = null,             // код ранга, который сейчас покупается с баланса
     val wlForce: Boolean = false,           // «White list» включён вручную: всегда через мост белых списков
     val hasWl: Boolean = false,             // в подписке есть мост белых списков
@@ -118,6 +119,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toast: SharedFlow<String> = _toast
     fun showToast(text: String) { _toast.tryEmit(text) }
+
+    /** Новое уведомление, пока приложение открыто: показываем всплывающим окном поверх экрана. */
+    private val _popup = MutableSharedFlow<online.blackdemon.app.data.Notice>(extraBufferCapacity = 8)
+    val popup: SharedFlow<online.blackdemon.app.data.Notice> = _popup
+
+    /** Открыть экран по нажатию на системное уведомление. */
+    val openRequest = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 2)
 
     // ── состояние ────────────────────────────────────────────
     private var status = XrayVpnService.realStatus()
@@ -163,6 +171,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var mobileBoost = prefs.bool("mobile_boost", true)
     private var notifyStatus = prefs.bool("notify_status", true)
+    private var popups = prefs.bool("notice_popups", true)
     private var routing = Routing(
         mode = RouteMode.of(prefs.str("route_mode")),
         directDomains = prefs.str("route_direct").orEmpty().split('\n').filter { it.isNotBlank() },
@@ -227,7 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             routing = routing, updateChecking = updateChecking, latestVersion = latestVersion,
             plans = plans.ifEmpty { account?.plans.orEmpty() },
             speedDown = downHist.lastOrNull() ?: 0, speedUp = upHist.lastOrNull() ?: 0,
-            downHistory = downHist.toList(), upHistory = upHist.toList(), notifyStatus = notifyStatus,
+            downHistory = downHist.toList(), upHistory = upHist.toList(), notifyStatus = notifyStatus, popups = popups,
             buying = buying,
             wlForce = wlForce,
             hasWl = sub.nodes.any { it.isWl },
@@ -304,6 +313,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 delay(30_000)
                 if (connected && !foreground && !healing) onHealth(tunnelAlive())
+                // новости и объявления в режиме онлайн и в фоне: раз в минуту, пока VPN включён
+                if (connected && !foreground && sub.link != null && (++bgTick % 2 == 0)) runCatching { pullNotices() }
             }
         }
     }
@@ -522,7 +533,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun pullNotices() {
         val fresh = notices.fetch(sub.link?.shortId)
-        fresh.take(3).forEach { Notifier.show(ctx, it.title, it.body) }
+        // приложение открыто — всплывающее окно в приложении; свёрнуто — всплывающее системное уведомление
+        fresh.take(3).forEach {
+            if (foreground && popups) _popup.tryEmit(it) else Notifier.show(ctx, it.title, it.body)
+        }
         if (fresh.isNotEmpty()) publish()
     }
 
@@ -725,6 +739,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNotifyStatus(v: Boolean) { prefs.putBool("notify_status", v); notifyStatus = v; publish() }
 
+    fun setPopups(v: Boolean) { prefs.putBool("notice_popups", v); popups = v; publish() }
+
     fun setAutoConnect(v: Boolean) { autoConnect = v; prefs.putBool("auto_connect", v); publish() }
 
     /** Ссылка моста White list (vless://… или https-подписка). Пустая — удалить. */
@@ -879,6 +895,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var healing = false
+    private var bgTick = 0
     private var aliveRx = -1L
 
     /**
@@ -1111,13 +1128,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val (rx, tx) = uidBytes(); return (rx - sessRx).coerceAtLeast(0) to (tx - sessTx).coerceAtLeast(0)
     }
 
-    /** Системные настройки VPN: «Постоянная VPN» + «Блокировать соединения без VPN» = Kill Switch. */
-    fun openKillSwitch() {
-        runCatching {
-            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_VPN_SETTINGS)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { _toast.tryEmit("Откройте Настройки → Сеть → VPN") }
-    }
+
 
     private fun sampleSpeed() {
         val uid = android.os.Process.myUid()

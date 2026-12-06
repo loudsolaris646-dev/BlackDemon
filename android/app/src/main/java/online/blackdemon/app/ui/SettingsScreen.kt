@@ -135,7 +135,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
 
             // ── настройки приложения
             CabHeader("Настройки приложения")
-            CabGroup { CabRow(BDIcons.Gear, "Настройки", null, onClick = { open(Screen.PREFS) }) }
+            AppSettings(s, vm, open, onLogout = { back?.invoke() })
 
             // ── баланс
             Spacer(Modifier.height(10.dp))
@@ -373,20 +373,19 @@ private fun StatTile(m: Modifier, icon: ImageVector, value: String, label: Strin
 }
 
 
-/** Настройки (⚙ рядом с колокольчиком): подключение, маршрутизация, помощь, версия, выход. */
+/** Настройки приложения — прямо в «Профиле» (отдельной шестерёнки больше нет). */
 @Composable
-fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -> Unit) {
+fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: () -> Unit = {}) {
     val uri = LocalUriHandler.current
     val a = s.account
     var confirm by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Настройки", back)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 20.dp)) {
+    Column(Modifier.fillMaxWidth()) {
             // ── настройки
-            Section("Настройки") {
+            Section("Уведомления и сеть") {
+                ToggleRow("Всплывающие уведомления", "Новости и обновления сразу, поверх экрана", s.popups) { vm.setPopups(it) }
                 ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
                 ToggleRow("Оптимизация под сеть", "Сейчас: ${s.netProfile.label} · авто-настройка Wi-Fi / 5G / LTE / 3G", s.mobileBoost) { vm.setMobileBoost(it) }
-                NavRow(BDIcons.Shield, "Защита и маршрутизация", "автоподключение, Kill Switch, приложения") { open(Screen.PROTECT) }
+                NavRow(BDIcons.Shield, "Защита и маршрутизация", "автоподключение, белые списки, приложения") { open(Screen.PROTECT) }
             }
 
             // ── помощь и версия
@@ -422,14 +421,25 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).clickable { confirm = true }.padding(12.dp),
             )
-        }
     }
 
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text("Удалить ключ?") },
         text = { Text("VPN отключится. Ключ можно снова получить в боте.") },
-        confirmButton = { TextButton(onClick = { confirm = false; back(); vm.logout() }) { Text("Удалить") } },
+        confirmButton = { TextButton(onClick = { confirm = false; onLogout(); vm.logout() }) { Text("Удалить") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
     )
+}
+
+
+/** Старый адрес «Настройки» — те же пункты отдельным экраном. */
+@Composable
+fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Настройки", back)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 20.dp)) {
+            AppSettings(s, vm, open, onLogout = back)
+        }
+    }
 }

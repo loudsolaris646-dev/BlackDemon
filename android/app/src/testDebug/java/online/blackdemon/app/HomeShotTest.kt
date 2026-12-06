@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.foundation.layout.requiredHeight
 
 /** Снимки главного экрана в разных состояниях — CI выкладывает их рядом с APK. */
 @RunWith(RobolectricTestRunner::class)
@@ -57,5 +58,14 @@ class HomeShotTest {
     @Test fun homeOff() = shot("home_off", 1_200) { HomeScreen3(state("stopped"), vm) {} }
     @Test fun homeOn() = shot("home_on", 2_600) { HomeScreen3(state("connected"), vm) {} }
     @Test fun homeConnecting() = shot("home_connecting", 900) { HomeScreen3(state("connecting"), vm) {} }
+    @Test fun profile() = shot("profile", 500) {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.verticalScrollShot()) {
+            online.blackdemon.app.ui.SettingsScreen(state("connected"), vm, {}, {})
+        }
+    }
     @Test fun traffic() = shot("traffic", 500) { TrafficScreen(state("connected"), {}, {}) }
 }
+
+/** Профиль длинный — снимаем во весь рост. */
+private fun androidx.compose.ui.Modifier.verticalScrollShot() = this.then(
+    androidx.compose.ui.Modifier.requiredHeight(androidx.compose.ui.unit.Dp(2400f)))

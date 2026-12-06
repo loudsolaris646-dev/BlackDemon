@@ -57,12 +57,10 @@ class MainActivity : ComponentActivity() {
     private val vpnLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         vm.onVpnPermission(it.resultCode == RESULT_OK)
     }
-    private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         handleIntent(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { vm.vpnPermission.collect { vpnLauncher.launch(it) } }
@@ -82,6 +80,7 @@ class MainActivity : ComponentActivity() {
 
     /** blackdemon://import/<id> и https://app.blackdemon.online/import/<id> */
     private fun handleIntent(i: Intent?) {
+        i?.getStringExtra("open")?.let { vm.openRequest.tryEmit(it); i.removeExtra("open") }
         val uri = i?.data ?: return
         vm.importFromLink(uri.toString())
         i.data = null
@@ -101,6 +100,10 @@ fun AppRoot(vm: AppViewModel) {
     }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.toast.collect { snack.showSnackbar(it) } }
+    // нажали на системное уведомление — сразу в «Уведомления»
+    LaunchedEffect(Unit) {
+        vm.openRequest.collect { if (it == "notices") { open(Screen.NOTICES); vm.openRequest.resetReplayCache() } }
+    }
     BackHandler(enabled = false) { back() }
 
     // Скопировали новую ссылку подписки (например, из бота после продления) — предлагаем заменить ключ
@@ -173,6 +176,11 @@ fun AppRoot(vm: AppViewModel) {
                     }
                 }
             }
+        }
+        // всплывающие уведомления в режиме онлайн и запрос разрешения на уведомления
+        if (s.ready && s.hasKey && !intro) {
+            NoticePopupHost(vm) { open(Screen.NOTICES) }
+            NotificationPermissionAsk()
         }
         androidx.compose.animation.AnimatedVisibility(intro, enter = androidx.compose.animation.EnterTransition.None,
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { IntroSplash() }
