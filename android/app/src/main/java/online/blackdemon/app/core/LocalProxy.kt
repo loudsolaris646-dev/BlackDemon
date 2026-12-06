@@ -25,9 +25,34 @@ import javax.net.SocketFactory
 object LocalProxy {
     private val rnd = SecureRandom()
 
-    val port: Int = pickPort()
-    val user: String = token(12)
-    val pass: String = token(24)
+    private data class Creds(val port: Int, val user: String, val pass: String)
+    @Volatile private var creds: Creds? = null
+
+    /**
+     * Порт и пароль постоянны для установки приложения (хранятся в его закрытых настройках).
+     * Иначе служба VPN, которую Android поднимает сам (после обновления, по виджету, при нехватке памяти),
+     * запускалась со старым конфигом, а приложение стучалось с новым паролем — и VPN «зависал».
+     */
+    fun init(ctx: android.content.Context) {
+        if (creds != null) return
+        synchronized(this) {
+            if (creds != null) return
+            val sp = ctx.getSharedPreferences("lp", android.content.Context.MODE_PRIVATE)
+            val p = sp.getInt("port", 0); val u = sp.getString("u", null); val w = sp.getString("p", null)
+            creds = if (p in 20_000..60_000 && u != null && w != null) Creds(p, u, w)
+            else Creds(pickPort(), token(12), token(24)).also {
+                sp.edit().putInt("port", it.port).putString("u", it.user).putString("p", it.pass).commit()
+            }
+        }
+    }
+
+    private fun c(): Creds = creds ?: synchronized(this) { creds ?: Creds(pickPort(), token(12), token(24)).also { creds = it } }
+    val port: Int get() = c().port
+    val user: String get() = c().user
+    val pass: String get() = c().pass
+
+    /** Конфиг собран с текущими портом и паролем (сохранённый файл не устарел). */
+    fun matches(config: String): Boolean = config.contains("\"port\":$port") && config.contains(pass)
 
     private fun token(n: Int): String {
         val abc = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
