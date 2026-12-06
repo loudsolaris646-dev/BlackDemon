@@ -48,6 +48,39 @@ FLAGS = {"DE": "🇩🇪 Германия", "PL": "🇵🇱 Польша", "CA":
 
 _admins: dict[int, tuple[float, set[int]]] = {}
 
+# Служебные сообщения Telegram, которые засоряют сообщество: «тема изменена», «сообщение закреплено»,
+# «название обновлено», «фото изменено», видеочаты, таймер удаления и т. п. — бот удаляет их сразу.
+SERVICE = (
+    "forum_topic_created", "forum_topic_edited", "forum_topic_closed", "forum_topic_reopened",
+    "general_forum_topic_hidden", "general_forum_topic_unhidden", "pinned_message",
+    "new_chat_title", "new_chat_photo", "delete_chat_photo", "message_auto_delete_timer_changed",
+    "video_chat_scheduled", "video_chat_started", "video_chat_ended", "video_chat_participants_invited",
+    "chat_background_set", "boost_added", "write_access_allowed", "group_chat_created", "supergroup_chat_created",
+    "migrate_from_chat_id", "chat_shared", "users_shared", "proximity_alert_triggered",
+)
+
+# Последние сообщения по темам — для /clean (Telegram не даёт боту читать историю чата)
+from collections import deque  # noqa: E402
+_seen: dict[tuple[int, int], deque] = {}
+
+
+def _track(chat: int, thread: int, mid: int):
+    _seen.setdefault((chat, thread), deque(maxlen=1500)).append(mid)
+
+
+def _thread(m: dict) -> int:
+    return m.get("message_thread_id", 0) if m.get("is_topic_message") else 0
+
+
+async def _delete_many(chat: int, ids: list[int]) -> int:
+    n = 0
+    for i in range(0, len(ids), 100):
+        part = ids[i:i + 100]
+        r = await tg_call("deleteMessages", {"chat_id": chat, "message_ids": part})
+        if r and r.get("ok"):
+            n += len(part)
+    return n
+
 
 async def _is_admin(chat: int, uid: int) -> bool:
     cached = _admins.get(chat)
@@ -68,10 +101,10 @@ async def _delete(chat: int, mid: int):
     await tg_call("deleteMessage", {"chat_id": chat, "message_id": mid})
 
 
-async def _say_temp(chat: int, text: str, ttl: int = 60):
-    """Служебное сообщение, которое само исчезает — чат не засоряется."""
+async def _say_temp(chat: int, text: str, ttl: int = 60, thread: int = 0, **kw):
+    """Служебное сообщение, которое само исчезает — чат не засоряется. thread — тема сообщества."""
     import asyncio
-    r = await tg_send(chat, text)
+    r = await tg_send(chat, text, **({"message_thread_id": thread} if thread else {}), **kw)
     mid = ((r or {}).get("result") or {}).get("message_id")
     if mid:
         async def later():
@@ -80,7 +113,7 @@ async def _say_temp(chat: int, text: str, ttl: int = 60):
         asyncio.create_task(later())
 
 
-async def _warn(chat: int, u: dict, reason: str):
+async def _warn(chat: int, u: dict, reason: str, thread: int = 0):
     key = f"warn:{chat}:{u['id']}"
     n = int(db.kv_get(key, "0")) + 1
     db.kv_set(key, str(n))
@@ -88,9 +121,9 @@ async def _warn(chat: int, u: dict, reason: str):
         db.kv_set(key, "0")
         await tg_call("restrictChatMember", {"chat_id": chat, "user_id": u["id"], "until_date": int(time.time()) + MUTE_SECONDS,
                                              "permissions": {"can_send_messages": False}})
-        await _say_temp(chat, f"🔇 {_name(u)} — тишина на сутки ({reason}).")
+        await _say_temp(chat, f"🔇 {_name(u)} — тишина на сутки ({reason}).", thread=thread)
     else:
-        await _say_temp(chat, f"⚠️ {_name(u)}, {reason}. Предупреждение {n}/{WARN_LIMIT}. Правила — /rules")
+        await _say_temp(chat, f"⚠️ {_name(u)}, {reason}. Предупреждение {n}/{WARN_LIMIT}. Правила — /rules", thread=thread)
 
 
 async def status_text() -> str:
@@ -118,10 +151,53 @@ async def status_text() -> str:
     return f"🌑 <b>Статус BlackDemon</b>\n{head}\n\n" + "\n".join(lines)
 
 
+def help_text() -> tuple[str, dict]:
+    t = ("😈 <b>BlackDemon · Сообщество</b>\n\nРазделы — вкладками сверху. Куда писать:\n"
+         "⚡ не подключается — «Подключение»\n📲 приложение — «Приложение»\n📡 роутер — «Роутер Gate»\n"
+         "💳 оплата и ранги — «Тарифы и оплата»\n⭐ впечатления — «Отзывы»\n\n/status — серверы · /rules — правила")
+    kb = {"inline_keyboard": [
+        [{"text": "⚡ Подключение", "url": brand_links.get("connect")}, {"text": "📲 Приложение", "url": brand_links.get("app")}],
+        [{"text": "📡 Роутер Gate", "url": brand_links.get("router")}, {"text": "💳 Тарифы", "url": brand_links.get("plans")}],
+        [{"text": "😈 Открыть BlackDemon", "url": config.BOT_URL}],
+    ]}
+    return t, kb
+
+
+async def clean(chat: int, thread: int, m: dict, arg: str) -> int:
+    """/clean (ответом на сообщение) — всё в этой теме от него до команды; /clean N — последние N сообщений темы."""
+    ids = list(_seen.get((chat, thread), ()))
+    rep = (m.get("reply_to_message") or {}).get("message_id")
+    # ответ на «шапку» темы Telegram подставляет сам — это не выбор пользователя
+    if rep and rep == thread:
+        rep = None
+    if rep:
+        ids = [i for i in ids if i >= rep]
+    else:
+        n = int(arg) if arg.isdigit() else 20
+        ids = ids[-min(n, 500):]
+    ids = [i for i in ids if i != thread]  # саму тему не трогаем
+    done = await _delete_many(chat, ids)
+    dq = _seen.get((chat, thread))
+    if dq is not None:
+        for i in ids:
+            try:
+                dq.remove(i)
+            except ValueError:
+                pass
+    return done
+
+
 async def on_group(m: dict):
     chat = m["chat"]["id"]
     frm = m.get("from") or {}
     text = (m.get("text") or m.get("caption") or "").strip()
+    thread = _thread(m)
+
+    # служебный мусор: «тема изменена», «закреплено», «название/фото обновлено» — удаляем сразу
+    if any(k in m for k in SERVICE) and db.kv_get(f"clean:{chat}", "1") == "1":
+        await _delete(chat, m["message_id"])
+        return
+    _track(chat, thread, m["message_id"])
 
     # новые участники — приветствие (исчезает через 5 минут), служебное «вступил» — удаляем
     if m.get("new_chat_members"):
@@ -143,16 +219,34 @@ async def on_group(m: dict):
         report = await forum.setup(chat, RULES)
         await tg_send(frm["id"], "🎨 <b>Оформление группы BlackDemon</b>\n\n" + html.escape(report))
         return
+    if cmd == "/clean" and await _is_admin(chat, frm.get("id", 0)):
+        arg = text.split(maxsplit=1)[1].strip().lower() if " " in text else ""
+        await _delete(chat, m["message_id"])
+        if arg in ("on", "off"):
+            db.kv_set(f"clean:{chat}", "1" if arg == "on" else "0")
+            await _say_temp(chat, "🧹 Автоуборка служебных сообщений " + ("включена" if arg == "on" else "выключена"), 15, thread)
+            return
+        n = await clean(chat, thread, m, arg)
+        await _say_temp(chat, f"🧹 Убрано сообщений: {n}", 10, thread)
+        return
+    # ответы на команды в сообществе исчезают сами, сама команда удаляется — чат остаётся чистым
+    if cmd in ("/help", "/start", "/menu"):
+        await _delete(chat, m["message_id"])
+        t, kb = help_text()
+        await _say_temp(chat, t, 300, thread, reply_markup=kb)
+        return
     if cmd == "/status":
-        await tg_send(chat, await status_text(), reply_to_message_id=m["message_id"])
+        await _delete(chat, m["message_id"])
+        await _say_temp(chat, await status_text(), 180, thread)
         return
     if cmd == "/rules":
-        await tg_send(chat, RULES, reply_to_message_id=m["message_id"])
+        await _delete(chat, m["message_id"])
+        await _say_temp(chat, RULES, 180, thread)
         return
     if cmd == "/warn" and m.get("reply_to_message") and await _is_admin(chat, frm.get("id", 0)):
         target = m["reply_to_message"].get("from") or {}
         await _delete(chat, m["message_id"])
-        await _warn(chat, target, "предупреждение от администратора")
+        await _warn(chat, target, "предупреждение от администратора", thread)
         return
     if not text or frm.get("is_bot") or await _is_admin(chat, frm.get("id", 0)):
         return
@@ -162,17 +256,17 @@ async def on_group(m: dict):
     if SECRET.search(text):
         await _delete(chat, m["message_id"])
         await _say_temp(chat, f"🔒 {_name(frm)}, я скрыл сообщение: в нём был ключ или ссылка подписки — по ним можно "
-                              "пользоваться твоим аккаунтом. Если ключ уже видели — обнови его в @BlackDemonkvn_bot → «Профиль».")
+                              "пользоваться твоим аккаунтом. Если ключ уже видели — обнови его в @BlackDemonkvn_bot → «Профиль».", thread=thread)
         return
     # 2. реклама: чужие ссылки и приглашения
     own = ALLOWED + tuple(brand_links.allowed_hosts())
     links = [l for l in LINK.findall(text) if not any(a in l.lower() for a in own)]
     if links or "t.me/+" in low or "joinchat" in low:
         await _delete(chat, m["message_id"])
-        await _warn(chat, frm, "ссылки на сторонние ресурсы запрещены")
+        await _warn(chat, frm, "ссылки на сторонние ресурсы запрещены", thread)
         return
     # 3. спам и чужие VPN
     if SPAM.search(text):
         await _delete(chat, m["message_id"])
-        await _warn(chat, frm, "реклама и чужие VPN запрещены")
+        await _warn(chat, frm, "реклама и чужие VPN запрещены", thread)
         return
