@@ -147,7 +147,14 @@ class XrayVpnService : VpnService() {
         }
         val mtu = intent?.getIntExtra(EXTRA_MTU, 0)?.takeIf { it > 0 }?.also { prefs.edit().putInt("mtu", it).apply() }
             ?: prefs.getInt("mtu", 1500)
+        online.blackdemon.app.core.LocalProxy.init(this)
         if (config == null || !tunnelFile(this).exists()) { stopSelf(); return START_NOT_STICKY }
+        // Сохранённый конфиг от прошлой версии (другие порт/пароль локального прокси) не запускаем:
+        // ядро и туннель не договорятся, VPN зависнет. Приложение соберёт свежий при подключении.
+        if (intent?.getStringExtra(EXTRA_CONFIG) == null && !online.blackdemon.app.core.LocalProxy.matches(config)) {
+            prefs.edit().putBoolean("on", false).apply()
+            VpnStatusBus.post("stopped"); stopSelf(); return START_NOT_STICKY
+        }
         startForegroundCompat()
         prefs.edit().putBoolean("on", true).apply() // после обновления приложения VPN включится снова
         Thread { startCore(config, mtu) }.start()
