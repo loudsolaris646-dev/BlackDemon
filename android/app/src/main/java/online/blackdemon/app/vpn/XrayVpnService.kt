@@ -113,6 +113,9 @@ class XrayVpnService : VpnService() {
 
         @Volatile private var core: CoreController? = null
 
+        /** Номер запуска: каждый новый старт увеличивает его, остановка гасит ядро только своего запуска. */
+        @Volatile private var gen = 0L
+
         /** Туннель реально поднят: TUN создан и ядро работает. Источник правды для экрана. */
         @Volatile var up = false
             private set
@@ -157,6 +160,7 @@ class XrayVpnService : VpnService() {
         }
         startForegroundCompat()
         prefs.edit().putBoolean("on", true).apply() // после обновления приложения VPN включится снова
+        gen++ // новый запуск: запоздавшая остановка прошлого уже ничего не погасит
         Thread { startCore(config, mtu) }.start()
         return START_STICKY
     }
@@ -292,8 +296,13 @@ class XrayVpnService : VpnService() {
     }
 
     private fun stopAll() {
-        // «stopped» — только если за это время не успели запустить VPN заново (иначе экран врал «не защищено»)
-        Thread { stopCore(); if (!up) VpnStatusBus.post("stopped") }.start()
+        // Остановка идёт в фоне. Если пользователь успел нажать «Подключить» раньше, чем она дошла до ядра,
+        // запоздавшая остановка НЕ должна гасить новое подключение — сверяем «поколение» запуска.
+        val myGen = gen
+        Thread {
+            synchronized(this) { if (gen == myGen) stopCore() }
+            if (!up && gen == myGen) VpnStatusBus.post("stopped")
+        }.start()
         stopForegroundCompat()
         stopSelf()
     }

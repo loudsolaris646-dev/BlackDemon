@@ -73,7 +73,7 @@ data class UiState(
     val updateProgress: Float? = null,
     val connectedAt: Long? = null,
     val whitelistMode: Boolean = false,
-    val autoConnect: Boolean = true,
+    val autoConnect: Boolean = false,
     val mobileBoost: Boolean = true,
     val netKind: NetKind = NetKind.OTHER,
     val netProfile: online.blackdemon.app.data.NetProfile = online.blackdemon.app.data.NetProfile.WIFI,
@@ -156,7 +156,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         selected.isNotEmpty() -> "Готово · лучший: ${groupTitle(selected)}${pingOf(selected)}"
         else -> "Готово к подключению"
     }
-    private var autoConnect = prefs.bool("auto_connect", true)
+    // Автоподключение при запуске выключено по умолчанию (один раз сбрасываем и у тех, у кого было включено)
+    private var autoConnect = run {
+        if (!prefs.bool("auto_connect_v2", false)) { prefs.putBool("auto_connect", false); prefs.putBool("auto_connect_v2", true) }
+        prefs.bool("auto_connect", false)
+    }
     private var mobileBoost = prefs.bool("mobile_boost", true)
     private var notifyStatus = prefs.bool("notify_status", true)
     private var routing = Routing(

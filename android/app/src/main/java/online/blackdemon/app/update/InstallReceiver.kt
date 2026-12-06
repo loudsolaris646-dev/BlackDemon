@@ -16,7 +16,8 @@ class InstallReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_UPDATE_NOW -> UpdateWorker.now(ctx)
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                online.blackdemon.app.vpn.XrayVpnService.resumeIfWasOn(ctx)
+                // VPN после обновления сам не включаем — пользователь подключается сам
+                ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).edit().putBoolean("on", false).apply()
                 UpdateNotify.updated(ctx, BuildConfig.VERSION_NAME)
                 UpdateWorker.schedule(ctx)
             }
