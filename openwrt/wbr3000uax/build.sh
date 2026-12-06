@@ -33,6 +33,18 @@ PODKOP_VER=$(jq -r .tag_name podkop.json)
 jq -r '.assets[] | select(.name|endswith(".apk")) | .browser_download_url' podkop.json | while read -r u; do
 	curl -fsSL -o "packages/$(basename "$u")" "$u"
 done
+# Имя файла пакета должно совпадать с «имя-версия» внутри него (иначе apk не найдёт его по индексу):
+# переименовываем по метаданным; не смогли прочитать — перевод Podkop не ставим, остальное ставим
+APKBIN=staging_dir/host/bin/apk
+for f in packages/*podkop*.apk; do
+	n=$("$APKBIN" adbdump "$f" 2>/dev/null | awk '/^  name: /{print $2; exit}')
+	v=$("$APKBIN" adbdump "$f" 2>/dev/null | awk '/^  version: /{print $2; exit}')
+	if [ -n "$n" ] && [ -n "$v" ]; then
+		[ "$f" = "packages/$n-$v.apk" ] || mv -v "$f" "packages/$n-$v.apk"
+	elif echo "$f" | grep -q i18n; then
+		echo "::warning::не удалось прочитать $f — перевод Podkop пропущен"; rm -f "$f"
+	fi
+done
 ls -la packages
 EXTRA=""
 for n in podkop luci-app-podkop luci-i18n-podkop-ru; do
