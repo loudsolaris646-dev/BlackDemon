@@ -1,3 +1,5 @@
 # BlackDemon: сохраняется при обновлении прошивки с сохранением настроек
 /etc/blackdemon-wifi.done
 /etc/blackdemon/
+/etc/blackdemon/setup.done
+/etc/crontabs/root

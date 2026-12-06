@@ -2,9 +2,9 @@
 # BlackDemon: первичная настройка прошивки (выполняется один раз при первом запуске)
 
 # Имя, часовой пояс, язык и тёмная тема веб-интерфейса
-uci set system.@system[0].hostname='BlackDemon'
-uci set system.@system[0].zonename='Europe/Moscow'
-uci set system.@system[0].timezone='MSK-3'
+# только при первой установке: после обновления оставляем то, что настроил владелец
+[ "$(uci -q get system.@system[0].hostname)" = "OpenWrt" ] && uci set system.@system[0].hostname='BlackDemon'
+case "$(uci -q get system.@system[0].zonename)" in ""|UTC) uci set system.@system[0].zonename='Europe/Moscow'; uci set system.@system[0].timezone='MSK-3' ;; esac
 uci commit system
 uci -q set luci.main.lang='ru'
 uci -q set luci.themes.BlackDemon='/luci-static/blackdemon'

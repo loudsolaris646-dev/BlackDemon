@@ -5,6 +5,11 @@ FLAG=/etc/blackdemon-wifi.done
 
 start() {
 	[ -f "$FLAG" ] && return 0
+	# Wi-Fi уже настроен владельцем (например, после обновления прошивки) — ничего не трогаем
+	for s in $(uci -q show wireless | sed -n "s/^wireless\.\([^.=]*\)\.ssid=.*/\1/p"); do
+		ssid=$(uci -q get wireless.$s.ssid)
+		if [ -n "$ssid" ] && [ "$ssid" != "OpenWrt" ]; then touch "$FLAG"; return 0; fi
+	done
 	(
 		i=0; used=''
 		while [ $i -lt 90 ]; do
