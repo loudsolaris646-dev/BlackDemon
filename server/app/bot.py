@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import autonews, cleaner, config, db, forum, group, hub_bot, links, remna, service, support, tgproxy
+from . import autonews, cleaner, config, db, forum, group, hub_bot, links, newsmove, remna, service, support, tgproxy
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -307,7 +307,7 @@ async def on_pre_checkout(q: dict):
 async def admin_brand(chat: int, rest: str) -> bool:
     """Аватарка по брендбуку на каналы и группы, где бот — админ с правом менять профиль.
     /brand — канал новостей; /brand @chat1 @chat2 — указанные чаты."""
-    chats = rest.split() or [config.NEWS_CHANNEL]
+    chats = rest.split() or [c for c in (db.kv_get("forum:hub_chat", ""), config.NEWS_CHANNEL) if c]
     photo = (__import__("pathlib").Path(__file__).parent / "static" / "avatar.png").read_bytes()
     lines = []
     for c in chats:
@@ -319,7 +319,7 @@ async def admin_brand(chat: int, rest: str) -> bool:
 
 
 ADMIN_CMDS = {"/stats", "/broadcast", "/notice", "/notic", "/news", "/proxy", "/brand", "/setnews", "/links",
-              "/setlink", "/give", "/addbal", "/admin"}
+              "/setlink", "/give", "/addbal", "/admin", "/movenews"}
 
 
 async def admin(chat: int, text: str) -> bool:
@@ -377,6 +377,11 @@ async def admin(chat: int, text: str) -> bool:
                                     "2. Если новости идут в канал — добавьте его и туда админом с правом публикации.\n"
                                     f"3. Напишите в сообществе /setup — он оформит всё от своего имени.\n"
                                     f"4. @{config.BOT_USERNAME} из сообщества можно убрать: в группах он теперь молчит.")
+        return True
+    if cmd == "/movenews":
+        await service.tg_send(chat, "📰 Переношу новости… это займёт до пары минут.")
+        text = await newsmove.move(rest.strip() or newsmove.OLD)
+        await service.tg_send(chat, "📰 <b>Переезд новостей</b>\n" + html.escape(text))
         return True
     if cmd == "/setnews":
         if not rest.strip().startswith(("https://t.me/", "@")):
@@ -503,7 +508,8 @@ async def main():
             await forum.adapt_bot(int(hub))
     asyncio.create_task(hub_bot.loop())  # служебный бот сообщества (если подключён)
     asyncio.create_task(autonews.loop())
-    asyncio.create_task(cleaner.loop())  # ночная уборка служебных сообщений (04:00 МСК)
+    asyncio.create_task(cleaner.loop())
+    asyncio.create_task(newsmove.auto())  # один раз: архив @blackdemon_news → @blackdemon_hub, боты выходят из канала  # ночная уборка служебных сообщений (04:00 МСК)
     asyncio.create_task(tgproxy.loop())  # прокси для Telegram: конфиг и отключение истёкших подписок  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))
     log.info("бот запущен")

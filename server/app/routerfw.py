@@ -93,6 +93,11 @@ async def mirror_loop():
                             if f.name not in keep and f.name != "latest.json":
                                 f.unlink(missing_ok=True)
                         log.info("прошивка роутера: зеркало обновлено до сборки %s", m.get("build"))
+                        if cur.get("build"):  # не первая загрузка — сообщаем в сообщество
+                            from . import autonews
+                            await autonews.publish(f"Обновление прошивки BlackDemon Router · Cudy WBR3000UAX (сборка {m.get('build')})",
+                                                   "Роутер обновится сам: «BlackDemon VPN → Прошивка». "
+                                                   f"Подробнее: {URL}", "update", app=False)
         except Exception as e:  # noqa: BLE001
             log.warning("router mirror: %s", e)
         await asyncio.sleep(600)

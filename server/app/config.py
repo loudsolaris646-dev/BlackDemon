@@ -42,10 +42,10 @@ SUPPORT_URL = env("SUPPORT_URL", "https://t.me/blackdemon_support2")
 # Онлайн-поддержка из приложения: сообщения идут в Telegram этому аккаунту (он должен один раз нажать /start в боте)
 # или в чат SUPPORT_CHAT_ID (группа поддержки, бот — участник). Ответ — «Ответить» на сообщение бота.
 # канал новостей: /notice и /news публикуют туда пост (бот должен быть админом канала с правом публикации)
-NEWS_CHANNEL = env("NEWS_CHANNEL", "@blackdemon_news")
+NEWS_CHANNEL = env("NEWS_CHANNEL", "")  # старый канал @blackdemon_news больше не используется (см. newsmove.py)
 # Куда публиковать новости: ссылка на чат/тему (t.me/c/<id>/<тема>) или @канал. Меняется командой /setnews.
 COMMUNITY_URL = env("COMMUNITY_URL", "https://t.me/blackdemon_hub")
-NEWS_TARGET = env("NEWS_TARGET", "https://t.me/c/5873636395/1")
+NEWS_TARGET = env("NEWS_TARGET", "https://t.me/blackdemon_hub/1")
 SUPPORT_USERNAME = env("SUPPORT_USERNAME", "blackdemon_support2").lstrip("@").lower()
 SUPPORT_CHAT_ID = env("SUPPORT_CHAT_ID", "")
 BOT_URL = f"https://t.me/{BOT_USERNAME}"

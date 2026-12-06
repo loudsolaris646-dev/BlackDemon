@@ -5,8 +5,9 @@
   • сервер страны упал (две проверки подряд) и восстановился — без спама: не чаще раза в 30 минут на страну;
   • объявление из панели Remnawave (поле announce подписки), если оно изменилось.
 
-Публикация = запись в notices (приложение покажет в колокольчике и шторке) + пост в NEWS_CHANNEL.
-Включение: AUTO_NEWS=1 (по умолчанию включено). Канал: NEWS_CHANNEL=@blackdemon_news.
+  • новая прошивка роутера (Xiaomi AX3600 — релиз router-ax3600; Cudy — при обновлении зеркала).
+Публикация = запись в notices (приложение покажет в колокольчике и шторке) + пост в сообщество новостей
+(links.news_target, по умолчанию https://t.me/blackdemon_hub/1). Включение: AUTO_NEWS=1 (по умолчанию включено).
 """
 import asyncio
 import html
@@ -25,9 +26,10 @@ FLAGS = {"DE": "🇩🇪 Германия", "PL": "🇵🇱 Польша", "CA":
          "KZ": "🇰🇿 Казахстан", "WL": "🛡 Белые списки"}
 
 
-async def publish(title: str, body: str, level: str = "info", channel: bool = True) -> None:
-    """Уведомление в приложение + пост в канал."""
-    db.ex("INSERT INTO notices(title,body,level,created_at) VALUES(?,?,?,?)", title, body or title, level, db.now())
+async def publish(title: str, body: str, level: str = "info", channel: bool = True, app: bool = True) -> None:
+    """Уведомление в приложение (app) + пост в сообщество новостей (channel)."""
+    if app:
+        db.ex("INSERT INTO notices(title,body,level,created_at) VALUES(?,?,?,?)", title, body or title, level, db.now())
     if channel:
         icon = {"warn": "⚠️", "ok": "✅", "update": "🔥"}.get(level, "🌑")
         r = await links.send_news(f"{icon} <b>{html.escape(title)}</b>\n\n{html.escape(body)}" if body else f"{icon} <b>{html.escape(title)}</b>")
@@ -56,6 +58,29 @@ async def check_release():
         "Приложение обновится само. Если нет — скачайте: " + \
         f"https://github.com/{config.GITHUB_REPO}/releases/download/app-latest/BlackDemon.apk"
     await publish(f"Обновление BlackDemon {m.get('versionName', '')} (сборка {vc})", body, "update")
+
+
+# ── новая прошивка роутера (AX3600 — релиз router-ax3600; Cudy — после зеркалирования, см. routerfw)
+ROUTER_RELEASES = {"router-ax3600": "Xiaomi AX3600"}
+
+
+async def check_router():
+    for tag, model in ROUTER_RELEASES.items():
+        code, raw, _ = await request("GET", f"https://api.github.com/repos/{config.GITHUB_REPO}/releases/tags/{tag}", timeout=30,
+                                     headers={"Accept": "application/vnd.github+json"})
+        if code != 200:
+            continue
+        rel = json.loads(raw)
+        stamp = rel.get("published_at") or ""
+        key = f"news_router:{tag}"
+        last = db.kv_get(key, "")
+        db.kv_set(key, stamp)
+        if not last or stamp == last:  # первый запуск — только запоминаем
+            continue
+        fw = next((a["browser_download_url"] for a in rel.get("assets") or [] if "sysupgrade" in a.get("name", "")), "")
+        await publish(f"Обновление прошивки BlackDemon Router · {model}",
+                      "Новая сборка прошивки для роутера. Обновление: веб-интерфейс роутера → Система → "
+                      "Резервная копия/прошивка → прошить файл sysupgrade." + (f"\n\nСкачать: {fw}" if fw else ""), "update", app=False)
 
 
 # ── статус серверов
@@ -114,7 +139,7 @@ async def loop():
         return
     tick = 0
     while True:
-        for job, every in ((check_nodes, 1), (check_release, 5), (check_announce, 5)):
+        for job, every in ((check_nodes, 1), (check_release, 5), (check_announce, 5), (check_router, 5)):
             if tick % every == 0:
                 try:
                     await job()
