@@ -23,7 +23,24 @@ async def main():
                 await page.goto(BASE + "/", wait_until="networkidle")
                 await page.screenshot(path=f"{OUT}/router-login.png")
             await login(page)
-            await page.goto(BASE + "/admin/blackdemon", wait_until="networkidle")
+            # первый вход — мастер настройки
+            await page.goto(BASE + ("/admin/" if name == "desktop" else "/admin/blackdemon/setup"), wait_until="networkidle")
+            await page.wait_for_timeout(2500)
+            await page.screenshot(path=f"{OUT}/router-wizard-{name}.png", full_page=True)
+            if name == "desktop":
+                await page.click("text=Далее")
+                await page.wait_for_timeout(500)
+                await page.screenshot(path=f"{OUT}/router-wizard-internet.png", full_page=True)
+                await page.click("text=Назад")
+                await page.click("text=Пропустить мастер")
+                await page.wait_for_timeout(2500)
+            if name == "mobile":
+                await page.goto(BASE + "/admin/blackdemon/vpn", wait_until="networkidle")
+                await page.wait_for_timeout(1500)
+                await page.click("#bd-burger")
+                await page.wait_for_timeout(600)
+                await page.screenshot(path=f"{OUT}/router-menu-mobile.png")
+            await page.goto(BASE + "/admin/blackdemon/vpn", wait_until="networkidle")
             await page.wait_for_timeout(2500)
             await page.screenshot(path=f"{OUT}/router-blackdemon-{name}.png", full_page=True)
             if name == "desktop":

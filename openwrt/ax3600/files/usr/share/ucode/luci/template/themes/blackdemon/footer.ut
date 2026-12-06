@@ -1,5 +1,4 @@
 		{% if (!blank_page): %}
-		</div>
 		<footer>
 			<span>
 				<b class="bd-foot">BlackDemon Router</b> ·
@@ -10,7 +9,10 @@
 			</span>
 			<ul class="breadcrumb pull-right" id="modemenu" style="display:none"></ul>
 		</footer>
-		<script>L.require('menu-bootstrap')</script>
+		</div>
+		</main>
+		</div>
+		<script>L.require('menu-blackdemon')</script>
 		{% endif %}
 	</body>
 </html>

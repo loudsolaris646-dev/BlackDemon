@@ -11,6 +11,7 @@
   Новости:    https://t.me/blackdemon_news
   Поддержка:  https://t.me/blackdemon_support2
  -----------------------------------------------------------
+  blackdemon-setup            — мастер первоначальной настройки
   blackdemon update <ссылка>  — подключить подписку
   blackdemon status | off     — состояние / выключить VPN
   Основано на OpenWrt · https://openwrt.org
