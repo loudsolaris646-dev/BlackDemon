@@ -58,7 +58,7 @@
 			<button id="bd-burger" type="button" aria-label="Меню" onclick="document.body.classList.toggle('bd-menu-open')">
 				<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
 			</button>
-			<a class="brand" href="/"><img src="{{ media }}/demon.png" alt=""><span class="bd-name">BLACK<b>DEMON</b></span><span class="bd-host">{{ (boardinfo.hostname == 'BlackDemon') ? 'ROUTER' : striptags(boardinfo.hostname ?? '?') }}</span></a>
+			<a class="brand" href="/"><img src="{{ media }}/demon.png" alt=""><span class="bd-name">BlackDemon</span><span class="bd-host">{{ (boardinfo.hostname == 'BlackDemon') ? 'ROUTER' : striptags(boardinfo.hostname ?? '?') }}</span></a>
 			<div id="indicators" class="pull-right"></div>
 		</header>
 

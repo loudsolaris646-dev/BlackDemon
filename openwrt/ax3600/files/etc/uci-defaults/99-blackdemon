@@ -21,6 +21,7 @@ sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="BlackDemon Router (OpenWrt)"/; s|^HOME_UR
 
 # Автообновление подписки: проверка раз в час, интервал задаётся в веб-интерфейсе
 grep -q 'blackdemon cron' /etc/crontabs/root 2>/dev/null || echo '17 * * * * /usr/bin/blackdemon cron' >> /etc/crontabs/root
+grep -q 'blackdemon watchdog' /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/bin/blackdemon watchdog' >> /etc/crontabs/root
 /etc/init.d/cron enable
 
 # Wi-Fi настраивает отдельная служба после того, как радиомодули готовы
