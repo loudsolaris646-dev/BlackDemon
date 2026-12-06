@@ -4,6 +4,7 @@ from playwright.async_api import async_playwright
 
 BASE = "http://127.0.0.1:8080/cgi-bin/luci"
 OUT = sys.argv[1]
+EXTRA = len(sys.argv) > 2 and sys.argv[2] == "extra"
 
 async def login(page):
     await page.goto(BASE + "/", wait_until="networkidle")
@@ -29,6 +30,21 @@ async def main():
         await b.close()
 
 async def shoot(name, page):
+            if EXTRA:
+                await login(page)
+                for pg in ("vpn", "countries", "routing", "account"):
+                    await page.goto(BASE + "/admin/blackdemon/" + pg, wait_until="networkidle")
+                    await page.wait_for_timeout(3000)
+                    await page.screenshot(path=f"{OUT}/router-{pg}-{name}.png", full_page=True)
+                if name == "mobile":
+                    await page.click(".bd-bottom button")
+                    await page.wait_for_timeout(700)
+                    await page.screenshot(path=f"{OUT}/router-menu-mobile.png")
+                else:
+                    await page.goto(BASE + "/admin/status/overview", wait_until="networkidle")
+                    await page.wait_for_timeout(2500)
+                    await page.screenshot(path=f"{OUT}/router-status.png", full_page=True)
+                return
             if name == "desktop":
                 await page.goto(BASE + "/", wait_until="networkidle")
                 await page.screenshot(path=f"{OUT}/router-login.png")

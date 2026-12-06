@@ -27,6 +27,10 @@ dns_down() {
 case "$1" in
 	up)
 		nft -f "$NFT" || exit 1
+		for ip in $(uci -q get blackdemon.main.bypass_ip); do
+			case "$ip" in *[!0-9./]*|"") continue ;; esac
+			nft add element inet blackdemon nosrc4 "{ $ip }" 2>/dev/null
+		done
 		ip rule del fwmark $MARK lookup $TABLE 2>/dev/null
 		ip rule add fwmark $MARK lookup $TABLE
 		ip route replace local 0.0.0.0/0 dev lo table $TABLE

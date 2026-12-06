@@ -4,20 +4,19 @@
 'require fs';
 'require ui';
 'require uci';
+'require blackdemon.common as bd';
 
 // BlackDemon VPN — подписка и ссылки проекта в веб-интерфейсе роутера.
 
 var LINKS = [
 	['🤖', 'Бот и подписка', 'https://t.me/BlackDemonkvn_bot'],
-	['📱', 'Личный кабинет (Mini App)', 'https://app.blackdemon.online'],
-	['🌐', 'Сайт проекта', 'https://blackdemon.online'],
-	['💬', 'Сообщество @blackdemon_hub', 'https://blackdemon.online/tg/chat'],
+	['📱', 'Mini App', 'https://app.blackdemon.online'],
+	['💬', 'Сообщество', 'https://blackdemon.online/tg/chat'],
 	['📡', 'Раздел «Роутер Gate»', 'https://blackdemon.online/tg/router'],
 	['📣', 'Новости', 'https://blackdemon.online/tg/news'],
-	['💬', 'Поддержка', 'https://t.me/blackdemon_support2'],
-	['⬇️', 'Приложение для Android', 'https://app.blackdemon.online/downloads/blackdemon-latest.apk'],
-	['🛠', 'Обновления прошивки', 'https://router.blackdemon.online']
+	['⬇️', 'Приложение для Android', 'https://app.blackdemon.online/downloads/blackdemon-latest.apk']
 ];
+var MODES = { blocked: 'Только заблокированное', all: 'Всё, кроме РФ', full: 'Весь трафик' };
 
 var CSS = '' +
 	'.bd-hero{display:flex;align-items:center;gap:16px;padding:18px 20px;margin:0 0 16px;border-radius:18px;' +
@@ -37,7 +36,8 @@ return view.extend({
 		return Promise.all([
 			uci.load('blackdemon'),
 			L.resolveDefault(fs.exec('/usr/bin/blackdemon', ['status']), {}),
-			L.resolveDefault(fs.exec('/usr/bin/blackdemon', ['fw-check']), {})
+			L.resolveDefault(fs.read('/etc/blackdemon/sub.hdr'), ''),
+			L.resolveDefault(fs.read('/etc/blackdemon/servers.json'), '{}')
 		]);
 	},
 
@@ -50,9 +50,7 @@ return view.extend({
 	},
 
 	render: function(data) {
-		var st = {}, fw = {};
-		try { st = JSON.parse((data[1] && data[1].stdout) || '{}'); } catch (e) {}
-		try { fw = JSON.parse((data[2] && data[2].stdout) || '{}'); } catch (e) {}
+		var st = bd.json(data[1]), acc = bd.account(data[2]), srv = bd.json(data[3]);
 		var self = this;
 		var on = st.running == 1;
 
@@ -70,9 +68,23 @@ return view.extend({
 			])
 		]);
 
+		var cc = uci.get('blackdemon', 'main', 'country') || 'auto';
+		var days = bd.days(acc.expire);
+		function tile(href, k, v, sub) {
+			return E('a', { 'class': 'bdc click', href: L.url('admin/blackdemon', href), style: 'text-decoration:none' },
+				[E('div', { 'class': 'bdc-k' }, k), E('div', { 'class': 'bdc-v', style: 'font-size:18px' }, v), E('div', { 'class': 'bdc-s' }, sub)]);
+		}
+		var quick = E('div', { 'class': 'bdc-grid' }, [
+			tile('countries', 'Страна', cc == 'auto' ? '⚡ Авто' : bd.flag(cc) + ' ' + bd.cname(cc),
+				(srv.servers || []).length ? 'серверов в подписке: ' + srv.servers.length : 'выбор страны'),
+			tile('routing', 'Маршрутизация', MODES[uci.get('blackdemon', 'main', 'mode') || 'blocked'], 'сайты, сервисы, устройства'),
+			tile('account', 'Подписка', !acc.has ? 'Не подключена' : (days == null ? 'Бессрочно' : (days < 0 ? 'Истекла' : days + ' ' + bd.plural(days, 'день', 'дня', 'дней'))),
+				acc.has ? (acc.title || 'BlackDemon VPN') : 'личный кабинет')
+		]);
+
 		var m = new form.Map('blackdemon', null,
 			'Вставьте ссылку подписки из бота @BlackDemonkvn_bot — роутер сам скачает серверы, выберет лучший ' +
-			'и пустит через VPN заблокированные сайты. Российские сайты и сервисы работают напрямую.');
+			'и пустит через VPN заблокированные сайты. Страну и правила настройте в разделах «Страны» и «Маршрутизация».');
 		var s = m.section(form.NamedSection, 'main', 'blackdemon');
 
 		var o = s.option(form.Value, 'sub_url', 'Ссылка подписки');
@@ -86,12 +98,6 @@ return view.extend({
 		o.value('1', 'Каждый час'); o.value('6', 'Каждые 6 часов'); o.value('12', 'Каждые 12 часов'); o.value('24', 'Раз в сутки');
 		o.default = '6';
 		o.depends('auto_update', '1');
-
-		o = s.option(form.ListValue, 'mode', 'Что пускать через VPN',
-			'Применяется кнопкой «Обновить и включить VPN».');
-		o.value('blocked', 'Только заблокированное (YouTube, Telegram, Instagram и др.)');
-		o.value('all', 'Всё, кроме российских сайтов и сервисов');
-		o.default = 'blocked';
 
 		o = s.option(form.Button, '_update', 'Подписка');
 		o.inputtitle = 'Обновить и включить VPN';
@@ -110,38 +116,15 @@ return view.extend({
 		o.inputstyle = 'reset';
 		o.onclick = function() { return self.run('off'); };
 
-		// ── прошивка: обновления только с router.blackdemon.online
-		o = s.option(form.Flag, 'fw_auto', 'Автообновление прошивки',
-			'Раз в сутки (ночью) роутер проверяет router.blackdemon.online и сам ставит новую версию. Настройки и подписка сохраняются.');
-		o.default = '0';
-
-		var fwText = fw.error ? fw.error :
-			('Установлена сборка ' + (fw.current || '—') + ' (' + (fw.variant || '—') + ')' +
-			 (fw.available == 1 ? ' · доступна сборка ' + fw.latest : ' · это последняя версия'));
-		var fwBox = E('div', { 'class': 'bd-hero', style: 'margin-top:16px' }, [
-			E('div', {}, [
-				E('div', { style: 'font-weight:700;color:#eee' }, 'Прошивка BlackDemon'),
-				E('div', { style: 'color:#a9a4aa;margin-top:4px' }, fwText),
-				E('div', { style: 'color:#777;font-size:12px;margin-top:4px' }, 'Сервер обновлений: router.blackdemon.online')
-			]),
-			E('div', { style: 'margin-left:auto' }, [
-				E('button', { 'class': 'btn cbi-button cbi-button-' + (fw.available == 1 ? 'apply' : 'neutral'),
-					click: function() {
-						if (!confirm('Установить новую прошивку? Роутер перезагрузится (около 3 минут), настройки сохранятся.')) return;
-						return self.run('fw-update');
-					}, disabled: fw.available == 1 ? null : true }, fw.available == 1 ? 'Обновить прошивку' : 'Обновлений нет')
-			])
-		]);
-
 		var links = E('div', { 'class': 'bd-links' }, LINKS.map(function(l) {
 			return E('a', { href: l[2], target: '_blank', rel: 'noopener' }, [l[0] + ' ', E('b', {}, l[1])]);
 		}));
 
 		return m.render().then(function(node) {
-			return E([], [E('style', {}, CSS), hero, node, fwBox,
-				E('h3', {}, 'BlackDemon'), links,
+			return E([], [E('style', {}, CSS), bd.style(), hero, quick, node,
+				E('div', { 'class': 'bdc-h' }, 'BlackDemon'), links,
 				E('p', { style: 'color:#888;font-size:12px' },
-					'VPN работает на собственной службе BlackDemon (ядро Xray) — без сторонних надстроек. ID роутера для лимита устройств: ' + (st.hwid || '—'))]);
+					'VPN работает на собственной службе BlackDemon на ядре Xray. ID роутера: ' + (st.hwid || '—'))]);
 		});
 	}
 });

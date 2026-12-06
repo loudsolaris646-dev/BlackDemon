@@ -7,7 +7,7 @@
 				<a href="https://blackdemon.online" target="_blank" rel="noreferrer">blackdemon.online</a> ·
 				<a href="https://blackdemon.online/tg/chat" target="_blank" rel="noreferrer">Сообщество</a> ·
 				<a href="https://t.me/blackdemon_support2" target="_blank" rel="noreferrer">Поддержка</a>
-				<br><small>на базе {{ version.distname }} {{ version.distversion }} · {{ version.luciname }}</small>
+				<br><small>BlackDemon OS{% if (bdrel.OPENWRT): %} {{ bdrel.OPENWRT }}{% endif %}{% if (bdrel.BUILD): %} · сборка {{ bdrel.BUILD }}{% endif %} · ядро Xray</small>
 			</span>
 			<ul class="breadcrumb pull-right" id="modemenu" style="display:none"></ul>
 		</footer>

@@ -1,10 +1,16 @@
 'use strict';
 // BlackDemon: подписка (ссылки vless/trojan/vmess/ss) → конфиг Xray для роутера.
-//   ucode gen.uc <файл ссылок> <blocked|all> <выходной json>
+//   ucode gen.uc <файл ссылок> <blocked|all|full> <выходной json> [файл списка серверов]
 // Все серверы — в балансировщике leastPing с наблюдателем: упал один — трафик сам уходит на живой.
+// Страна (blackdemon.main.country) сужает балансировщик до серверов этой страны.
+// Маршрутизация: сервисы, свои сайты через VPN / напрямую — из /etc/config/blackdemon.
 import { readfile, writefile } from 'fs';
 
-const links_file = ARGV[0], mode = ARGV[1] || 'blocked', out_file = ARGV[2];
+const links_file = ARGV[0], mode = ARGV[1] || 'blocked', out_file = ARGV[2], list_file = ARGV[3];
+
+let U = {};
+try { let c = require('uci').cursor(); U = c.get_all('blackdemon', 'main') || {}; } catch (e) {}
+function ulist(v) { return v == null ? [] : (type(v) == 'array' ? v : [ v ]); }
 
 const RE_STD = regexp('^(vless|trojan)://([^@]+)@(\\[[^]]+\\]|[^]:/?#[]+):([0-9]+)/?(\\?[^#]*)?(#.*)?$');
 const RE_VMESS = regexp('^vmess://(.+)$');
@@ -116,13 +122,35 @@ function parse(line) {
 	return null;
 }
 
-let outs = [];
+// название сервера: «🇩🇪 Германия · XHTTP» → код страны de по флагу
+function remark(line) {
+	let m = match(line, regexp('^vmess://(.+)$'));
+	if (m) { try { return json(b64(m[1])).ps || ''; } catch (e) { return ''; } }
+	let i = index(line, '#');
+	return i < 0 ? '' : trim(urldec(substr(line, i + 1)));
+}
+function country(name) {
+	for (let i = 0; i + 7 < length(name); i++) {
+		if (ord(name, i) == 0xF0 && ord(name, i + 1) == 0x9F && ord(name, i + 2) == 0x87 &&
+		    ord(name, i + 4) == 0xF0 && ord(name, i + 5) == 0x9F && ord(name, i + 6) == 0x87) {
+			let a = ord(name, i + 3) - 0xA6, b = ord(name, i + 7) - 0xA6;
+			if (a >= 0 && a < 26 && b >= 0 && b < 26) return chr(97 + a) + chr(97 + b);
+		}
+	}
+	return 'xx';
+}
+
+let outs = [], list = [];
 for (let l in split(readfile(links_file) || '', '\n')) {
 	let ob = null;
 	try { ob = parse(l); } catch (e) { ob = null; }
 	if (ob) {
 		clean(ob);
-		ob.tag = sprintf('out-%d', length(outs));
+		let name = remark(trim(l)), cc = country(name);
+		ob.tag = sprintf('out-%s-%d', cc, length(outs));
+		let srv = ob.settings?.vnext?.[0] || ob.settings?.servers?.[0] || {};
+		push(list, { tag: ob.tag, cc: cc, name: name, host: srv.address, port: srv.port,
+			proto: ob.protocol, net: ob.streamSettings?.network || 'tcp' });
 		push(outs, ob);
 	}
 }
@@ -131,11 +159,45 @@ if (!length(outs)) {
 	exit(1);
 }
 
+// выбранная страна: балансировщик только по её серверам (если такие есть)
+const cc_sel = U.country || '';
+let sel = 'out-', fb = outs[0].tag;
+if (cc_sel != '' && cc_sel != 'auto') {
+	for (let o in outs) if (index(o.tag, 'out-' + cc_sel + '-') == 0) { sel = 'out-' + cc_sel + '-'; fb = o.tag; break; }
+}
+
 const RU_DOMAINS = [ 'geosite:category-ru', 'geosite:tld-ru', 'geosite:category-gov-ru', 'geosite:category-bank-ru',
 	'geosite:ru-available-only-inside', 'geosite:yandex', 'geosite:vk', 'geosite:mailru', 'geosite:tbank-ru', 'geosite:mts-ru' ];
-const BLOCKED_DOMAINS = [ 'geosite:ru-blocked', 'geosite:youtube', 'geosite:telegram', 'geosite:whatsapp', 'geosite:meta',
-	'geosite:instagram', 'geosite:facebook', 'geosite:twitter', 'geosite:discord', 'geosite:openai' ];
-const BLOCKED_IPS = [ 'geoip:ru-blocked', 'geoip:telegram', 'geoip:facebook', 'geoip:twitter' ];
+// сервисы, которые можно отправить через VPN (выбор — в «Маршрутизации»)
+const SERVICES = {
+	youtube: [ 'geosite:youtube' ], telegram: [ 'geosite:telegram' ], whatsapp: [ 'geosite:whatsapp' ],
+	instagram: [ 'geosite:instagram', 'geosite:meta', 'geosite:facebook' ], twitter: [ 'geosite:twitter' ],
+	discord: [ 'geosite:discord' ], openai: [ 'geosite:openai' ]
+};
+const SERVICE_IPS = { telegram: [ 'geoip:telegram' ], instagram: [ 'geoip:facebook' ], twitter: [ 'geoip:twitter' ] };
+let svc = ulist(U.services);
+if (!length(svc)) svc = keys(SERVICES);
+let BLOCKED_DOMAINS = [ 'geosite:ru-blocked' ], BLOCKED_IPS = [ 'geoip:ru-blocked' ];
+for (let k in svc) {
+	for (let d in (SERVICES[k] || [])) push(BLOCKED_DOMAINS, d);
+	for (let d in (SERVICE_IPS[k] || [])) push(BLOCKED_IPS, d);
+}
+
+// свои сайты: example.com → domain:example.com, 1.2.3.0/24 → IP-правило
+const RE_IP = regexp('^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+(/[0-9]+)?$');
+function split_user(v) {
+	let d = [], ip = [];
+	for (let x in ulist(v)) {
+		x = lc(trim(x));
+		x = replace(x, regexp('^https?://'), '');
+		x = replace(x, regexp('/.*$'), '');
+		if (x == '') continue;
+		if (match(x, RE_IP)) push(ip, x);
+		else push(d, index(x, ':') > 0 ? x : 'domain:' + x);
+	}
+	return { d: d, ip: ip };
+}
+const UP = split_user(U.proxy_domain), UD = split_user(U.direct_domain);
 
 let rules = [
 	{ type: 'field', inboundTag: [ 'dns-in' ], outboundTag: 'dns-out' },
@@ -143,20 +205,29 @@ let rules = [
 	{ type: 'field', inboundTag: [ 'dns-module' ], balancerTag: 'best' },
 	{ type: 'field', ip: [ 'geoip:private' ], outboundTag: 'direct' },
 ];
+if (length(UD.d)) push(rules, { type: 'field', domain: UD.d, outboundTag: 'direct' });
+if (length(UD.ip)) push(rules, { type: 'field', ip: UD.ip, outboundTag: 'direct' });
+if (length(UP.d)) push(rules, { type: 'field', domain: UP.d, balancerTag: 'best' });
+if (length(UP.ip)) push(rules, { type: 'field', ip: UP.ip, balancerTag: 'best' });
 let dns_servers;
-if (mode == 'all') {
+if (mode == 'full') {
+	// весь трафик через VPN (кроме локальной сети и своих сайтов «напрямую»)
+	push(rules, { type: 'field', network: 'tcp,udp', balancerTag: 'best' });
+	dns_servers = length(UD.d) ? [ { address: '77.88.8.8', domains: UD.d, skipFallback: true }, '1.1.1.1', '8.8.8.8' ] : [ '1.1.1.1', '8.8.8.8' ];
+}
+else if (mode == 'all') {
 	// всё через VPN, кроме российских сайтов
 	push(rules, { type: 'field', domain: RU_DOMAINS, outboundTag: 'direct' });
 	push(rules, { type: 'field', ip: [ 'geoip:ru' ], outboundTag: 'direct' });
 	push(rules, { type: 'field', network: 'tcp,udp', balancerTag: 'best' });
-	dns_servers = [ { address: '77.88.8.8', domains: RU_DOMAINS, skipFallback: true }, '1.1.1.1', '77.88.8.8' ];
+	dns_servers = [ { address: '77.88.8.8', domains: [ ...RU_DOMAINS, ...UD.d ], skipFallback: true }, '1.1.1.1', '77.88.8.8' ];
 }
 else {
 	// только заблокированное — через VPN, остальное напрямую
 	push(rules, { type: 'field', domain: BLOCKED_DOMAINS, balancerTag: 'best' });
 	push(rules, { type: 'field', ip: BLOCKED_IPS, balancerTag: 'best' });
 	push(rules, { type: 'field', network: 'tcp,udp', outboundTag: 'direct' });
-	dns_servers = [ { address: '1.1.1.1', domains: BLOCKED_DOMAINS, skipFallback: true }, '77.88.8.8', '77.88.8.1' ];
+	dns_servers = [ { address: '1.1.1.1', domains: [ ...BLOCKED_DOMAINS, ...UP.d ], skipFallback: true }, '77.88.8.8', '77.88.8.1' ];
 }
 
 push(outs, { tag: 'direct', protocol: 'freedom', settings: { domainStrategy: 'UseIPv4' } });
@@ -179,11 +250,12 @@ let cfg = {
 		probeInterval: '1m', enableConcurrency: true },
 	routing: {
 		domainStrategy: 'IPIfNonMatch',
-		balancers: [ { tag: 'best', selector: [ 'out-' ], strategy: { type: 'leastPing' }, fallbackTag: 'out-0' } ],
+		balancers: [ { tag: 'best', selector: [ sel ], strategy: { type: 'leastPing' }, fallbackTag: fb } ],
 		rules: rules,
 	},
 	policy: { levels: { '0': { handshake: 8, connIdle: 300 } } },
 };
 
 writefile(out_file, sprintf('%J', cfg));
+if (list_file) writefile(list_file, sprintf('%J', { country: (sel == 'out-') ? 'auto' : cc_sel, servers: list }));
 print(sprintf('%d\n', length(outs) - 3));

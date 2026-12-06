@@ -12,7 +12,7 @@
 		}
 	},
 	"admin/blackdemon/vpn": {
-		"title": "VPN и подписка",
+		"title": "VPN",
 		"order": 1,
 		"action": {
 			"type": "view",
@@ -27,22 +27,57 @@
 			}
 		}
 	},
-	"admin/blackdemon/setup": {
-		"title": "Мастер настройки",
-		"order": 3,
+	"admin/blackdemon/countries": {
+		"title": "Страны",
+		"order": 2,
 		"action": {
 			"type": "view",
-			"path": "blackdemon/setup"
+			"path": "blackdemon/countries"
 		},
 		"depends": {
 			"acl": [
 				"luci-app-blackdemon"
-			]
+			],
+			"uci": {
+				"blackdemon": true
+			}
+		}
+	},
+	"admin/blackdemon/routing": {
+		"title": "Маршрутизация",
+		"order": 3,
+		"action": {
+			"type": "view",
+			"path": "blackdemon/routing"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-blackdemon"
+			],
+			"uci": {
+				"blackdemon": true
+			}
+		}
+	},
+	"admin/blackdemon/account": {
+		"title": "Личный кабинет",
+		"order": 4,
+		"action": {
+			"type": "view",
+			"path": "blackdemon/account"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-blackdemon"
+			],
+			"uci": {
+				"blackdemon": true
+			}
 		}
 	},
 	"admin/blackdemon/firmware": {
 		"title": "Прошивка",
-		"order": 2,
+		"order": 5,
 		"action": {
 			"type": "view",
 			"path": "blackdemon/firmware"
@@ -54,6 +89,19 @@
 			"uci": {
 				"blackdemon": true
 			}
+		}
+	},
+	"admin/blackdemon/setup": {
+		"title": "Мастер настройки",
+		"order": 6,
+		"action": {
+			"type": "view",
+			"path": "blackdemon/setup"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-blackdemon"
+			]
 		}
 	}
 }

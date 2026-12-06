@@ -49,7 +49,7 @@ return view.extend({
 				E('div', { 'class': 'bdf-v' }, [fw.error ? 'нет связи' : ('Сборка ' + latest),
 					E('small', {}, fw.error ? fw.error : (avail ? 'доступно обновление' : 'у вас последняя версия'))])]),
 			E('div', { 'class': 'bdf-tile' }, [E('div', { 'class': 'bdf-k' }, 'Система'),
-				E('div', { 'class': 'bdf-v' }, ['OpenWrt ' + (st.openwrt || '—'), E('small', {}, 'ядро Xray ' + (st.xray || '—'))])]),
+				E('div', { 'class': 'bdf-v' }, ['BlackDemon OS', E('small', {}, 'версия ' + (st.openwrt || '—') + ' · ядро Xray ' + (st.xray || '—'))])]),
 			E('div', { 'class': 'bdf-tile' }, [E('div', { 'class': 'bdf-k' }, 'Автообновление'),
 				E('div', { 'class': 'bdf-v' }, [st.fw_auto == '1' ? 'Включено' : 'Выключено',
 					E('small', {}, 'проверено: ' + (st.fw_checked || '—'))])])

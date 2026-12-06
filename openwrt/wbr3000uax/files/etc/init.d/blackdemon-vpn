@@ -25,3 +25,14 @@ start_service() {
 stop_service() {
 	/usr/share/blackdemon/net.sh down
 }
+
+# настройки из веб-интерфейса (страна, маршрутизация) применяются сразу после «Сохранить и применить»
+service_triggers() {
+	procd_add_reload_trigger blackdemon
+}
+
+reload_service() {
+	/usr/bin/blackdemon reapply norestart >/dev/null 2>&1
+	stop
+	start
+}

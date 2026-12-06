@@ -1,5 +1,6 @@
 /* Шрифты BlackDemon (OFL, латиница и кириллица): Unbounded — заголовки и логотип, Inter — интерфейс */
-@font-face { font-family: Unbounded; src: url(unbounded-bold.woff) format("woff"); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: Unbounded; src: url(unbounded-semibold.woff) format("woff"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: Unbounded; src: url(unbounded-bold.woff) format("woff"); font-weight: 700 900; font-display: swap; }
 @font-face { font-family: Inter; src: url(inter-regular.woff) format("woff"); font-weight: 400 500; font-display: swap; }
 @font-face { font-family: Inter; src: url(inter-semibold.woff) format("woff"); font-weight: 600 900; font-display: swap; }
 /* BlackDemon Router — тема LuCI в стиле проекта (поверх bootstrap). */
@@ -422,3 +423,13 @@ h1, h2, h3, .cbi-map > h2, h2[name=content], .bdw-title, .bd-login-title, .bd-t 
 .cbi-dropdown.btn > ul, .cbi-dropdown.cbi-button > ul,
 .cbi-dropdown.btn > ul > li, .cbi-dropdown.cbi-button > ul > li { background: transparent !important; border: 0 !important; box-shadow: none !important; color: inherit !important; }
 .cbi-dropdown.btn > ul > li[display], .cbi-dropdown.cbi-button > ul > li[display] { padding-left: 0 !important; }
+
+
+/* ── Меню 4.0: фирменный шрифт и аккуратные группы ── */
+.bd-item > a .bd-label { font-family: Unbounded, Inter, sans-serif; font-weight: 600; font-size: 13.5px; letter-spacing: .2px; }
+.bd-sub a { font-family: Inter, sans-serif; font-weight: 500; font-size: 14px !important; letter-spacing: .1px; }
+.bd-sub li.active a { font-weight: 600; box-shadow: inset 3px 0 0 #e11d2e; }
+#bd-menu > li:last-child { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .06); }
+#bd-menu > li:last-child .bd-label { color: #a9a4aa; }
+.bd-bottom a, .bd-bottom button { font-family: Inter, sans-serif; font-weight: 600; }
+h2[name=content] { font-size: 26px !important; }

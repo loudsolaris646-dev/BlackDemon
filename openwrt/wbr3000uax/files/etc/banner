@@ -16,5 +16,5 @@
   blackdemon-setup            — мастер первоначальной настройки
   blackdemon update <ссылка>  — подключить подписку
   blackdemon status | off     — состояние / выключить VPN
-  Основано на OpenWrt · https://openwrt.org
+  BlackDemon OS · обновления: https://router.blackdemon.online
  -----------------------------------------------------------

@@ -2,12 +2,45 @@
 	"luci-app-blackdemon": {
 		"description": "BlackDemon: VPN, подписка и мастер настройки",
 		"read": {
-			"uci": [ "blackdemon" ],
-			"file": { "/usr/bin/blackdemon": [ "exec" ], "/usr/bin/blackdemon-setup": [ "exec" ] }
+			"uci": [
+				"blackdemon"
+			],
+			"file": {
+				"/usr/bin/blackdemon": [
+					"exec"
+				],
+				"/usr/bin/blackdemon-setup": [
+					"exec"
+				],
+				"/etc/blackdemon/sub.hdr": [
+					"read"
+				],
+				"/etc/blackdemon/servers.json": [
+					"read"
+				],
+				"/etc/blackdemon/sub.ts": [
+					"read"
+				]
+			},
+			"ubus": {
+				"luci-rpc": [
+					"getHostHints",
+					"getDHCPLeases"
+				]
+			}
 		},
 		"write": {
-			"uci": [ "blackdemon" ],
-			"file": { "/usr/bin/blackdemon": [ "exec" ], "/usr/bin/blackdemon-setup": [ "exec" ] }
+			"uci": [
+				"blackdemon"
+			],
+			"file": {
+				"/usr/bin/blackdemon": [
+					"exec"
+				],
+				"/usr/bin/blackdemon-setup": [
+					"exec"
+				]
+			}
 		}
 	}
 }
