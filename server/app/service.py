@@ -295,5 +295,9 @@ async def tg_send(chat_id: int, text: str, **kw) -> dict | None:
             and chat_id not in config.ADMIN_IDS:
         async with as_main():
             return await tg_send(chat_id, text, **kw)
-    return await tg_call("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
-                                          "disable_web_page_preview": True, **kw})
+    r = await tg_call("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
+                                       "disable_web_page_preview": True, **kw})
+    from . import cleaner  # отложенный импорт
+    if cleaner.JUNK.get():
+        cleaner.mark_sent(r)
+    return r

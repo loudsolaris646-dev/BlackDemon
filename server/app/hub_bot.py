@@ -1,7 +1,8 @@
 """Служебный бот сообщества @blackdemon_hub.
 
 Клиентский бот (@BlackDemonkvn_bot) остаётся для клиентов: подписка, оплата, Mini App.
-Этот бот работает только с сообществом: оформление (/setup), уборка служебного мусора, /clean, модерация,
+Этот бот работает только с сообществом: оформление (/setup), уборка служебного мусора (сразу и каждую ночь
+в 04:00 МСК — всё ненужное за день, см. cleaner.py), /clean, модерация,
 /help, /status, /rules, раздел «Статус серверов» и публикация новостей.
 
 Подключение: создать бота в @BotFather и отправить клиентскому боту (в личку, от владельца)
@@ -11,7 +12,7 @@ import asyncio
 import html
 import logging
 
-from . import config, db, forum, group, service
+from . import cleaner, config, db, forum, group, service
 from .service import TOKEN, tg_call, tg_send
 
 log = logging.getLogger("blackdemon.hub")
@@ -24,13 +25,23 @@ async def _private(m: dict):
     chat = m["chat"]["id"]
     tg = (m.get("from") or {}).get("id")
     text = (m.get("text") or "").strip()
+    if tg in config.ADMIN_IDS:
+        # команды админа и ответы на них — служебные: уйдут при ночной уборке
+        cleaner.JUNK.set(True)
+        cleaner.mark(chat, m["message_id"])
+        if text.split()[0:1] == ["/clean"]:
+            n, total = await cleaner.run()
+            return await tg_send(chat, f"🧹 <b>Уборка</b>: удалено {n} из {total} служебных сообщений "
+                                       "(сообщество и личка ботов).\nАвтоматически — каждую ночь в 04:00 МСК.")
     if tg in config.ADMIN_IDS and text.split()[0] in ("/start", "/admin", "/help"):
         return await tg_send(chat, "🛠 <b>Админка BlackDemon</b>\n\n"
                                    "/stats — аккаунты и оплаты\n/news Заголовок⏎текст — новость в сообщество\n"
                                    "/broadcast Заголовок⏎текст — рассылка всем клиентам (от клиентского бота) + новость\n"
                                    "/give id дни · /addbal id ₽\n/proxy — прокси для Telegram\n"
                                    "/setnews · /links · /setlink — куда ведут ссылки\n/brand — аватарки\n"
-                                   "/setup — оформить сообщество\n\nСюда же приходят уведомления об обновлениях.")
+                                   "/setup — оформить сообщество\n/clean — уборка служебных сообщений сейчас "
+                                   f"(сама — каждую ночь в 04:00 МСК; последняя: {db.kv_get('clean_last', '—')})\n\n"
+                                   "Сюда же приходят уведомления об обновлениях.")
     if tg in config.ADMIN_IDS and text.startswith("/") and not text.startswith("/setup"):
         from . import bot  # отложенный импорт: bot импортирует этот модуль
         if await bot.admin(chat, text):

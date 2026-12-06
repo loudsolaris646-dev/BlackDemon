@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import autonews, forum, group, hub_bot, links, support, config, db, remna, service, tgproxy
+from . import autonews, cleaner, config, db, forum, group, hub_bot, links, remna, service, support, tgproxy
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -26,16 +26,30 @@ def kb(rows: list[list[tuple[str, str]]]) -> dict:
 MINIAPP_URL = f"{config.SITE_URL}/miniapp"
 
 
-def miniapp_kb(page: str = "home", label: str = "🌑 Открыть BlackDemon") -> dict:
+def miniapp_kb(page: str = "home", label: str = "🌑 Открыть") -> dict:
+    """Компактно: Mini App сверху, остальное — по 2–3 короткие кнопки в ряд."""
+    help_btn = {"ranks": ("💳 Оплата", "plans"), "app": ("📲 Как установить", "app"),
+                "me": ("⚡ Не подключается?", "connect")}.get(page, ("⚡ Подключение", "connect"))
     return {"inline_keyboard": [
         [{"text": label, "web_app": {"url": f"{MINIAPP_URL}?p={page}"}}],
-        [{"text": "✈️ Прокси для Telegram", "callback_data": "tgproxy"}],
-        *([[{"text": t, "url": links.get(k)}]] for t, k in [
-            {"ranks": ("💳 Вопросы об оплате", "plans"), "app": ("📲 Помощь с приложением", "app"),
-             "me": ("⚡ Не подключается?", "connect")}.get(page, ("⚡ Помощь с подключением", "connect"))]),
-        [{"text": "💬 Сообщество", "url": links.get("chat")}, {"text": "📢 Новости", "url": links.get("news")}],
-        [{"text": "🆘 Поддержка", "url": links.get("support")}],
+        [{"text": "✈️ Прокси", "callback_data": "tgproxy"}, {"text": help_btn[0], "url": links.get(help_btn[1])}],
+        [{"text": "💬 Чат", "url": links.get("chat")}, {"text": "📢 Новости", "url": links.get("news")},
+         {"text": "🆘 Поддержка", "url": links.get("support")}],
     ]}
+
+
+# постоянная кнопка /start внизу чата
+START_KB = {"keyboard": [[{"text": "/start"}]], "resize_keyboard": True, "is_persistent": True,
+            "input_field_placeholder": "/start — меню BlackDemon"}
+
+
+async def ensure_start_button(chat: int):
+    """Кнопку /start ставим один раз; сообщение с ней не удаляем — так кнопка точно не пропадёт."""
+    if db.kv_get(f"startkb:{chat}") == "1":
+        return
+    r = await service.tg_send(chat, "⌨️ Кнопка /start теперь всегда внизу — меню в одно касание.", reply_markup=START_KB)
+    if r and r.get("ok"):
+        db.kv_set(f"startkb:{chat}", "1")
 
 
 async def miniapp_msg(chat: int, u: dict, page: str = "home"):
@@ -43,8 +57,15 @@ async def miniapp_msg(chat: int, u: dict, page: str = "home"):
     state = "🟢 <b>Подключено.</b> Можно жить." if remna.status(u) == "ACTIVE" else "⚪️ <b>Подписка неактивна.</b>"
     left = "без ограничения по сроку" if days is None else f"осталось <b>{days}</b> дн."
     hint = {"ranks": "Выбери ранг и способ оплаты 👇", "app": "Скачай приложение и добавь подписку 👇"}.get(page, "Жми кнопку — всё внутри 👇")
-    await service.tg_send(chat, f"<b>BlackDemon</b>\n<i>Твой интернет. Без границ.</i>\n\n{state}\n{left}\n\n{hint}",
-                          reply_markup=miniapp_kb(page, "🔥 Выбрать ранг" if page == "ranks" else "🌑 Открыть BlackDemon"))
+    # прошлое меню больше не нужно — убираем сразу, чтобы чат не захламлялся
+    old = db.kv_get(f"menu:{chat}")
+    if old:
+        await tg_call("deleteMessage", {"chat_id": chat, "message_id": int(old)}, attempts=1)
+    r = await service.tg_send(chat, f"<b>BlackDemon</b>\n<i>Твой интернет. Без границ.</i>\n\n{state}\n{left}\n\n{hint}",
+                              reply_markup=miniapp_kb(page, "🔥 Выбрать ранг" if page == "ranks" else "🌑 Открыть"))
+    if r and r.get("ok"):
+        db.kv_set(f"menu:{chat}", str(r["result"]["message_id"]))
+    await ensure_start_button(chat)
 
 
 MENU = kb([
@@ -209,6 +230,8 @@ async def on_message(m: dict):
         return
 
     if tg in config.ADMIN_IDS and text.startswith("/"):
+        cleaner.JUNK.set(True)  # админ-команды и ответы — служебные, уйдут ночью
+        cleaner.mark(chat, m["message_id"])
         # служебный бот подключён — админка живёт в нём; здесь остаётся только управление им самим
         if service.service_token() and text.split()[0] in ADMIN_CMDS:
             await service.tg_send(chat, f"🛠 Админ-команды теперь в служебном боте @{hub_bot.username() or '…'} — "
@@ -217,6 +240,11 @@ async def on_message(m: dict):
         if await admin(chat, text):
             return
 
+    # команда пользователя (/start, /app…) — убираем сразу; прочий текст — ночная уборка
+    if text.startswith("/"):
+        await tg_call("deleteMessage", {"chat_id": chat, "message_id": m["message_id"]}, attempts=1)
+    elif text:
+        cleaner.mark(chat, m["message_id"])
     u = await service.user_for_tg(tg, frm.get("username"))
     arg = text.split(maxsplit=1)[1] if text.startswith("/start") and " " in text else ""
     if arg.startswith("buy_") or arg == "renew" or text == "/plans":
@@ -253,7 +281,7 @@ async def on_callback(c: dict):
         await service.tg_send(chat, ("🌑 " if ok else "⚠️ ") + text)
         return await show(chat, await screen_profile(await remna.user_by_id(remna.uid(u))))
     if data == "sublink":
-        return await service.tg_send(chat, f"🔗 Подписка (v2rayNG, Hiddify, Streisand и др.):\n<code>{remna.sub_url(u)}</code>")
+        return cleaner.mark_sent(await service.tg_send(chat, f"🔗 Подписка (v2rayNG, Hiddify, Streisand и др.):\n<code>{remna.sub_url(u)}</code>"))
 
 
 async def send_proxy(chat: int, u: dict, tg: int):
@@ -441,7 +469,7 @@ async def handle(upd: dict):
         log.exception("update %s", upd.get("update_id"))
         chat = (upd.get("message") or {}).get("chat", {}).get("id") or (upd.get("callback_query") or {}).get("from", {}).get("id")
         if chat:
-            await service.tg_send(chat, "⚠️ Тень дрогнула — попробуй ещё раз через минуту.")
+            cleaner.mark_sent(await service.tg_send(chat, "⚠️ Тень дрогнула — попробуй ещё раз через минуту."))
 
 
 async def main():
@@ -450,7 +478,7 @@ async def main():
     # если раньше бот работал через вебхук — снимаем его, иначе getUpdates не получит сообщений
     await tg_call("deleteWebhook", {"drop_pending_updates": False})
     # кнопка меню чата открывает Mini App
-    await tg_call("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "BlackDemon", "web_app": {"url": MINIAPP_URL}}})
+    await tg_call("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "🌑 Открыть", "web_app": {"url": MINIAPP_URL}}})
     await tg_call("setMyCommands", {"commands": [
         {"command": "start", "description": "Открыть BlackDemon"}, {"command": "plans", "description": "Ранги и оплата"},
         {"command": "app", "description": "Скачать приложение"}, {"command": "proxy", "description": "Прокси для Telegram"},
@@ -475,6 +503,7 @@ async def main():
             await forum.adapt_bot(int(hub))
     asyncio.create_task(hub_bot.loop())  # служебный бот сообщества (если подключён)
     asyncio.create_task(autonews.loop())
+    asyncio.create_task(cleaner.loop())  # ночная уборка служебных сообщений (04:00 МСК)
     asyncio.create_task(tgproxy.loop())  # прокси для Telegram: конфиг и отключение истёкших подписок  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))
     log.info("бот запущен")
