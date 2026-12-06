@@ -14,7 +14,7 @@ import json
 import logging
 import time
 
-from . import config, db, forum, remna
+from . import config, db, forum, links, remna
 from .http import request
 from .service import tg_send
 
@@ -28,11 +28,11 @@ FLAGS = {"DE": "🇩🇪 Германия", "PL": "🇵🇱 Польша", "CA":
 async def publish(title: str, body: str, level: str = "info", channel: bool = True) -> None:
     """Уведомление в приложение + пост в канал."""
     db.ex("INSERT INTO notices(title,body,level,created_at) VALUES(?,?,?,?)", title, body or title, level, db.now())
-    if channel and config.NEWS_CHANNEL:
+    if channel:
         icon = {"warn": "⚠️", "ok": "✅", "update": "🔥"}.get(level, "🌑")
-        r = await tg_send(config.NEWS_CHANNEL, f"{icon} <b>{html.escape(title)}</b>\n\n{html.escape(body)}" if body else f"{icon} <b>{html.escape(title)}</b>")
+        r = await links.send_news(f"{icon} <b>{html.escape(title)}</b>\n\n{html.escape(body)}" if body else f"{icon} <b>{html.escape(title)}</b>")
         if not (r and r.get("ok")):
-            log.warning("канал %s: не опубликовано (бот — админ канала?)", config.NEWS_CHANNEL)
+            log.warning("новости %s: не опубликовано (бот — участник с правом писать?)", links.news_link())
     log.info("опубликовано: %s", title)
 
 

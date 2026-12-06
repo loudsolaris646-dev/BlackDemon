@@ -176,12 +176,10 @@ async def send_invoice(chat_id: int, u: dict, code: str):
 
 async def _post_news(title: str, body: str) -> str:
     """Пост в канал новостей. Фото: если в тексте первой строкой ссылка на картинку — отправляем с обложкой."""
-    if not config.NEWS_CHANNEL:
-        return "Канал новостей не задан (NEWS_CHANNEL)."
     text = f"🌑 <b>{html.escape(title.strip())}</b>\n\n{html.escape(body.strip())}" if body.strip() else f"🌑 <b>{html.escape(title.strip())}</b>"
-    r = await service.tg_send(config.NEWS_CHANNEL, text)
-    return f"Канал {config.NEWS_CHANNEL}: опубликовано ✅" if r and r.get("ok") else \
-        f"Канал {config.NEWS_CHANNEL}: не получилось — добавьте бота админом канала с правом публикации."
+    r = await links.send_news(text)
+    return f"Новости ({links.news_link()}): опубликовано ✅" if r and r.get("ok") else \
+        f"Новости ({links.news_link()}): не получилось — бот должен быть в этом чате с правом писать сообщения."
 
 
 async def on_message(m: dict):
@@ -312,6 +310,16 @@ async def admin(chat: int, text: str) -> bool:
         return await admin_proxy(chat, rest)
     if cmd == "/brand":
         return await admin_brand(chat, rest)
+    if cmd == "/setnews":
+        if not rest.strip().startswith(("https://t.me/", "@")):
+            await service.tg_send(chat, f"Сейчас новости идут сюда: {html.escape(links.news_link())}\n"
+                                        "Сменить: /setnews https://t.me/c/<id>/<тема> или /setnews @канал")
+            return True
+        db.kv_set("news_target", rest.strip())
+        r = await links.send_news("✅ Сюда теперь приходят новости BlackDemon.")
+        await service.tg_send(chat, "✅ Новости идут в " + html.escape(rest.strip()) +
+                              ("" if r and r.get("ok") else "\n⚠️ Пробное сообщение не дошло — проверьте, что бот в этом чате и может писать."))
+        return True
     if cmd == "/links":
         rows = [f"<b>{html.escape(t)}</b> ({k})\n{html.escape(links.get(k))}\nпостоянная: {links.short(k)}" for k, t in links.KEYS.items()]
         await service.tg_send(chat, "🔗 <b>Ссылки BlackDemon</b>\n\n" + "\n\n".join(rows) +
