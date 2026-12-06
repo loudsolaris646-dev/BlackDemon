@@ -1,18 +1,42 @@
 {% extends "base.html" %}{% block body %}
 <section class="hero">
-  <div class="ecl"><img src="/static/eclipse.svg" alt="Затмение BlackDemon"></div>
-  <div class="caps">Мир светит · тебя не видно</div>
-  <h1>Уйди в тень<br>за одно касание</h1>
-  <p class="lead">BlackDemon прячет твой трафик, обходит блокировки и сам выбирает самый быстрый портал. Без логов, без настроек.</p>
+  <div class="mark"><img src="/static/mask.svg" alt="Маска BlackDemon"></div>
+  <div class="caps">BlackDemon · Shadow Network</div>
+  <h1>Твой интернет.<br>Без границ.</h1>
+  <p class="lead">Своя защищённая сеть с приложением, ботом и роутером. Одна кнопка — и работает: на мобильной сети, дома и в дороге.</p>
   <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-    <a class="btn" href="{{ app }}">Скачать для Android</a>
-    <a class="btn ghost" href="{{ bot }}">Открыть в Telegram</a>
+    <a class="btn" href="{{ bot }}">Открыть BlackDemon</a>
+    <a class="btn ghost" href="{{ app }}">Скачать для Android</a>
   </div>
 </section>
 <div class="grid">
-  <div class="card glass"><h3>🌑 Невидимость</h3><p>Современные протоколы маскируют трафик — сеть видит обычный HTTPS.</p></div>
-  <div class="card glass"><h3>⚡ Скорость</h3><p>Два ядра (sing-box и Xray) и автовыбор портала по пингу, скорости и нагрузке.</p></div>
-  <div class="card glass"><h3>🔓 Свободный мир</h3><p>Обход белых списков мобильных операторов и блокировок сайтов.</p></div>
-  <div class="card glass"><h3>📲 Одно касание</h3><p>Подписка обновляется сама, приложение само знает лучший путь.</p></div>
+  <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path d="M2 9a14.5 14.5 0 0 1 20 0"/></svg></div>
+    <h3>Мобильная сеть</h3><p>Работает на LTE и 5G там, где другие отваливаются.</p></div>
+  <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+    <h3>Сам выбирает сервер</h3><p>По пингу, скорости и нагрузке. Ничего настраивать не нужно.</p></div>
+  <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
+    <h3>Российские сервисы напрямую</h3><p>Банки, госуслуги и маркетплейсы открываются без лишних проверок.</p></div>
+  <div class="card glass"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+    <h3>Живая поддержка</h3><p>Отвечаем в Telegram, а не тикетом через неделю.</p></div>
+</div>
+
+<h2>Одна подписка — все устройства</h2>
+<p style="color:var(--mut);margin:0">Подключи телефон, компьютер и весь дом через роутер.</p>
+<div class="grid">
+  <div class="card glass"><div class="caps" style="margin-bottom:8px">Приложение</div><h3>BlackDemon App</h3>
+    <p>Android-клиент: одна кнопка, автовыбор сервера, обновления ставятся сами.</p>
+    <a class="btn small" style="margin-top:16px" href="{{ app }}">Скачать APK</a></div>
+  <div class="card glass"><div class="caps" style="margin-bottom:8px">Telegram</div><h3>Бот и Mini App</h3>
+    <p>Подписка, оплата, ключи и профиль — прямо в Telegram.</p>
+    <a class="btn small ghost" style="margin-top:16px" href="{{ bot }}">Открыть бота</a></div>
+  <div class="card glass"><div class="caps" style="margin-bottom:8px">Роутер</div><h3>BlackDemon Gate <span class="soon">скоро</span></h3>
+    <p>Роутер с прошивкой DemonOS: поставил — и весь дом в сети, включая телевизор.</p>
+    <a class="btn small ghost" style="margin-top:16px" href="https://t.me/blackdemon_news">Следить за новостями</a></div>
+</div>
+
+<div class="glass cta">
+  <h2 style="margin:0 0 8px">Попробуй бесплатно</h2>
+  <p class="lead" style="margin-bottom:20px">Открой бота — пробный период включится сам, без карты.</p>
+  <a class="btn" href="{{ bot }}">Открыть BlackDemon</a>
 </div>
 {% endblock %}

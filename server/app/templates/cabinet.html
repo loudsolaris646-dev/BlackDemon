@@ -4,11 +4,11 @@
 {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
 {% if paid %}<div class="msg">Платёж принят — подписка продлится в течение минуты.</div>{% endif %}
 <div class="glass card" style="padding:26px;display:flex;align-items:center;gap:18px;flex-wrap:wrap">
-  <img src="/static/eclipse.svg" style="width:84px" alt="">
+  <img src="/static/mask.svg" style="width:72px;filter:drop-shadow(0 0 14px rgba(225,29,46,.5))" alt="">
   <div style="flex:1;min-width:220px">
-    <div class="caps">{% if status == 'ACTIVE' %}Ты в тени{% else %}Ты на виду{% endif %}</div>
-    <div style="font-size:26px;font-weight:800">{{ tariff }}</div>
-    <div style="color:var(--pink)">{% if days is none %}без ограничения по сроку{% else %}осталось {{ days }} дн.{% endif %}</div>
+    <div class="caps">{% if status == 'ACTIVE' %}Подключено{% else %}Подписка неактивна{% endif %}</div>
+    <div class="display" style="font-size:24px;font-weight:700">{{ tariff }}</div>
+    <div style="color:var(--flame)">{% if days is none %}без ограничения по сроку{% else %}осталось {{ days }} дн.{% endif %}</div>
   </div>
   <a class="btn" href="#ranks">Продлить</a>
 </div>
@@ -48,7 +48,7 @@
   {% if p.discount %}<span class="badge">−{{ p.discount }}%</span>{% endif %}
   <h3 style="margin-top:8px">{{ p.title }}</h3>
   <div class="price">{{ p.rub }} ₽</div>
-  <p>{{ p.days }} дней · <span class="stars">{{ p.stars }} ⭐</span></p>
+  <p>{{ p.days }} дней · <span class="stars">{{ p.stars }} звёзд</span></p>
   <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
    {% if p.ym %}<a class="btn small" href="{{ p.ym }}">Картой · ЮMoney</a>{% endif %}
    <a class="btn ghost small" href="{{ bot_ranks }}">Звёздами в Telegram</a>

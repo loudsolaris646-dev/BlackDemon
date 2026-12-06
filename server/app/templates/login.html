@@ -2,13 +2,13 @@
 {% block body %}
 <div style="max-width:420px;margin:40px auto">
 <div class="glass card" style="padding:30px">
-  <div style="text-align:center"><img src="/static/eclipse.svg" style="width:110px" alt=""><div class="caps" style="margin-top:6px">Личный кабинет</div></div>
+  <div style="text-align:center"><img src="/static/mask.svg" style="width:88px;filter:drop-shadow(0 0 18px rgba(225,29,46,.5))" alt=""><div class="caps" style="margin-top:10px">Личный кабинет</div></div>
   <form method="post" action="/cabinet/login">
-    <label>Логин</label><input name="login" autocomplete="username" placeholder="bd12345" required>
-    <label>Пароль</label><input name="password" type="password" autocomplete="current-password" required>
+    <label for="login">Логин</label><input id="login" name="login" autocomplete="username" placeholder="bd12345" required>
+    <label for="password">Пароль</label><input id="password" name="password" type="password" autocomplete="current-password" required>
     {% if error %}<div class="err">Неверный логин или пароль</div>{% endif %}
-    <button class="btn" style="width:100%;margin-top:18px">Уйти в тень</button>
+    <button class="btn" style="width:100%;margin-top:18px">Войти</button>
   </form>
-  <p style="color:var(--mut);font-size:13px;margin-top:16px;text-align:center">Логин и пароль — в боте (🌑 Профиль) и в приложении (Профиль → Личный кабинет).</p>
+  <p style="color:var(--mut);font-size:13px;margin-top:16px;text-align:center">Логин и пароль — в боте (Профиль) и в приложении (Профиль → Личный кабинет).</p>
 </div></div>
 {% endblock %}

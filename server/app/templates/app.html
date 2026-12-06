@@ -1,12 +1,12 @@
 {% extends "base.html" %}{% block title %}Скачать BlackDemon для Android{% endblock %}
 {% block body %}
 <section class="hero">
-  <div class="ecl" style="width:min(260px,70vw)"><img src="/static/eclipse.svg" alt=""></div>
+  <div class="mark" style="width:min(240px,64vw)"><img src="/static/mask.svg" alt=""></div>
   <div class="caps">Приложение для Android</div>
-  <h1>BlackDemon</h1>
+  <h1>BlackDemon App</h1>
   {% if latest %}<p class="lead">Версия {{ latest.versionName }} · сборка {{ latest.versionCode }} · {{ '%.0f'|format(latest.size/1048576) }} МБ</p>{% endif %}
   <a class="btn" href="/downloads/blackdemon-latest.apk">Скачать APK</a>
-  <p style="color:var(--mut);font-size:14px;max-width:520px;margin:22px auto 0">После установки открой бота и нажми «📲 Приложение» — подписка добавится в одно касание. Обновления приложение ставит само.</p>
+  <p style="color:var(--mut);font-size:14px;max-width:520px;margin:22px auto 0">После установки открой бота и нажми «Приложение» — подписка добавится в одно касание. Обновления приложение ставит само.</p>
   {% if latest and latest.changelog %}<div class="glass card" style="max-width:560px;margin:26px auto;text-align:left"><div class="caps">Что нового</div><p style="white-space:pre-line;margin:8px 0 0">{{ latest.changelog }}</p></div>{% endif %}
   {% if latest %}<p style="color:var(--mut);font-size:12px;word-break:break-all">SHA-256: {{ latest.sha256 }}</p>{% endif %}
 </section>

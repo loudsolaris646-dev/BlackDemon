@@ -1,9 +1,9 @@
 """
-Telegram-бот BlackDemon в стиле «Затмение» — напрямую через Bot API (long polling), без сторонних библиотек.
+Telegram-бот BlackDemon (брендбук «Shadow Network») — напрямую через Bot API (long polling), без сторонних библиотек.
 
 Вместо кнопочного меню — Mini App ({SITE_URL}/miniapp): кнопка в сообщении и кнопка меню чата.
 Оплата: звёзды Telegram (XTR), картой через ЮMoney, с баланса — всё внутри Mini App.
-Админ: /stats, /broadcast <текст>, /give <tg_id> <дней>, /addbal <tg_id> <₽>, /proxy
+Админ: /stats, /broadcast <текст>, /give <tg_id> <дней>, /addbal <tg_id> <₽>, /proxy, /brand [@чат ...]
 """
 import asyncio
 import html
@@ -36,10 +36,10 @@ def miniapp_kb(page: str = "home", label: str = "🌑 Открыть BlackDemon"
 
 async def miniapp_msg(chat: int, u: dict, page: str = "home"):
     days = remna.days_left(u)
-    state = "🌑 <b>Ты в тени.</b>" if remna.status(u) == "ACTIVE" else "☀️ <b>Ты на виду.</b>"
-    left = "без ограничения по сроку" if days is None else f"в тени ещё <b>{days}</b> дн."
+    state = "🟢 <b>Подключено.</b> Можно жить." if remna.status(u) == "ACTIVE" else "⚪️ <b>Подписка неактивна.</b>"
+    left = "без ограничения по сроку" if days is None else f"осталось <b>{days}</b> дн."
     hint = {"ranks": "Выбери ранг и способ оплаты 👇", "app": "Скачай приложение и добавь подписку 👇"}.get(page, "Жми кнопку — всё внутри 👇")
-    await service.tg_send(chat, f"<b>B L A C K D E M O N</b>\n<i>Мир светит. Тебя не видно.</i>\n\n{state}\n{left}\n\n{hint}",
+    await service.tg_send(chat, f"<b>BlackDemon</b>\n<i>Твой интернет. Без границ.</i>\n\n{state}\n{left}\n\n{hint}",
                           reply_markup=miniapp_kb(page, "🔥 Выбрать ранг" if page == "ranks" else "🌑 Открыть BlackDemon"))
 
 
@@ -67,9 +67,9 @@ async def latest_version() -> str:
 
 async def screen_menu(u: dict) -> tuple[str, dict]:
     days = remna.days_left(u)
-    state = "🌑 <b>Ты в тени.</b>" if remna.status(u) == "ACTIVE" else "☀️ <b>Ты на виду.</b>"
-    left = "без ограничения по сроку" if days is None else f"в тени ещё <b>{days}</b> дн."
-    return (f"<b>B L A C K D E M O N</b>\n<i>Мир светит. Тебя не видно.</i>\n\n{state}\n{left}\n\n"
+    state = "🟢 <b>Подключено.</b> Можно жить." if remna.status(u) == "ACTIVE" else "⚪️ <b>Подписка неактивна.</b>"
+    left = "без ограничения по сроку" if days is None else f"осталось <b>{days}</b> дн."
+    return (f"<b>BlackDemon</b>\n<i>Твой интернет. Без границ.</i>\n\n{state}\n{left}\n\n"
             f"Выбери, что нужно 👇"), MENU
 
 
@@ -254,7 +254,7 @@ async def send_proxy(chat: int, u: dict, tg: int):
     await service.tg_send(
         chat,
         "✈️ <b>Прокси для Telegram</b>\n"
-        "Telegram работает быстро и без VPN. Ссылка личная — не делись ею: при подозрении на раздачу ключ перевыпускается.\n\n"
+        "Telegram летает даже без основного подключения. Ссылка личная — не делись ею: при подозрении на раздачу ключ перевыпускается.\n\n"
         "Нажми кнопку — Telegram сам предложит подключить.\n"
         f"Вручную: сервер <code>{l['server']}</code>, порт <code>{l['port']}</code>,\nсекрет <code>{l['secret']}</code>",
         reply_markup={"inline_keyboard": [[{"text": "✈️ Подключить прокси", "url": l["https"]}]]},
@@ -265,6 +265,20 @@ async def on_pre_checkout(q: dict):
     ok = q.get("currency") == "XTR" and q.get("invoice_payload", "").startswith("plan:")
     await tg_call("answerPreCheckoutQuery", {"pre_checkout_query_id": q["id"], "ok": ok,
                                              **({} if ok else {"error_message": "Платёж не распознан"})})
+
+
+async def admin_brand(chat: int, rest: str) -> bool:
+    """Аватарка по брендбуку на каналы и группы, где бот — админ с правом менять профиль.
+    /brand — канал новостей; /brand @chat1 @chat2 — указанные чаты."""
+    chats = rest.split() or [config.NEWS_CHANNEL]
+    photo = (__import__("pathlib").Path(__file__).parent / "static" / "avatar.png").read_bytes()
+    lines = []
+    for c in chats:
+        r = await service.tg_upload("setChatPhoto", {"chat_id": c}, "photo", "avatar.png", photo)
+        lines.append(f"{c}: " + ("готово" if r and r.get("ok") else f"ошибка — {(r or {}).get('description', 'нет ответа')}"))
+    lines.append("\nАватарку самого бота Telegram меняет только через @BotFather → /setuserpic (файл — /static/avatar.png на сайте).")
+    await service.tg_send(chat, "🎨 <b>Аватарки BlackDemon</b>\n" + "\n".join(html.escape(x) for x in lines))
+    return True
 
 
 async def admin(chat: int, text: str) -> bool:
@@ -295,6 +309,8 @@ async def admin(chat: int, text: str) -> bool:
         return True
     if cmd == "/proxy":
         return await admin_proxy(chat, rest)
+    if cmd == "/brand":
+        return await admin_brand(chat, rest)
     if cmd == "/give" and rest:
         tg, days = rest.split()[:2]
         u = await service.user_for_tg(int(tg))
@@ -380,7 +396,9 @@ async def main():
     await tg_call("setMyCommands", {"scope": {"type": "all_chat_administrators"}, "commands": [
         {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"},
         {"command": "warn", "description": "Предупреждение (ответом на сообщение)"}]})
-    await tg_call("setMyDescription", {"description": "BlackDemon — мир светит, тебя не видно. Быстрый VPN без логов."})
+    await tg_call("setMyDescription", {"description": "BlackDemon — твой интернет без границ.\n\nОдна подписка на телефон, компьютер и весь дом. "
+                                                     "Сервер выбирается сам, работает на мобильной сети. Пробный период — без карты."})
+    await tg_call("setMyShortDescription", {"short_description": "Твой интернет. Без границ. Поддержка: @blackdemon_support2"})
     asyncio.create_task(autonews.loop())
     asyncio.create_task(tgproxy.loop())  # прокси для Telegram: конфиг и отключение истёкших подписок  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))
