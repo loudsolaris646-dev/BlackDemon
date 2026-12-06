@@ -212,11 +212,11 @@ async def on_message(m: dict):
     arg = text.split(maxsplit=1)[1] if text.startswith("/start") and " " in text else ""
     if arg.startswith("buy_") or arg == "renew" or text == "/plans":
         return await miniapp_msg(chat, u, "ranks")
-    if text in ("/app",):
+    if text in ("/app",) or arg == "app":
         return await miniapp_msg(chat, u, "app")
     if text in ("/proxy", "/tgproxy") or arg == "proxy":
         return await send_proxy(chat, u, tg)
-    if text in ("/profile", "/me"):
+    if text in ("/profile", "/me") or arg == "me":
         return await miniapp_msg(chat, u, "me")
     await miniapp_msg(chat, u)
 
