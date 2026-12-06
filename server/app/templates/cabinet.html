@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Кабинет — BlackDemon{% endblock %}
-{% block navbtn %}<a class="btn ghost small" href="/cabinet/logout">Выйти</a>{% endblock %}
+{% block navbtn %}<a class="btn ghost small" href="{{ community }}">Сообщество</a><a class="btn ghost small" href="/cabinet/logout">Выйти</a>{% endblock %}
 {% block body %}
 {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
 {% if paid %}<div class="msg">Платёж принят — подписка продлится в течение минуты.</div>{% endif %}
@@ -41,7 +41,8 @@
 </div>
 
 <h2 id="ranks" style="margin:34px 0 4px">Ранги</h2>
-<p style="color:var(--mut);margin:0">Новый срок добавляется к текущему. Оплата картой через ЮMoney, звёздами Telegram в боте или с баланса.</p>
+<p style="color:var(--mut);margin:0">Новый срок добавляется к текущему. Оплата картой через ЮMoney, звёздами Telegram в боте или с баланса.
+  Вопросы по оплате — <a href="{{ topics.plans }}">раздел «Тарифы и оплата»</a>.</p>
 <div class="grid">
 {% for p in plans %}
  <div class="glass card">
@@ -69,19 +70,23 @@
   {% for d in devices %}
    <div class="row"><span>{{ d.deviceModel or d.platform or 'Устройство' }} <span class="k" style="font-size:12px">{{ d.osVersion or '' }}</span></span>
    <form method="post" action="/cabinet/device"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="hwid" value="{{ d.hwid }}"><button class="copy">Отвязать</button></form></div>
-  {% else %}<p style="color:var(--mut)">Пока ни одного устройства.</p>{% endfor %}
+  {% else %}<p style="color:var(--mut)">Пока ни одного устройства. Не получается подключить — <a href="{{ topics.connect }}">раздел «Подключение»</a>.</p>{% endfor %}
  </div>
 </div>
 <div class="glass card" style="margin-top:16px">
   <div class="caps" style="margin-bottom:6px">Сообщество @blackdemon_hub</div>
-  <p style="color:var(--mut);margin:0 0 12px">Помощь от команды и других пользователей — по разделам.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <a class="btn small" href="{{ topics.connect }}">Не подключается</a>
-    <a class="btn ghost small" href="{{ topics.plans }}">Тарифы и оплата</a>
+  <p style="color:var(--mut);margin:0 0 12px">Новости, статус серверов и помощь от команды и других пользователей — по разделам.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+    <a class="btn small" href="{{ community }}">Открыть сообщество</a>
+    <a class="btn ghost small" href="{{ news }}">Новости</a>
+    <a class="btn ghost small" href="{{ topics.status }}">Статус серверов</a>
+    <a class="btn ghost small" href="{{ topics.connect }}">Подключение</a>
     <a class="btn ghost small" href="{{ topics.app }}">Приложение</a>
     <a class="btn ghost small" href="{{ topics.router }}">Роутер Gate</a>
+    <a class="btn ghost small" href="{{ topics.plans }}">Тарифы и оплата</a>
+    <a class="btn ghost small" href="{{ topics.talk }}">Общий чат</a>
     <a class="btn ghost small" href="{{ topics.reviews }}">Отзывы</a>
-    <a class="btn ghost small" href="{{ community }}">Всё сообщество</a>
+    <a class="btn ghost small" href="{{ topics.rules }}">Правила</a>
   </div>
 </div>
 
