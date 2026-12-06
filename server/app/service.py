@@ -186,16 +186,52 @@ async def handle_yoomoney(f: dict) -> str:
 
 
 # ── уведомления в Telegram ───────────────────────────────────
+import contextvars  # noqa: E402
+
+# Каким ботом говорить: по умолчанию клиентский (BOT_TOKEN); служебный бот сообщества ставит свой токен
+# на время своих задач — все tg_call/tg_send внутри них идут от его имени.
+TOKEN: contextvars.ContextVar[str | None] = contextvars.ContextVar("tg_token", default=None)
+
+
+def _tok() -> str:
+    return TOKEN.get() or config.BOT_TOKEN
+
+
+def service_token() -> str:
+    """Токен служебного бота сообщества: SERVICE_BOT_TOKEN или заданный командой /servicebot."""
+    return config.env("SERVICE_BOT_TOKEN", "") or db.kv_get("service_bot_token", "")
+
+
+class as_bot:
+    """async with as_bot(token): … — временно говорить от имени другого бота (None — без изменений)."""
+    def __init__(self, token: str | None):
+        self.token, self._t = token, None
+
+    async def __aenter__(self):
+        if self.token:
+            self._t = TOKEN.set(self.token)
+
+    async def __aexit__(self, *exc):
+        if self._t is not None:
+            TOKEN.reset(self._t)
+
+
+def as_service():
+    return as_bot(service_token() or None)
+
+
+def as_main():
+    return as_bot(config.BOT_TOKEN)
 
 async def tg_call(method: str, payload: dict, attempts: int = 3) -> dict | None:
     """Bot API с повторами: обрыв сети, 5xx и 429 (лимит Telegram) не роняют бота и не теряют сообщение."""
-    if not config.BOT_TOKEN:
+    if not _tok():
         return None
     import asyncio as _asyncio, json as _json
     data = None
     for i in range(attempts):
         try:
-            code, raw, _ = await request("POST", f"{config.TG_API}/bot{config.BOT_TOKEN}/{method}", json_body=payload,
+            code, raw, _ = await request("POST", f"{config.TG_API}/bot{_tok()}/{method}", json_body=payload,
                                          timeout=40 if method != "getUpdates" else 45)
         except Exception as e:  # обрыв соединения, таймаут, DNS
             log.warning("telegram %s: сеть (%s), попытка %d/%d", method, e, i + 1, attempts)
@@ -218,7 +254,7 @@ async def tg_call(method: str, payload: dict, attempts: int = 3) -> dict | None:
 
 async def tg_upload(method: str, fields: dict, file_field: str, filename: str, content: bytes) -> dict | None:
     """Вызов Bot API с загрузкой файла (multipart/form-data) — например, setChatPhoto."""
-    if not config.BOT_TOKEN:
+    if not _tok():
         return None
     import json as _json, secrets as _secrets
     b = "----bd" + _secrets.token_hex(12)
@@ -228,7 +264,7 @@ async def tg_upload(method: str, fields: dict, file_field: str, filename: str, c
     parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
                  f'Content-Type: application/octet-stream\r\n\r\n'.encode() + content + b"\r\n")
     parts.append(f"--{b}--\r\n".encode())
-    code, raw, _ = await request("POST", f"{config.TG_API}/bot{config.BOT_TOKEN}/{method}", data=b"".join(parts),
+    code, raw, _ = await request("POST", f"{config.TG_API}/bot{_tok()}/{method}", data=b"".join(parts),
                                  headers={"Content-Type": f"multipart/form-data; boundary={b}"}, timeout=60)
     try:
         data = _json.loads(raw)
