@@ -219,6 +219,7 @@ async def setup(chat: int, rules: str) -> str:
             await tg_call("reopenForumTopic", {"chat_id": chat, "message_thread_id": tid})
         if key == "status":
             db.kv_set("forum:status_target", f"{chat}:{tid}")
+    db.kv_set("forum:hub_chat", str(chat))
     link = await _community_link(chat)
     if link:
         links.set_link("chat", link)
