@@ -19,6 +19,16 @@ async def main():
         for name, vp in (("desktop", {"width": 1280, "height": 900}), ("mobile", {"width": 412, "height": 915})):
             ctx = await b.new_context(viewport=vp, device_scale_factor=2 if name == "mobile" else 1, locale="ru-RU")
             page = await ctx.new_page()
+            try:
+                await shoot(name, page)
+            except Exception:
+                await page.screenshot(path=f"{OUT}/error-{name}.png", full_page=True)
+                open(f"{OUT}/error-{name}.html", "w").write(await page.content())
+                raise
+            await ctx.close()
+        await b.close()
+
+async def shoot(name, page):
             if name == "desktop":
                 await page.goto(BASE + "/", wait_until="networkidle")
                 await page.screenshot(path=f"{OUT}/router-login.png")
@@ -53,7 +63,5 @@ async def main():
                 await page.goto(BASE + "/admin/network/network", wait_until="networkidle")
                 await page.wait_for_timeout(2500)
                 await page.screenshot(path=f"{OUT}/router-network.png", full_page=True)
-            await ctx.close()
-        await b.close()
 
 asyncio.run(main())

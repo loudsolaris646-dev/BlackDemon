@@ -19,7 +19,7 @@
 
 	// Номер сборки — в адресах стилей: после обновления браузер не возьмёт старую тему из кэша
 	let bd_v = 'x';
-	for (let l in split(readfile('/etc/blackdemon_release') || '', '\n')) {
+	for (let l in split((function() { let f = require('fs').open('/etc/blackdemon_release'); let c = f ? f.read('all') : ''; if (f) f.close(); return c || ''; })(), '\n')) {
 		let m = match(l, /^BUILD='?([0-9A-Za-z._-]+)'?$/);
 		if (m) bd_v = m[1];
 	}
