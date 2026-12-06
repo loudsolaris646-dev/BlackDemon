@@ -425,6 +425,9 @@ async def main():
         {"command": "status", "description": "Статус серверов"}, {"command": "rules", "description": "Правила чата"},
         {"command": "warn", "description": "Предупреждение (ответом на сообщение)"}]})
     await forum.bot_profile()
+    hub = db.kv_get("forum:hub_chat", "")
+    if hub:
+        await forum.adapt_bot(int(hub))
     asyncio.create_task(autonews.loop())
     asyncio.create_task(tgproxy.loop())  # прокси для Telegram: конфиг и отключение истёкших подписок  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))

@@ -117,6 +117,33 @@ async def bot_profile():
         f"Твой интернет. Без границ. Сообщество: {links.get('chat').replace('https://', '')}"[:120]})
 
 
+async def adapt_bot(chat: int, out: list | None = None) -> None:
+    """Бот перестраивает себя под сообщество: имя, меню команд в группе (своё для участников и админов),
+    права, которые Telegram предлагает при добавлении бота в группы и каналы."""
+    def ok(step, r):
+        if out is not None:
+            good = bool(r and r.get("ok"))
+            out.append(("✅ " if good else "⚠️ ") + "бот: " + step + ("" if good else f" — {(r or {}).get('description', 'нет ответа')}"))
+    ok("имя «BlackDemon»", await tg_call("setMyName", {"name": "BlackDemon"}))
+    members = [{"command": "help", "description": "Разделы сообщества и куда писать"},
+               {"command": "status", "description": "Статус серверов"},
+               {"command": "rules", "description": "Правила сообщества"}]
+    ok("меню команд в сообществе", await tg_call("setMyCommands", {"scope": {"type": "chat", "chat_id": chat}, "commands": members}))
+    ok("меню команд для админов", await tg_call("setMyCommands", {"scope": {"type": "chat_administrators", "chat_id": chat}, "commands": members + [
+        {"command": "clean", "description": "Убрать мусор: ответом — от сообщения, или /clean 50"},
+        {"command": "warn", "description": "Предупреждение (ответом на сообщение)"},
+        {"command": "setup", "description": "Обновить оформление сообщества"}]}))
+    rights = {"is_anonymous": False, "can_manage_chat": True, "can_delete_messages": True, "can_manage_video_chats": False,
+              "can_restrict_members": True, "can_promote_members": False, "can_change_info": True, "can_invite_users": True,
+              "can_post_stories": False, "can_edit_stories": False, "can_delete_stories": False,
+              "can_pin_messages": True, "can_manage_topics": True}
+    ok("права по умолчанию в группах", await tg_call("setMyDefaultAdministratorRights", {"rights": rights}))
+    ch = {**rights, "can_post_messages": True, "can_edit_messages": True}
+    for k in ("can_restrict_members", "can_pin_messages", "can_manage_topics"):
+        ch.pop(k, None)
+    ok("права по умолчанию в каналах", await tg_call("setMyDefaultAdministratorRights", {"rights": ch, "for_channels": True}))
+
+
 async def brand_channel(out: list) -> None:
     """Канал новостей: название, описание, аватарка и закреп-навигация с кнопками (обновляется при повторе)."""
     ch = config.NEWS_CHANNEL
@@ -228,6 +255,7 @@ async def setup(chat: int, rules: str) -> str:
         out.append("⚠️ не удалось получить ссылку группы (дайте боту право «Приглашение пользователей»)")
     await bot_profile()
     out.append("✅ описание бота обновлено")
+    await adapt_bot(chat, out)
     await brand_channel(out)
     out.append("\nОсталось вручную: Настройки канала → Обсуждение → эта группа "
                "(посты канала будут появляться в «Новостях и обсуждениях»). "
