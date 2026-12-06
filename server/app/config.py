@@ -43,6 +43,8 @@ SUPPORT_URL = env("SUPPORT_URL", "https://t.me/blackdemon_support2")
 # или в чат SUPPORT_CHAT_ID (группа поддержки, бот — участник). Ответ — «Ответить» на сообщение бота.
 # канал новостей: /notice и /news публикуют туда пост (бот должен быть админом канала с правом публикации)
 NEWS_CHANNEL = env("NEWS_CHANNEL", "@blackdemon_news")
+# Куда публиковать новости: ссылка на чат/тему (t.me/c/<id>/<тема>) или @канал. Меняется командой /setnews.
+NEWS_TARGET = env("NEWS_TARGET", "https://t.me/c/5873636395/1")
 SUPPORT_USERNAME = env("SUPPORT_USERNAME", "blackdemon_support2").lstrip("@").lower()
 SUPPORT_CHAT_ID = env("SUPPORT_CHAT_ID", "")
 BOT_URL = f"https://t.me/{BOT_USERNAME}"

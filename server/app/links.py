@@ -4,7 +4,10 @@
 {SITE_URL}/tg/<ключ>, а куда они ведут — решает сервер. Сменилась группа или канал —
 достаточно /setlink в боте (или /setup в новой группе), и все старые ссылки сразу ведут на новое место.
 """
+import re
+
 from . import config, db
+from .service import tg_send
 
 KEYS = {
     "chat": "Сообщество (группа с разделами)",
@@ -19,7 +22,8 @@ def get(key: str) -> str:
     v = db.kv_get(f"link:{key}", "")
     if v:
         return v
-    news = f"https://t.me/{config.NEWS_CHANNEL.lstrip('@')}" if config.NEWS_CHANNEL.startswith("@") else config.SITE_URL
+    nl = news_link()
+    news = nl if nl.startswith("https://") else f"https://t.me/{nl.lstrip('@')}"
     return {
         "news": news,
         "support": config.SUPPORT_URL,
@@ -46,3 +50,31 @@ def allowed_hosts() -> list[str]:
         if u.startswith(("t.me/", "telegram.me/")):
             out.append(u.rstrip("/"))
     return out
+
+
+# ── куда идут новости ─────────────────────────────────────────
+_C = re.compile(r"t\.me/c/(\d+)(?:/(\d+))?")
+
+
+def news_link() -> str:
+    return db.kv_get("news_target", "") or config.NEWS_TARGET or config.NEWS_CHANNEL
+
+
+def news_target() -> tuple[str | int, int | None]:
+    """(chat_id, тема): t.me/c/5873636395/12 → (-1005873636395, 12); тема 1 — общая, отправляем без неё."""
+    v = news_link().strip()
+    m = _C.search(v)
+    if m:
+        thread = int(m.group(2)) if m.group(2) else None
+        return int("-100" + m.group(1)), (thread if thread and thread != 1 else None)
+    if "t.me/" in v:
+        v = "@" + v.split("t.me/", 1)[1].split("/")[0]
+    return v, None
+
+
+async def send_news(text: str, **kw) -> dict | None:
+    chat, thread = news_target()
+    r = await tg_send(chat, text, **({"message_thread_id": thread} if thread else {}), **kw)
+    if thread and not (r and r.get("ok")):  # тему удалили — публикуем в общий чат группы
+        r = await tg_send(chat, text, **kw)
+    return r
