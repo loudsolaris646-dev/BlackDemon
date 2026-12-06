@@ -330,6 +330,9 @@ async def admin_proxy(chat: int, rest: str) -> bool:
         return True
     elif a[:1] == ["ad"] and len(a) > 1:
         tgproxy.set_ad_tag("" if a[1] == "off" else a[1])
+    elif a[:1] == ["check"]:
+        await service.tg_send(chat, "🔎 <b>Проверка прокси</b>\n" + await tgproxy.diagnose())
+        return True
     st = tgproxy.stats()
     await service.tg_send(chat,
         "✈️ <b>Прокси для Telegram</b> (MTProto · Fake TLS)\n"
@@ -337,6 +340,7 @@ async def admin_proxy(chat: int, rest: str) -> bool:
         f"Адрес: <code>{st['host']}:{st['port']}</code> · маска {st['tls_domain']}\n"
         f"Ключей: {st['users']}, активных: {st['active']}\n"
         f"Промо-тег: {st['ad_tag'] or '—'}\n\n"
+        "<code>/proxy check</code> — проверить, почему не подключается\n"
         "<code>/proxy on</code> · <code>/proxy off</code>\n"
         "<code>/proxy reset &lt;tg_id&gt;</code> — новый ключ пользователю\n"
         "<code>/proxy reset all</code> — перевыпустить всем\n"

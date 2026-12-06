@@ -154,6 +154,45 @@ def stats() -> dict:
             "tls_domain": TLS_DOMAIN, "ad_tag": ad_tag()}
 
 
+async def _tcp(host: str, port: int, tls_sni: str | None = None, timeout: float = 4) -> str:
+    """'' — доступно, иначе текст ошибки."""
+    import ssl
+    try:
+        ctx = None
+        if tls_sni:
+            ctx = ssl.create_default_context()
+        r, w = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ctx, server_hostname=tls_sni), timeout)
+        w.close()
+        return ""
+    except Exception as e:  # noqa: BLE001
+        import html as _h
+        return _h.escape(f"{type(e).__name__}: {e}"[:120])
+
+
+async def diagnose() -> str:
+    """Проверка для админа: контейнер, порт снаружи, маскировка, лог прокси."""
+    out = []
+    conf_ok = CONF.exists()
+    out.append(("✅" if conf_ok else "❌") + " конфиг прокси" + ("" if conf_ok else " не создан"))
+    e = await _tcp("mtproxy", PORT)
+    out.append("✅ контейнер mtproxy принимает соединения" if not e else
+               f"❌ контейнер mtproxy не отвечает ({e}).\n   На VDS: <code>cd /opt/BlackDemon/server && docker compose up -d --build mtproxy</code>")
+    e = await _tcp(HOST, PORT)
+    out.append(f"✅ {HOST}:{PORT} доступен снаружи" if not e else
+               f"❌ {HOST}:{PORT} недоступен ({e}).\n   Откройте порт {PORT}/tcp в панели хостера (облачный файрвол) и <code>ufw allow {PORT}/tcp</code>")
+    e = await _tcp(HOST, PORT, tls_sni=TLS_DOMAIN)
+    out.append(f"✅ маскировка: на {PORT} отдаётся сайт {TLS_DOMAIN} с настоящим сертификатом" if not e else
+               f"⚠️ маскировка не отвечает ({e}) — Telegram может работать, но проверки ТСПУ увидят странный ответ")
+    log_path = CONF_DIR / "proxy.log"
+    if log_path.exists():
+        tail = log_path.read_text(errors="replace").strip().splitlines()[-12:]
+        import html as _h
+        out.append("\n<b>Лог прокси:</b>\n<pre>" + _h.escape("\n".join(tail))[-3000:] + "</pre>")
+    else:
+        out.append("ℹ️ лога прокси пока нет (контейнер ещё не запускался с новой версией)")
+    return "\n".join(out)
+
+
 async def loop():
     """Раз в 30 минут: истёкшие подписки — секрет из прокси убираем, продлённые — возвращаем."""
     _init()
