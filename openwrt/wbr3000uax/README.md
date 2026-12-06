@@ -11,7 +11,6 @@
 
 ## Файлы
 - `BlackDemon-Router-WBR3000UAX-<версия>-sysupgrade.bin` — прошивка BlackDemon.
-- `BlackDemon-Router-WBR3000UAX-<версия>-initramfs-kernel.bin` — образ для восстановления через TFTP.
 
 ## Установка
 **Если на роутере уже OpenWrt:** Система → Резервная копия/прошивка → «Прошить новый образ» → `sysupgrade.bin`
@@ -24,7 +23,8 @@
 2. Зайдите на http://192.168.1.1 (уже OpenWrt) и прошейте `BlackDemon-…-sysupgrade.bin` как выше.
 
 Если промежуточного образа для вашей ревизии в папке нет, напишите в поддержку Cudy с моделью и версией заводской прошивки.
-Аварийное восстановление — TFTP + `initramfs-kernel.bin` по инструкции OpenWrt для Cudy WR3000-серии.
+Аварийное восстановление — TFTP + официальный `openwrt-<версия>-mediatek-filogic-cudy_wbr3000uax-v1-initramfs-kernel.bin`
+(https://downloads.openwrt.org/releases/ → targets/mediatek/filogic) по инструкции OpenWrt для Cudy WR3000-серии.
 
 ## Первоначальная настройка
 При первом входе на http://192.168.1.1 открывается **мастер настройки**: пароль администратора → подключение к интернету
