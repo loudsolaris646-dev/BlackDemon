@@ -442,7 +442,8 @@ private fun WlSwitch(on: Boolean, enabled: Boolean) {
 
 @Composable
 private fun DemonBar(onProtect: () -> Unit, onTraffic: () -> Unit, onProfile: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).demonPanel(28).padding(4.dp)) {
+    // компактная «капсула»: уже экрана, низкая, подписи мелкие
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 6.dp).demonPanel(24).padding(3.dp)) {
         Tab(BDIcons.Home, "Главная", true) {}
         Tab(BDIcons.Shield, "Защита", false, onProtect)
         Tab(BDIcons.Chart, "Трафик", false, onTraffic)
@@ -476,15 +477,14 @@ private fun ArrowBtn() = Box(
 private fun androidx.compose.foundation.layout.RowScope.Tab(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
+        Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
             .background(if (active) Brush.verticalGradient(listOf(Color(0x33FF2B4A), Color(0x0AFF2B4A))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
             .clickable(onClickLabel = label) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
-            .padding(vertical = 7.dp),
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, label, Modifier.size(22.dp), tint = if (active) BDColors.Red else Color.White)
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (active) BDColors.Red else Soft, maxLines = 1)
-        if (active) Box(Modifier.padding(top = 3.dp).size(width = 26.dp, height = 2.dp).clip(RoundedCornerShape(1.dp)).background(BDColors.Red))
+        Icon(icon, label, Modifier.size(18.dp), tint = if (active) BDColors.Red else Color.White)
+        Text(label, fontSize = 9.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = if (active) BDColors.Red else Soft, maxLines = 1)
     }
 }
 
