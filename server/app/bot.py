@@ -11,7 +11,7 @@ import json
 import logging
 import secrets
 
-from . import autonews, cleaner, config, db, forum, group, hub_bot, links, newsmove, remna, service, support, tgproxy
+from . import autonews, cleaner, config, db, forum, group, hub_bot, links, newsmove, remna, service, storefront, support, tgproxy
 from .service import tg_call
 
 log = logging.getLogger("blackdemon.bot")
@@ -54,15 +54,22 @@ async def ensure_start_button(chat: int):
 
 async def miniapp_msg(chat: int, u: dict, page: str = "home"):
     days = remna.days_left(u)
-    state = "🟢 <b>Подключено.</b> Можно жить." if remna.status(u) == "ACTIVE" else "⚪️ <b>Подписка неактивна.</b>"
+    active = remna.status(u) == "ACTIVE"
     left = "без ограничения по сроку" if days is None else f"осталось <b>{days}</b> дн."
-    hint = {"ranks": "Выбери ранг и способ оплаты 👇", "app": "Скачай приложение и добавь подписку 👇"}.get(page, "Жми кнопку — всё внутри 👇")
+    state = f"🟢 <b>Защита активна</b> · {left}" if active else "⚪️ <b>Подписка неактивна</b> — включи за минуту"
+    hint = {"ranks": "🔥 Выбери ранг и способ оплаты 👇", "app": "📲 Скачай приложение и добавь подписку в одно касание 👇"}.get(
+        page, "Ключ, тарифы, приложение и роутер — всё внутри 👇")
+    line = storefront.LINE
     # прошлое меню больше не нужно — убираем сразу, чтобы чат не захламлялся
     old = db.kv_get(f"menu:{chat}")
     if old:
         await tg_call("deleteMessage", {"chat_id": chat, "message_id": int(old)}, attempts=1)
-    r = await service.tg_send(chat, f"<b>BlackDemon</b>\n<i>Твой интернет. Без границ.</i>\n\n{state}\n{left}\n\n{hint}",
-                              reply_markup=miniapp_kb(page, "🔥 Выбрать ранг" if page == "ranks" else "🌑 Открыть"))
+    text = (f"😈 <b>BLACKDEMON</b> · <i>Shadow Network</i>\n{line}\n{state}\n{line}\n"
+            f"<i>Твой интернет. Без границ.</i>\n\n{hint}")
+    kb_ = miniapp_kb(page, "🔥 Выбрать ранг" if page == "ranks" else "😈 Открыть BlackDemon")
+    r = await storefront.card(chat, text, kb_)
+    if not (r and r.get("ok")):  # обложка не ушла — обычным сообщением
+        r = await service.tg_send(chat, text, reply_markup=kb_)
     if r and r.get("ok"):
         db.kv_set(f"menu:{chat}", str(r["result"]["message_id"]))
     await ensure_start_button(chat)
@@ -219,6 +226,8 @@ async def on_message(m: dict):
         # подключён служебный бот — сообществом занимается он, клиентский бот в группах молчит
         if not service.service_token():
             await group.on_group(m)
+        else:
+            await storefront.on_group(m)  # клиентский бот в сообществе — витрина: тарифы и быстрое подключение
         return
 
     if "successful_payment" in m:
@@ -319,7 +328,7 @@ async def admin_brand(chat: int, rest: str) -> bool:
 
 
 ADMIN_CMDS = {"/stats", "/broadcast", "/notice", "/notic", "/news", "/proxy", "/brand", "/setnews", "/links",
-              "/setlink", "/give", "/addbal", "/admin", "/movenews"}
+              "/setlink", "/give", "/addbal", "/admin", "/movenews", "/store"}
 
 
 async def admin(chat: int, text: str) -> bool:
@@ -377,6 +386,18 @@ async def admin(chat: int, text: str) -> bool:
                                     "2. Если новости идут в канал — добавьте его и туда админом с правом публикации.\n"
                                     f"3. Напишите в сообществе /setup — он оформит всё от своего имени.\n"
                                     f"4. @{config.BOT_USERNAME} из сообщества можно убрать: в группах он теперь молчит.")
+        return True
+    if cmd == "/store":
+        sc = db.kv_get("store_chat", "")
+        if sc:
+            from .service import as_main
+            async with as_main():
+                ok = await storefront.post_store(int(sc))
+            await service.tg_send(chat, "🛒 Витрина в сообществе " + ("обновлена ✅" if ok else "не обновилась — у клиентского бота нет права писать/закреплять"))
+        else:
+            await service.tg_send(chat, "🛒 Клиентский бот ещё не в сообществе. Добавьте его одним касанием — "
+                                        f"выберите @blackdemon_hub:\n{storefront.add_link()}\n\n"
+                                        "Он сам опубликует и закрепит витрину в разделе «Тарифы и оплата».")
         return True
     if cmd == "/movenews":
         await service.tg_send(chat, "📰 Переношу новости… это займёт до пары минут.")
@@ -509,6 +530,7 @@ async def main():
     asyncio.create_task(hub_bot.loop())  # служебный бот сообщества (если подключён)
     asyncio.create_task(autonews.loop())
     asyncio.create_task(cleaner.loop())
+    asyncio.create_task(storefront.start())  # витрина в сообществе: обновить цены, команды
     asyncio.create_task(newsmove.auto())  # один раз: архив @blackdemon_news → @blackdemon_hub, боты выходят из канала  # ночная уборка служебных сообщений (04:00 МСК)
     asyncio.create_task(tgproxy.loop())  # прокси для Telegram: конфиг и отключение истёкших подписок  # автоновости: обновления, статус серверов, объявления панели
     offset = int(db.kv_get("tg_offset", "0"))

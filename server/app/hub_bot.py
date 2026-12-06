@@ -39,7 +39,7 @@ async def _private(m: dict):
                                    "/broadcast Заголовок⏎текст — рассылка всем клиентам (от клиентского бота) + новость\n"
                                    "/give id дни · /addbal id ₽\n/proxy — прокси для Telegram\n"
                                    "/setnews · /links · /setlink — куда ведут ссылки\n/brand — аватарки\n"
-                                   "/setup — оформить сообщество\n/clean — уборка служебных сообщений сейчас "
+                                   "/setup — оформить сообщество\n/store — витрина клиентского бота в сообществе\n/clean — уборка служебных сообщений сейчас "
                                    f"(сама — каждую ночь в 04:00 МСК; последняя: {db.kv_get('clean_last', '—')})\n\n"
                                    "Сюда же приходят уведомления об обновлениях.")
     if tg in config.ADMIN_IDS and text.startswith("/") and not text.startswith("/setup"):
