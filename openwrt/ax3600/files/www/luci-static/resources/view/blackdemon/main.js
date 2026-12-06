@@ -11,7 +11,7 @@ var LINKS = [
 	['🤖', 'Бот и подписка', 'https://t.me/BlackDemonkvn_bot'],
 	['📱', 'Личный кабинет (Mini App)', 'https://app.blackdemon.online'],
 	['🌐', 'Сайт проекта', 'https://blackdemon.online'],
-	['📣', 'Новости', 'https://t.me/blackdemon_news'],
+	['📣', 'Новости и сообщество', 'https://t.me/blackdemon_hub/1'],
 	['💬', 'Поддержка', 'https://t.me/blackdemon_support2'],
 	['⬇️', 'Приложение для Android', 'https://github.com/loudsolaris646-dev/BlackDemon/releases/download/app-latest/BlackDemon.apk']
 ];
