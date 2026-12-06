@@ -368,7 +368,8 @@ h1, h2, h3, .cbi-map > h2, h2[name=content], .bdw-title, .bd-login-title, .bd-t 
 .cbi-value:last-child { border-bottom: 0; }
 .cbi-value-title { flex: 0 0 240px; width: 240px !important; text-align: left !important; float: none !important; padding-top: 9px !important; font-weight: 500; }
 .cbi-value-field { flex: 1; min-width: 0; margin: 0 !important; }
-.cbi-value-field input[type=text], .cbi-value-field input[type=password], .cbi-value-field select, .cbi-value-field .cbi-dropdown { min-height: 40px; }
+.cbi-value-field input[type=text], .cbi-value-field input[type=password], .cbi-value-field input[type=number],
+.cbi-value-field select, .cbi-value-field .cbi-dropdown { min-height: 40px; width: min(100%, 560px) !important; box-sizing: border-box; }
 
 /* таблицы прокручиваются, а не ломают страницу */
 .table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -381,7 +382,10 @@ h1, h2, h3, .cbi-map > h2, h2[name=content], .bdw-title, .bd-login-title, .bd-t 
 
 @media screen and (max-width: 900px) {
 	body { font-size: 15px; padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
-	.bd-layout { padding: 12px 12px 0 !important; gap: 0; min-height: auto; }
+	.bd-layout { grid-template-columns: minmax(0, 1fr) !important; padding: 12px 12px 0 !important; gap: 0; min-height: auto; }
+	.bd-hero { flex-wrap: wrap; }
+	.bd-hero .bd-st { margin-left: 0 !important; text-align: left !important; width: 100%; }
+	.alert-message .right { float: none !important; margin-top: 8px; }
 	.cbi-map > h2, h2[name=content] { font-size: 20px; }
 	/* поля — столбиком: подпись над полем, всё на всю ширину, крупные элементы под палец */
 	.cbi-value { display: block; padding: 10px 0; }
@@ -390,8 +394,9 @@ h1, h2, h3, .cbi-map > h2, h2[name=content], .bdw-title, .bd-login-title, .bd-t 
 	.cbi-value-field select, .cbi-value-field .cbi-dropdown, .cbi-value-field textarea { width: 100% !important; max-width: none !important;
 		min-height: 46px; font-size: 16px !important; box-sizing: border-box; }
 	.btn, button, .cbi-button, input[type=button], input[type=submit] { min-height: 44px; padding: 0 16px !important; font-size: 15px !important; }
-	.cbi-page-actions { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 50; display: flex; flex-wrap: wrap; gap: 8px; justify-content: stretch; }
-	.cbi-page-actions .cbi-button, .cbi-page-actions .btn { flex: 1 1 auto; }
+	.cbi-page-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: stretch; }
+	.cbi-page-actions > * { flex: 1 1 auto; }
+	.cbi-page-actions .cbi-button, .cbi-page-actions .btn { width: 100%; }
 	.cbi-section, .cbi-section-node { padding: 12px !important; border-radius: 18px !important; }
 	footer { padding-bottom: 8px !important; font-size: 12.5px; }
 
