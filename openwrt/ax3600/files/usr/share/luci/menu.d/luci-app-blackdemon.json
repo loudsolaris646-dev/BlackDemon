@@ -1,0 +1,8 @@
+{
+	"admin/blackdemon": {
+		"title": "BlackDemon VPN",
+		"order": 5,
+		"action": { "type": "view", "path": "blackdemon/main" },
+		"depends": { "acl": [ "luci-app-blackdemon" ], "uci": { "blackdemon": true } }
+	}
+}

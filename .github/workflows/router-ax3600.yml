@@ -1,0 +1,32 @@
+name: Router firmware AX3600
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [ 'openwrt/ax3600/**', '.github/workflows/router-ax3600.yml' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Зависимости ImageBuilder
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential libncurses-dev zlib1g-dev gawk git gettext libssl-dev xsltproc rsync wget unzip python3 zstd jq file
+      - name: Сборка прошивки
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUT: ${{ github.workspace }}/out
+        run: openwrt/ax3600/build.sh
+      - name: Публикация
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=router-ax3600
+          . out/versions.txt
+          NOTES="BlackDemon Router для Xiaomi AX3600 (OpenWrt $openwrt, Podkop $podkop, sing-box $sing_box).
+          Подробнее: openwrt/ax3600/README.md"
+          gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" out/BlackDemon-* out/sha256sums.txt --title "BlackDemon Router · Xiaomi AX3600" --notes "$NOTES" --target "$GITHUB_SHA"

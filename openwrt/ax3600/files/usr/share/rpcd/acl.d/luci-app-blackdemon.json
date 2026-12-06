@@ -1,0 +1,7 @@
+{
+	"luci-app-blackdemon": {
+		"description": "BlackDemon VPN: подписка и управление",
+		"read": { "uci": [ "blackdemon" ], "file": { "/usr/bin/blackdemon": [ "exec" ] } },
+		"write": { "uci": [ "blackdemon" ], "file": { "/usr/bin/blackdemon": [ "exec" ] } }
+	}
+}

@@ -1,0 +1,27 @@
+#!/bin/sh
+# BlackDemon: первичная настройка прошивки (выполняется один раз при первом запуске)
+
+# Имя, часовой пояс, язык и тёмная тема веб-интерфейса
+uci set system.@system[0].hostname='BlackDemon'
+uci set system.@system[0].zonename='Europe/Moscow'
+uci set system.@system[0].timezone='MSK-3'
+uci commit system
+uci -q set luci.main.lang='ru'
+uci -q set luci.main.mediaurlbase='/luci-static/bootstrap-dark'
+uci -q commit luci
+
+# Название системы
+sed -i "s/^DISTRIB_DESCRIPTION=.*/DISTRIB_DESCRIPTION='BlackDemon Router (OpenWrt $(. /etc/openwrt_release; echo $DISTRIB_RELEASE))'/" /etc/openwrt_release
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="BlackDemon Router (OpenWrt)"/; s|^HOME_URL=.*|HOME_URL="https://blackdemon.online"|' /usr/lib/os-release
+
+# Podkop не запускаем, пока не добавлена подписка (blackdemon update включит его сам)
+/etc/init.d/podkop disable 2>/dev/null
+/etc/init.d/podkop stop 2>/dev/null
+
+# Автообновление подписки: проверка раз в час, интервал задаётся в веб-интерфейсе
+grep -q 'blackdemon cron' /etc/crontabs/root 2>/dev/null || echo '17 * * * * /usr/bin/blackdemon cron' >> /etc/crontabs/root
+/etc/init.d/cron enable
+
+# Wi-Fi настраивает отдельная служба после того, как радиомодули готовы
+/etc/init.d/blackdemon-wifi enable
+exit 0

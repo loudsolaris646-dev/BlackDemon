@@ -1,0 +1,84 @@
+#!/bin/sh
+# BlackDemon VPN для роутера: подписка → Podkop (sing-box).
+#   blackdemon update   — скачать подписку и применить
+#   blackdemon cron     — то же, если включено автообновление и подошёл интервал
+#   blackdemon status   — состояние в JSON (для веб-интерфейса)
+#   blackdemon off      — выключить VPN на роутере
+
+SUB_HOST="https://sub.layersync.online"
+TAG="blackdemon"
+
+log() { logger -t "$TAG" "$*"; echo "$*"; }
+get() { uci -q get "blackdemon.main.$1"; }
+
+hwid() {
+	# Постоянный ID роутера для лимита устройств в подписке
+	cat /sys/class/net/br-lan/address /sys/class/net/eth0/address 2>/dev/null | head -n1 | md5sum | cut -c1-16
+}
+
+decode() {
+	# Подписка приходит списком ссылок или в base64 (в т.ч. URL-safe, без '=' в конце)
+	if grep -qE '^[a-z0-9]+://' "$1"; then cat "$1"; return; fi
+	b=$(tr -d '\r\n ' < "$1" | tr '_-' '/+')
+	case $(( ${#b} % 4 )) in 2) b="$b==" ;; 3) b="$b=" ;; esac
+	echo "$b" | base64 -d 2>/dev/null
+}
+
+update() {
+	if [ -n "$1" ]; then uci set blackdemon.main.sub_url="$1"; uci commit blackdemon; fi
+	url=$(get sub_url)
+	[ -z "$url" ] && { log "Нет ссылки подписки. Получите её в боте @BlackDemonkvn_bot."; return 1; }
+	case "$url" in http://*|https://*) ;; *) url="$SUB_HOST/$url" ;; esac
+	. /etc/openwrt_release
+	model=$(cat /tmp/sysinfo/model 2>/dev/null || echo Router)
+	raw=/tmp/bd_sub.raw; links=/tmp/bd_sub.links
+	if ! curl -fsSL --max-time 30 --retry 2 -A "v2rayN/7.10 BlackDemonRouter" \
+		-H "x-hwid: $(hwid)" -H "x-device-os: OpenWrt" -H "x-ver-os: $DISTRIB_RELEASE" \
+		-H "x-device-model: $model" -o "$raw" "$url"; then
+		log "Не удалось скачать подписку (проверьте ссылку и интернет)."
+		return 1
+	fi
+	# Только поддерживаемые протоколы; мост «белых списков» — для мобильной сети, роутеру не нужен
+	decode "$raw" | tr -d '\r' | grep -E '^(vless|vmess|trojan|ss|hysteria2|hy2|tuic)://' \
+		| grep -v '@bs\.blackdemon\.online' > "$links"
+	n=$(grep -c . "$links")
+	if [ "$n" -eq 0 ]; then
+		log "В подписке нет серверов: возможно, она истекла или превышен лимит устройств."
+		return 1
+	fi
+	uci -q delete podkop.main.urltest_proxy_links
+	uci set podkop.main.connection_type='proxy'
+	uci set podkop.main.proxy_config_type='urltest'
+	while IFS= read -r l; do uci add_list podkop.main.urltest_proxy_links="$l"; done < "$links"
+	uci commit podkop
+	uci set blackdemon.main.last_update="$(date '+%d.%m.%Y %H:%M')"
+	uci set blackdemon.main.last_ts="$(date +%s)"
+	uci set blackdemon.main.servers="$n"
+	uci set blackdemon.main.enabled='1'
+	uci commit blackdemon
+	/etc/init.d/podkop enable
+	/etc/init.d/podkop restart >/dev/null 2>&1
+	log "Подписка обновлена: серверов — $n. VPN на роутере включён (автовыбор лучшего сервера)."
+	rm -f "$raw"
+}
+
+case "$1" in
+	update) update "$2" ;;
+	cron)
+		[ "$(get auto_update)" = "1" ] && [ "$(get enabled)" = "1" ] || exit 0
+		h=$(get interval); h=${h:-6}
+		last=$(get last_ts); last=${last:-0}
+		[ $(( $(date +%s) - last )) -ge $(( h * 3600 - 300 )) ] && update
+		;;
+	off)
+		/etc/init.d/podkop stop >/dev/null 2>&1; /etc/init.d/podkop disable
+		uci set blackdemon.main.enabled='0'; uci commit blackdemon
+		log "VPN на роутере выключен."
+		;;
+	status)
+		run=0; pgrep -f 'sing-box run' >/dev/null && run=1
+		printf '{"running":%s,"enabled":"%s","servers":"%s","last_update":"%s","hwid":"%s"}\n' \
+			"$run" "$(get enabled)" "$(get servers)" "$(get last_update)" "$(hwid)"
+		;;
+	*) echo "Использование: blackdemon update|cron|off|status"; exit 1 ;;
+esac
