@@ -294,6 +294,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // обновления приложения — каждые 10 минут
         fgLoop(600_000) { checkUpdates(manual = false) }
         fgLoop(600_000) { probeTransports() }
+        // Сторож связи в фоне: пока VPN включён, а приложение свёрнуто (вы в браузере), раз в 30 с
+        // один лёгкий запрос через туннель. Трафик перестал идти — сами переключаемся на рабочий сервер.
+        viewModelScope.launch {
+            while (true) {
+                delay(30_000)
+                if (connected && !foreground && !healing) onHealth(Latency.realDelay() != null)
+            }
+        }
     }
 
     private suspend fun awaitForeground() { fg.first { it.isAtLeast(Lifecycle.State.STARTED) } }
@@ -352,6 +360,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 error = null
                 viewModelScope.launch { delay(3000); measureNow() } // сразу живой пинг через ядро
+                verifyAfterConnect()
             }
             "stopped" -> { finishSession(); connectedAt = null }
         }
@@ -847,6 +856,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var verifyJob: Job? = null
+
+    /**
+     * «Подключено» ещё не значит «работает»: оператор может пропустить рукопожатие, но резать трафик.
+     * Через 4 и 8 с после подключения делаем настоящий запрос через туннель; оба не прошли —
+     * сразу перепроверяем протоколы в этой сети и переподключаемся на рабочий (без ожидания минут).
+     */
+    private fun verifyAfterConnect() {
+        verifyJob?.cancel()
+        verifyJob = viewModelScope.launch {
+            delay(4_000)
+            if (!connected || Latency.realDelay() != null) return@launch
+            delay(4_000)
+            if (!connected || Latency.realDelay() != null) return@launch
+            healNow("Сервер не пропускает трафик — подбираем рабочий…")
+        }
+    }
+
+    private var healing = false
+
+    /** Немедленное лечение: свежая проверка всех протоколов в этой сети и переподключение на лучший. */
+    private suspend fun healNow(text: String) {
+        if (healing) return
+        healing = true
+        try {
+            lastHealRestart = System.currentTimeMillis(); healthFails = 0; healNotified = true
+            act(text); _toast.tryEmit(text)
+            Notifier.status(ctx, "health", "Нет связи через VPN", "Подбираем рабочий сервер и протокол…", minGapMs = 0)
+            optimizer.invalidate()
+            optimizer.probe(sub.nodes, mobileMode, net.kind.value.name, true, netTune)
+            if (connected || status == "connecting") restart()
+        } finally { healing = false }
+    }
+
     /** Связь через VPN: 3 неудачных проверки подряд (~20 с) — уведомляем и переподключаемся. */
     private fun onHealth(ok: Boolean) {
         if (ok) {
@@ -859,8 +902,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (System.currentTimeMillis() - lastHealRestart < 120_000) return
         lastHealRestart = System.currentTimeMillis()
         healNotified = true
-        Notifier.status(ctx, "health", "Нет связи через VPN", "Переподключаемся к лучшему серверу…", minGapMs = 0)
-        viewModelScope.launch { optimizer.invalidate(); restart(); probeTransports(force = true) }
+        viewModelScope.launch { healNow("Нет связи через VPN — переподключаемся…") }
     }
 
     /** Все протоколы страны проверены ядром в этой сети и ни один не прошёл (оператор режет соединение). */
