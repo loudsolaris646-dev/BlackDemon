@@ -91,7 +91,7 @@ fun SupportScreen(vm: AppViewModel, back: () -> Unit) {
             )
         }
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(if (online) Color(0xFF3DDC84) else BDColors.Text2))
+            Box(Modifier.size(7.dp).clip(CircleShape).background(if (online) Color(0xFF2ECC71) else BDColors.Text2))
             Spacer(Modifier.width(6.dp))
             Text(if (online) "Онлайн · отвечаем в Telegram, ответ придёт сюда" else "Оператор не в сети — напишите в Telegram",
                 color = BDColors.Text2, fontSize = 12.sp)

@@ -43,8 +43,8 @@ private val TSoft = Color(0xFFA9A4AA)
 private fun Modifier.glassCard() = this
     .clip(RoundedCornerShape(20.dp))
     .background(Brush.verticalGradient(listOf(Color(0xB0160B0E), Color(0xC00A0607), Color(0xCC12070A))))
-    .background(Brush.verticalGradient(0f to Color(0x1FFFFFFF), 0.35f to Color.Transparent, 0.7f to Color.Transparent, 1f to Color(0x33FF2B4A)))
-    .border(1.dp, Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x22FF2B4A), Color(0x99FF2B4A))), RoundedCornerShape(20.dp))
+    .background(Brush.verticalGradient(0f to Color(0x1FFFFFFF), 0.35f to Color.Transparent, 0.7f to Color.Transparent, 1f to Color(0x33E11D2E)))
+    .border(1.dp, Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x22E11D2E), Color(0x99E11D2E))), RoundedCornerShape(20.dp))
 
 /** «Трафик»: живой график скорости, трафик сессии и остаток по подписке. */
 @Composable

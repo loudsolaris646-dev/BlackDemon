@@ -28,7 +28,7 @@ fun TopBar(title: String, back: (() -> Unit)?, actions: @Composable () -> Unit =
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) androidx.compose.foundation.layout.Box(
             Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF0C0809))
-                    .border(1.dp, Color(0x33FF2B4A), androidx.compose.foundation.shape.CircleShape)
+                    .border(1.dp, Color(0x33E11D2E), androidx.compose.foundation.shape.CircleShape)
                 .clickable(onClickLabel = "Назад", onClick = back),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.size(18.dp), tint = Color.White) }

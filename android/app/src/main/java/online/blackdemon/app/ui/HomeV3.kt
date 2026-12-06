@@ -87,9 +87,9 @@ import online.blackdemon.app.core.groupFlag
 import online.blackdemon.app.core.groupTitle
 
 private val Panel = Color(0xFF0C0809)
-private val Edge = Color(0x33FF2B4A)
+private val Edge = Color(0x33E11D2E)
 private val Soft = Color(0xFFA9A4AA)
-private val Ok = Color(0xFF3DDC84)
+private val Ok = Color(0xFF2ECC71)
 
 /**
  * Liquid Glass: полупрозрачное тёмное стекло поверх адского фона, блик сверху,
@@ -99,8 +99,8 @@ private fun Modifier.demonPanel(r: Int = 24, hot: Boolean = false) = this
     .clip(RoundedCornerShape(r.dp))
     .background(Brush.verticalGradient(listOf(Color(0xB0160B0E), Color(0xC00A0607), Color(0xCC12070A))))
     .background(Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.32f to Color.Transparent, 0.62f to Color.Transparent,
-        1f to (if (hot) Color(0x55FF2B4A) else Color(0x33FF2B4A))))
-    .border(1.dp, Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x26FF2B4A), if (hot) Color(0xCCFF2B4A) else Color(0x99FF2B4A))),
+        1f to (if (hot) Color(0x55E11D2E) else Color(0x33E11D2E))))
+    .border(1.dp, Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x26E11D2E), if (hot) Color(0xCCE11D2E) else Color(0x99E11D2E))),
         RoundedCornerShape(r.dp))
 
 /**
@@ -265,8 +265,8 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
 
 @Composable
 private fun RoundBtn(icon: ImageVector, label: String, onClick: () -> Unit) =
-    Box(Modifier.size(38.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color(0x10FF2B4A))))
-        .border(1.dp, Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x99FF2B4A))), CircleShape).clickable(onClickLabel = label, onClick = onClick),
+    Box(Modifier.size(38.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color(0x10E11D2E))))
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x99E11D2E))), CircleShape).clickable(onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(19.dp), tint = Color.White) }
 
 @Composable
@@ -340,7 +340,7 @@ private fun drawDemon(ds: DrawScope, glow: Boolean) = with(ds) {
  * [heat] — яркость красного, [eyes] — горят ли глаза.
  */
 private fun drawDemonShape(ds: DrawScope, heat: Float, eyes: Boolean) = with(ds) {
-    val red = Brush.verticalGradient(listOf(Color(0xFFFF4D63), Color(0xFFD1102E), Color(0xFF6E0716)), 8f, 92f)
+    val red = Brush.verticalGradient(listOf(Color(0xFFFF4D63), Color(0xFFB3141F), Color(0xFF6E0716)), 8f, 92f)
     val dark = Color(0xFF0A0406)
     // рога
     val horns = Path().apply {
@@ -356,7 +356,7 @@ private fun drawDemonShape(ds: DrawScope, heat: Float, eyes: Boolean) = with(ds)
     drawPath(mask, red, alpha = heat)
     // гребень
     val crest = Path().apply { moveTo(50f, 8f); lineTo(54f, 34f); lineTo(50f, 44f); lineTo(46f, 34f); close() }
-    drawPath(crest, Brush.verticalGradient(listOf(Color.White, Color(0xFFFF5470)), 8f, 44f), alpha = heat)
+    drawPath(crest, Brush.verticalGradient(listOf(Color.White, Color(0xFFFF6A2B)), 8f, 44f), alpha = heat)
     // тёмные прорези: скулы и пасть
     val cut = Path().apply {
         moveTo(50f, 46f); lineTo(58f, 62f); lineTo(50f, 82f); lineTo(42f, 62f); close()
@@ -456,7 +456,7 @@ private fun DemonBar(onProtect: () -> Unit, onTraffic: () -> Unit, onProfile: ()
 private fun PremiumPill(narrow: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.height(38.dp).clip(RoundedCornerShape(19.dp))
-            .background(Brush.verticalGradient(listOf(Color(0x33FF2B4A), Color(0x14FF2B4A))))
+            .background(Brush.verticalGradient(listOf(Color(0x33E11D2E), Color(0x14E11D2E))))
             .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), BDColors.Red)), RoundedCornerShape(19.dp))
             .clickable(onClickLabel = "Premium", onClick = onClick).padding(horizontal = if (narrow) 9.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -478,7 +478,7 @@ private fun androidx.compose.foundation.layout.RowScope.Tab(icon: ImageVector, l
     val haptic = LocalHapticFeedback.current
     Column(
         Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
-            .background(if (active) Brush.verticalGradient(listOf(Color(0x33FF2B4A), Color(0x0AFF2B4A))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
+            .background(if (active) Brush.verticalGradient(listOf(Color(0x33E11D2E), Color(0x0AE11D2E))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
             .clickable(onClickLabel = label) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

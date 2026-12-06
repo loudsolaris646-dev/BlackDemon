@@ -84,8 +84,8 @@ fun DiagScreen(vm: AppViewModel, back: () -> Unit) {
                 val allOk = r.countries.all { it.works }
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background((if (allOk) Color(0xFF3DDC84) else BDColors.Red).copy(alpha = 0.10f))
-                        .border(1.dp, (if (allOk) Color(0xFF3DDC84) else BDColors.Red).copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                        .background((if (allOk) Color(0xFF2ECC71) else BDColors.Red).copy(alpha = 0.10f))
+                        .border(1.dp, (if (allOk) Color(0xFF2ECC71) else BDColors.Red).copy(alpha = 0.4f), RoundedCornerShape(18.dp))
                         .padding(14.dp),
                 ) {
                     Text(r.summary, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -102,13 +102,13 @@ fun DiagScreen(vm: AppViewModel, back: () -> Unit) {
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(c.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text(c.reason, color = if (c.works) Color(0xFF3DDC84) else BDColors.Neon, fontSize = 12.sp)
+                                Text(c.reason, color = if (c.works) Color(0xFF2ECC71) else BDColors.Neon, fontSize = 12.sp)
                             }
-                            Box(Modifier.size(9.dp).clip(CircleShape).background(if (c.works) Color(0xFF3DDC84) else BDColors.Red))
+                            Box(Modifier.size(9.dp).clip(CircleShape).background(if (c.works) Color(0xFF2ECC71) else BDColors.Red))
                         }
                         if (open == c.group) c.checks.forEach { k ->
                             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
-                                Box(Modifier.padding(top = 5.dp).size(6.dp).clip(CircleShape).background(if (k.works) Color(0xFF3DDC84) else BDColors.Text2))
+                                Box(Modifier.padding(top = 5.dp).size(6.dp).clip(CircleShape).background(if (k.works) Color(0xFF2ECC71) else BDColors.Text2))
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text(Diagnostics.proto(k.node), color = Color.White, fontSize = 12.sp)

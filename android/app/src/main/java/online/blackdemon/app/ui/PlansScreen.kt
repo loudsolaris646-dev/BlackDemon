@@ -79,7 +79,7 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape)
                         .background(Brush.verticalGradient(listOf(Color(0xFF140A0D), if (sel) Color(0xFF2A0A12) else Color(0xFF0C0809))))
-                        .border(if (sel) 1.5.dp else 1.dp, if (sel) BDColors.Red else Color(0x26FF2B4A), shape)
+                        .border(if (sel) 1.5.dp else 1.dp, if (sel) BDColors.Red else Color(0x26E11D2E), shape)
                         .clickable { pick = p.code }.padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -161,7 +161,7 @@ private fun PayOption(title: String, sub: String, enabled: Boolean = true, loadi
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
             .background(if (accent && enabled) Brush.verticalGradient(listOf(Color(0xFF4A0C18), Color(0xFF14070A)))
                 else Brush.verticalGradient(listOf(Color(0xFF140A0D), Color(0xFF0C0809))), shape)
-            .border(if (accent && enabled) 1.5.dp else 1.dp, if (accent && enabled) BDColors.Red else Color(0x33FF2B4A), shape)
+            .border(if (accent && enabled) 1.5.dp else 1.dp, if (accent && enabled) BDColors.Red else Color(0x33E11D2E), shape)
             .clickable(enabled = enabled && !loading, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -197,7 +197,7 @@ fun BalanceCard(a: online.blackdemon.app.data.Account, open: (String) -> Unit) {
                     Text(
                         "+${t.sum} ₽", fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.weight(1f).padding(horizontal = 3.dp)
-                            .background(Color(0xFF120A0C)).border(1.dp, Color(0x55FF2B4A), RoundedCornerShape(12.dp))
+                            .background(Color(0xFF120A0C)).border(1.dp, Color(0x55E11D2E), RoundedCornerShape(12.dp))
                             .clickable { open(t.url) }.padding(vertical = 8.dp),
                     )
                 }

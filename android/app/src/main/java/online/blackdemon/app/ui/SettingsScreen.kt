@@ -101,7 +101,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF2A0710), Color(0xFF120609), BDColors.Card)))
-                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FF2B4A), Color(0x22FF2B4A), Color(0x99FF2B4A))), RoundedCornerShape(24.dp)).padding(16.dp),
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x66E11D2E), Color(0x22E11D2E), Color(0x99E11D2E))), RoundedCornerShape(24.dp)).padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -109,7 +109,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                         Text(a?.tariff ?: if (active) "Подписка активна" else "Подписка истекла", color = Color.White, fontSize = 18.sp,
                             fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    val c = if (active) Color(0xFF3DDC84) else BDColors.Danger
+                    val c = if (active) Color(0xFF2ECC71) else BDColors.Danger
                     Row(Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(c))
@@ -352,7 +352,7 @@ private fun NavRow(icon: ImageVector, title: String, value: String?, onClick: ()
 private fun Pill(text: String, m: Modifier = Modifier, filled: Boolean = false, onClick: () -> Unit) {
     Box(
         m.height(40.dp).clip(RoundedCornerShape(14.dp))
-            .then(if (filled) Modifier.liquidPill(RoundedCornerShape(14.dp)) else Modifier.background(Color(0xFF120A0C)).border(1.dp, Color(0x40FF2B4A), RoundedCornerShape(14.dp)))
+            .then(if (filled) Modifier.liquidPill(RoundedCornerShape(14.dp)) else Modifier.background(Color(0xFF120A0C)).border(1.dp, Color(0x40E11D2E), RoundedCornerShape(14.dp)))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }

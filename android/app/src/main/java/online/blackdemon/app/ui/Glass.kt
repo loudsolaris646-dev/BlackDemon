@@ -29,7 +29,7 @@ import kotlin.math.sin
 private val GlassFill = Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color(0x0DFFFFFF), Color(0x0AC890D2)))
 private val GlassFillStrong = Brush.verticalGradient(listOf(Color(0x2BFFFFFF), Color(0x14FFFFFF), Color(0x14C890D2)))
 private val GlassEdge = Brush.linearGradient(
-    listOf(Color(0x8CFFFFFF), Color(0x1FFFFFFF), Color(0x0AFFFFFF), Color(0x40FF5470)),
+    listOf(Color(0x8CFFFFFF), Color(0x1FFFFFFF), Color(0x0AFFFFFF), Color(0x40FF6A2B)),
     start = Offset.Zero, end = Offset.Infinite,
 )
 
@@ -47,7 +47,7 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = f
         .background(androidx.compose.ui.graphics.Brush.verticalGradient(
             listOf(Color(0xFF120A0C), if (strong) Color(0xFF181013) else Color(0xFF0C0809), Color(0xFF130809))), shape)
         .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(Color(0x40FF2B4A), Color(0x14FF2B4A), Color(0x40FF2B4A))), shape)
+            listOf(Color(0x40E11D2E), Color(0x14E11D2E), Color(0x40E11D2E))), shape)
 
 /** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
 fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
@@ -58,7 +58,7 @@ fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
             drawContent()
             drawRect(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color.Transparent), endY = size.height * 0.5f))
         }
-        .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFF5470), Color(0xFFFF2B4A), Color(0xFFD1102E))), shape)
+        .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFF6A2B), Color(0xFFE11D2E), Color(0xFFB3141F))), shape)
 
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
 /** Алая дымка для всплывающих окон — как фон главного экрана, но тише. */

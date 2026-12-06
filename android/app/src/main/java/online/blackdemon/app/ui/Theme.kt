@@ -7,30 +7,30 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 object BDColors {
-    val Bg = Color(0xFF000000)
+    val Bg = Color(0xFF0A0A0A)        // Void
     // стекло: нейтральное, с лёгким фиолетовым отливом ночи
-    val Card = Color(0xFF0E0B0D)       // карточки 2.0: плоский почти-чёрный
-    val CardHi = Color(0xFF161214)
-    val Sheet = Color(0xFF070506)
-    // BlackDemon «Затмение»: чёрный + алая корона + фиолет ночи. Имена Red/Gold/Neon сохранены для экранов.
-    val Red = Color(0xFFFF2B4A)       // корона — главный акцент
-    val Neon = Color(0xFFFF5470)
-    val Gold = Color(0xFFFF8FA3)      // светлый акцент для текста
-    val GoldDeep = Color(0xFFD1102E)
-    val EmberSoft = Color(0xFFFF8FA3)
-    val Violet = Color(0xFF8C1A5A)
-    val Eye = Color(0xFFFF2B4A)
+    val Card = Color(0xFF141416)       // карточки 2.0: плоский почти-чёрный
+    val CardHi = Color(0xFF1C1C1F)
+    val Sheet = Color(0xFF0F0F11)
+    // Брендбук BlackDemon: Void + Ember Red #E11D2E + Flame #FF6A2B (только свечения). Имена Red/Gold/Neon сохранены для экранов.
+    val Red = Color(0xFFE11D2E)       // корона — главный акцент
+    val Neon = Color(0xFFFF6A2B)
+    val Gold = Color(0xFFFF6A2B)      // светлый акцент для текста
+    val GoldDeep = Color(0xFFB3141F)
+    val EmberSoft = Color(0xFFFF6A2B)
+    val Violet = Color(0xFF3B0A10)
+    val Eye = Color(0xFFE11D2E)
     val Danger = Color(0xFFFF453A)
     val OnGold = Color(0xFFFFFFFF)    // на алой заливке — белый текст
     val Orange = Color(0xFFFF8A65)
-    val Green = Color(0xFF7EE0A4)
+    val Green = Color(0xFF2ECC71)
     val Yellow = Color(0xFFFFC542)
     val Text2 = Color(0xFFA9A4AA)   // светлее — читаемость
-    val Glow = Brush.verticalGradient(listOf(Color(0xFFFF5470), Color(0xFFD1102E)))
-    val Stripe1 = Color(0xFFFF5470)
+    val Glow = Brush.verticalGradient(listOf(Color(0xFFFF6A2B), Color(0xFFE11D2E)))
+    val Stripe1 = Color(0xFFFF6A2B)
     val Stripe2 = Color(0xFF2A0612)
     val Line = Color(0x1FFFFFFF)       // тонкая кромка карточек
-    val Chip = Color(0xFF1A1618)       // круглые кнопки-иконки, флаги
+    val Chip = Color(0xFF1C1C1F)       // круглые кнопки-иконки, флаги
 }
 
 fun pingColor(ms: Int?): Color = when {

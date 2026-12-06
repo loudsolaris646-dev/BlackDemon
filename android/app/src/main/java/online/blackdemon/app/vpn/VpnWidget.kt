@@ -41,7 +41,7 @@ class VpnWidget : AppWidgetProvider() {
             val st = VpnStatusBus.status.value
             val v = RemoteViews(ctx.packageName, R.layout.widget_vpn)
             v.setTextViewText(R.id.w_status, when (st) { "connected" -> "Защищено"; "connecting" -> "Подключение…"; else -> "Отключено" })
-            v.setTextColor(R.id.w_status, when (st) { "connected" -> 0xFF3DDC84.toInt(); "connecting" -> 0xFFFFC14D.toInt(); else -> 0xFFA9A4AA.toInt() })
+            v.setTextColor(R.id.w_status, when (st) { "connected" -> 0xFF2ECC71.toInt(); "connecting" -> 0xFFFFC14D.toInt(); else -> 0xFFA9A4AA.toInt() })
             v.setInt(R.id.w_root, "setBackgroundResource", if (st == "connected") R.drawable.widget_bg_on else R.drawable.widget_bg)
             val toggle = PendingIntent.getBroadcast(ctx, 1, Intent(ctx, VpnWidget::class.java).setAction(TOGGLE),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

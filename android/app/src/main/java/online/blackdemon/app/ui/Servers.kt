@@ -141,7 +141,7 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
         // поиск
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF120A0C))
-                .border(1.dp, Color(0x33FF2B4A), RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
+                .border(1.dp, Color(0x33E11D2E), RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = BDColors.Text2)
@@ -170,7 +170,7 @@ fun CountriesSheet(s: UiState, vm: AppViewModel, close: () -> Unit) {
                     Row(
                         Modifier.fillMaxWidth().alpha(if (good) 1f else 0.5f).clip(RoundedCornerShape(18.dp))
                             .background(Brush.verticalGradient(listOf(Color(0xFF140A0D), if (sel) Color(0xFF2A0A12) else Color(0xFF0C0809))))
-                            .border(if (sel) 1.5.dp else 1.dp, if (sel) BDColors.Red else Color(0x26FF2B4A), RoundedCornerShape(18.dp))
+                            .border(if (sel) 1.5.dp else 1.dp, if (sel) BDColors.Red else Color(0x26E11D2E), RoundedCornerShape(18.dp))
                             // нажал страну — сразу подключаемся; протокол подбирается автоматически
                             .clickable(enabled = good) {
                                 pick = g; close()
@@ -222,8 +222,8 @@ private fun FilterChip(label: String, sel: Boolean, onClick: () -> Unit) {
     Text(
         label, color = Color.White, fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(18.dp))
-            .background(if (sel) Brush.verticalGradient(listOf(Color(0xFFD1102E), Color(0xFF7A0A1A))) else Brush.verticalGradient(listOf(Color(0xFF140A0D), Color(0xFF0C0809))))
-            .border(1.dp, if (sel) BDColors.Red else Color(0x33FF2B4A), RoundedCornerShape(18.dp))
+            .background(if (sel) Brush.verticalGradient(listOf(Color(0xFFB3141F), Color(0xFF7A0A1A))) else Brush.verticalGradient(listOf(Color(0xFF140A0D), Color(0xFF0C0809))))
+            .border(1.dp, if (sel) BDColors.Red else Color(0x33E11D2E), RoundedCornerShape(18.dp))
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
     )
 }

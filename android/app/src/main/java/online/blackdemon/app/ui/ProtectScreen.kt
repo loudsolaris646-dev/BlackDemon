@@ -71,7 +71,7 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
 
             // ── статус щита
             val on = s.connected
-            val c = if (on) Color(0xFF3DDC84) else BDColors.Red
+            val c = if (on) Color(0xFF2ECC71) else BDColors.Red
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                     .background(Brush.linearGradient(listOf(c.copy(alpha = 0.16f), BDColors.Card)))
@@ -150,7 +150,7 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
                         Spacer(Modifier.width(10.dp))
                         Text(groupTitle(g), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         s.nodeStats[g.removePrefix("c-")]?.let { Text("${it.online} онлайн  ", color = BDColors.Text2, fontSize = 12.sp) }
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (p != null) Color(0xFF3DDC84) else BDColors.Red))
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (p != null) Color(0xFF2ECC71) else BDColors.Red))
                         Text(p?.let { " $it мс" } ?: " нет", color = BDColors.Text2, fontSize = 12.sp)
                     }
                 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bd_bg">#FF030205</color>
-    <color name="bd_red">#FFFF3B1E</color>
+    <color name="bd_bg">#FF0A0A0A</color>
+    <color name="bd_red">#FFE11D2E</color>
 </resources>

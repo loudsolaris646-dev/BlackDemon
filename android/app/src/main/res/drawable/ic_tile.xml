@@ -1,5 +1,13 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M54,36 a22,22 0 1,0 0.01,0 Z M54,43 a15,15 0 1,0 0.01,0 Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M59.21,44.06 C62.29,39.29 65.21,37.26 63.26,33.74 C68.29,37.71 66.79,43.00 64.24,47.24 Z M48.79,44.06 C45.71,39.29 42.79,37.26 44.74,33.74 C39.71,37.71 41.21,43.00 43.76,47.24 Z" />
+    <!-- значок уведомлений и плитки: белая маска -->
+    <group android:scaleX="1.0" android:scaleY="1.0" android:translateX="4" android:translateY="6">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.5" android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M34,36 C26,30 18,20 16,6 C26,14 36,22 42,31"/>
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.5" android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M66,36 C74,30 82,20 84,6 C74,14 64,22 58,31"/>
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.5" android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M50,30 C38,30 28,34 24,40 L27,66 L50,92 L73,66 L76,40 C72,34 62,30 50,30 Z"/>
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.5" android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M50,38 L50,50"/>
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.5" android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M40,76 L45,80 L50,77 L55,80 L60,76"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M31,51 L46,55 L44,61 L34,58 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M69,51 L54,55 L56,61 L66,58 Z"/>
+    </group>
 </vector>
