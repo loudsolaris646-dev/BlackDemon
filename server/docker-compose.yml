@@ -34,6 +34,16 @@ services:
       - caddy_config:/config
     depends_on: [web]
 
+  # Прокси для Telegram (MTProto, Fake TLS). Пользователей и ключи ведёт бот (/proxy), конфиг — data/mtproxy.
+  # Посторонние запросы на этот порт получают настоящий сайт (Caddy) — для проверок ТСПУ это обычный HTTPS.
+  mtproxy:
+    build: ./mtproxy
+    restart: unless-stopped
+    ports: ["${PROXY_PORT:-8443}:${PROXY_PORT:-8443}"]
+    volumes:
+      - ./data:/data
+    depends_on: [bot, caddy]
+
   # Автообновление из GitHub (ветка server): git pull + пересборка web и bot
   updater:
     image: docker:27-cli

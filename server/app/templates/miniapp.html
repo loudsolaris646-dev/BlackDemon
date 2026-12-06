@@ -133,6 +133,10 @@ function render() {
     <div class="glass card"><div class="caps">Для других клиентов</div>
       <div class="row"><span class="k">Ссылка подписки</span><button class="link" onclick="copy('${d.sub}')">Скопировать</button></div>
       <p class="muted" style="margin:6px 0 0">v2rayNG, Hiddify, Streisand, Happ — вставь ссылку как подписку.</p></div>
+    <div class="glass card"><div class="caps">Прокси для Telegram</div>
+      <p class="muted" style="margin:6px 0 10px">Telegram работает быстро и без VPN — личная ссылка, только для тебя.</p>
+      <button class="btn" onclick="tgProxy()">✈️ Подключить прокси</button>
+      <div class="row" id="tgpx" style="display:none"><span class="k">Ссылка</span><button class="link" onclick="copy(window._tgpx||'')">Скопировать</button></div></div>
   </section>
 
   <section class="page" id="me">
@@ -164,6 +168,13 @@ function go(p, silent) {
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => go(b.dataset.p));
 
+async function tgProxy() {
+  H();
+  const r = await api('tgproxy');
+  if (!r || !r.ok) { toast((r && r.message) || 'Не получилось — попробуй позже'); return; }
+  window._tgpx = r.https; $('#tgpx').style.display = '';
+  tg.openTelegramLink(r.https);
+}
 async function load() {
   try { D = await api('me'); render(); }
   catch (e) { $('#app').innerHTML = `<div class="glass card" style="margin-top:40px;text-align:center"><h1 style="font-size:22px">Открой из бота</h1>

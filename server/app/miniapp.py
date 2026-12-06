@@ -135,11 +135,23 @@ async def device_delete(req: Request):
     return JSONResponse({"ok": ok})
 
 
+async def tg_proxy(req: Request):
+    """Личная ссылка на прокси для Telegram (MTProto) на нашем сервере."""
+    c = await _ctx(req)
+    if isinstance(c, JSONResponse):
+        return c
+    tg, u = c
+    from . import tgproxy
+    l, why = await tgproxy.get_link(u, int(tg["id"]))
+    return JSONResponse({"ok": bool(l), "message": why, **(l or {})})
+
+
 routes = [
     Route("/miniapp/api/me", me, methods=["POST"]),
     Route("/miniapp/api/invoice", invoice, methods=["POST"]),
     Route("/miniapp/api/buy", buy_balance, methods=["POST"]),
     Route("/miniapp/api/device", device_delete, methods=["POST"]),
+    Route("/miniapp/api/tgproxy", tg_proxy, methods=["POST"]),
 ]
 
 __all__ = ["routes", "verify_init_data", "db"]

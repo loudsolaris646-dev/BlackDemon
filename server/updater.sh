@@ -26,7 +26,7 @@ while true; do
       echo "обновление $(echo $L | cut -c1-7) → $(echo $R | cut -c1-7): $MSG"
       git reset -q --hard FETCH_HEAD
       cd server
-      if docker compose up -d --build --remove-orphans web bot; then
+      if docker compose up -d --build --remove-orphans web bot mtproxy; then
         docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || docker compose restart caddy >/dev/null 2>&1
         notify "🌑 BlackDemon обновлён: $(echo $R | cut -c1-7) — $MSG"
       else
