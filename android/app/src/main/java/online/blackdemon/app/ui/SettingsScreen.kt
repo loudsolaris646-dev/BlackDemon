@@ -391,9 +391,8 @@ fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: 
             }
 
             // ── помощь и версия
-            Section("Помощь") {
-                NavRow(Icons.Outlined.SupportAgent, "Поддержка онлайн", null) { open(Screen.SUPPORT) }
-                NavRow(Icons.Outlined.DataUsage, "Диагностика и логи", "почему не подключается") { open(Screen.DIAG) }
+            // поддержка и диагностика — в разделе «Помощь» профиля, здесь не дублируем
+            Section("О приложении") {
                 NavRow(Icons.Outlined.Language, "Telegram-бот", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(20.dp), tint = BDColors.Neon)
