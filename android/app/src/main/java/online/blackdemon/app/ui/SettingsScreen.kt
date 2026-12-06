@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Help
+import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -340,7 +342,9 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
                 NavRow(Icons.Outlined.SupportAgent, "Поддержка онлайн", null) { open(Screen.SUPPORT) }
                 NavRow(Icons.Outlined.DataUsage, "Диагностика и логи", "почему не подключается") { open(Screen.DIAG) }
                 NavRow(Icons.Outlined.Language, "Telegram-бот", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
-                NavRow(Icons.Outlined.Forum, "Сообщество BlackDemon", "разделы, помощь, отзывы") { uri.openUri(BD.COMMUNITY_URL) }
+                NavRow(Icons.Outlined.Forum, "Сообщество BlackDemon", "@blackdemon_hub · разделы, помощь, отзывы") { uri.openUri(BD.COMMUNITY_URL) }
+                NavRow(Icons.Outlined.Help, "Не подключается?", "раздел «Подключение» в сообществе") { uri.openUri(BD.topic("connect")) }
+                NavRow(Icons.Outlined.Router, "Роутер Gate", "прошивка и помощь с настройкой") { uri.openUri(BD.topic("router")) }
                 NavRow(Icons.Outlined.Campaign, "Канал новостей", "обновления и статус серверов") { uri.openUri(BD.NEWS_URL) }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(20.dp), tint = BDColors.Neon)

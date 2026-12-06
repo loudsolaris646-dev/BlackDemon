@@ -25,7 +25,9 @@ object BD {
     const val YOOMONEY_WALLET = ""
     const val SUPPORT_URL = "https://t.me/blackdemon_support2"
     /** Постоянные ссылки бренда: куда они ведут, решает сервер (/setlink в боте) — менять приложение не нужно. */
-    const val COMMUNITY_URL = "$SITE/tg/chat"
+    const val COMMUNITY_URL = "$SITE/tg/chat"   // t.me/blackdemon_hub
+    /** Раздел сообщества: connect | plans | app | router | reviews | rules | status | talk. */
+    fun topic(key: String) = "$SITE/tg/$key"
     const val NEWS_URL = "$SITE/tg/news"
     const val URL_TEST = "https://www.gstatic.com/generate_204"
     const val USER_AGENT = "BlackDemon/1.0 (Android)"

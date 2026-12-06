@@ -11,7 +11,8 @@ var LINKS = [
 	['🤖', 'Бот и подписка', 'https://t.me/BlackDemonkvn_bot'],
 	['📱', 'Личный кабинет (Mini App)', 'https://app.blackdemon.online'],
 	['🌐', 'Сайт проекта', 'https://blackdemon.online'],
-	['💬', 'Сообщество BlackDemon', 'https://blackdemon.online/tg/chat'],
+	['💬', 'Сообщество @blackdemon_hub', 'https://blackdemon.online/tg/chat'],
+	['📡', 'Раздел «Роутер Gate»', 'https://blackdemon.online/tg/router'],
 	['📣', 'Новости', 'https://blackdemon.online/tg/news'],
 	['💬', 'Поддержка', 'https://t.me/blackdemon_support2'],
 	['⬇️', 'Приложение для Android', 'https://github.com/loudsolaris646-dev/BlackDemon/releases/download/app-latest/BlackDemon.apk']

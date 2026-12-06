@@ -121,6 +121,7 @@ private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.ap
                 Column {
                     AccountLink("Открыть бота", "оплата, ключи, пробный период") { uri.openUri(online.blackdemon.app.core.BD.MINIAPP) }
                     AccountLink("Поддержка", "ответим в Telegram") { uri.openUri(online.blackdemon.app.core.BD.SUPPORT_URL) }
+                    AccountLink("Вопросы об оплате", "раздел «Тарифы и оплата» в @blackdemon_hub") { uri.openUri(online.blackdemon.app.core.BD.topic("plans")) }
                 }
             }
             Spacer(Modifier.height(16.dp))
