@@ -20,8 +20,9 @@ cd "$IB"
 
 # Профиль роутера в этой версии ImageBuilder (страховка от переименования)
 if [ "$PROFILE" != generic ]; then
-	make info | grep -E '^[a-z0-9_.-]+:$' | tr -d ':' | grep -i wbr3000 || true
-	make info | grep -qE "^$PROFILE:$" || { echo "::error::Профиль $PROFILE не найден в OpenWrt $V"; exit 1; }
+	make info > ../ib-info.txt
+	grep -iE '^[a-z0-9_.-]*wbr3000[a-z0-9_.-]*:$' ../ib-info.txt || true
+	grep -qE "^$PROFILE:$" ../ib-info.txt || { echo "::error::Профиль $PROFILE не найден в OpenWrt $V"; exit 1; }
 fi
 
 # Podkop (без изменений) — последние пакеты для OpenWrt 25.12 (apk)
