@@ -10,11 +10,14 @@ git config --global --add safe.directory '*'
 cd "$REPO" || { echo "нет репозитория $REPO"; exit 1; }
 
 notify() {
-  [ -n "${BOT_TOKEN:-}" ] && [ -n "${ADMIN_IDS:-}" ] || return 0
+  # уведомления — от служебного бота сообщества, если он подключён (токен кладёт бот в data/)
+  TOK="${BOT_TOKEN:-}"
+  [ -s "$REPO/server/data/service_bot.token" ] && TOK=$(cat "$REPO/server/data/service_bot.token")
+  [ -n "$TOK" ] && [ -n "${ADMIN_IDS:-}" ] || return 0
   admin=$(echo "$ADMIN_IDS" | cut -d, -f1 | tr -d ' ')
   text=$(printf '%s' "$1" | tr -d '"\\')
   wget -qO- --header 'Content-Type: application/json' --post-data "{\"chat_id\":${admin},\"text\":\"${text}\"}" \
-    "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" >/dev/null 2>&1 || true
+    "https://api.telegram.org/bot${TOK}/sendMessage" >/dev/null 2>&1 || true
 }
 
 echo "автообновление: ветка $BR, проверка каждые ${INT} с"

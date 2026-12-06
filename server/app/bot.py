@@ -209,6 +209,11 @@ async def on_message(m: dict):
         return
 
     if tg in config.ADMIN_IDS and text.startswith("/"):
+        # служебный бот подключён — админка живёт в нём; здесь остаётся только управление им самим
+        if service.service_token() and text.split()[0] in ADMIN_CMDS:
+            await service.tg_send(chat, f"🛠 Админ-команды теперь в служебном боте @{hub_bot.username() or '…'} — "
+                                        "напишите ему то же самое. Здесь остался только /servicebot.")
+            return
         if await admin(chat, text):
             return
 
@@ -285,6 +290,10 @@ async def admin_brand(chat: int, rest: str) -> bool:
     return True
 
 
+ADMIN_CMDS = {"/stats", "/broadcast", "/notice", "/notic", "/news", "/proxy", "/brand", "/setnews", "/links",
+              "/setlink", "/give", "/addbal", "/admin"}
+
+
 async def admin(chat: int, text: str) -> bool:
     cmd, *args = text.split(maxsplit=1)
     rest = args[0] if args else ""
@@ -324,6 +333,7 @@ async def admin(chat: int, text: str) -> bool:
             return True
         if tok == "off":
             db.kv_set("service_bot_token", "")
+            service.sync_service_token_file()
             await service.tg_send(chat, "Служебный бот отключён — сообществом снова занимается этот бот (после перезапуска).")
             return True
         async with service.as_bot(tok):
@@ -332,6 +342,7 @@ async def admin(chat: int, text: str) -> bool:
             await service.tg_send(chat, "⚠️ Токен не подошёл. Скопируйте его из @BotFather целиком.")
             return True
         db.kv_set("service_bot_token", tok)
+        service.sync_service_token_file()
         u = me["result"].get("username", "")
         await service.tg_send(chat, f"✅ Служебный бот @{html.escape(u)} подключён (запустится в течение 20 секунд).\n\n"
                                     "Дальше:\n1. Добавьте его в @blackdemon_hub админом (Telegram сам предложит нужные права).\n"
@@ -445,6 +456,7 @@ async def main():
         {"command": "app", "description": "Скачать приложение"}, {"command": "proxy", "description": "Прокси для Telegram"},
         {"command": "profile", "description": "Профиль"}]})
     await forum.bot_profile()
+    service.sync_service_token_file()
     hub = db.kv_get("forum:hub_chat", "")
     if service.service_token():
         # сообществом занимается служебный бот: у клиентского бота в группах команд нет

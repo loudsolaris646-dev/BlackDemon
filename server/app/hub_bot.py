@@ -24,6 +24,17 @@ async def _private(m: dict):
     chat = m["chat"]["id"]
     tg = (m.get("from") or {}).get("id")
     text = (m.get("text") or "").strip()
+    if tg in config.ADMIN_IDS and text.split()[0] in ("/start", "/admin", "/help"):
+        return await tg_send(chat, "🛠 <b>Админка BlackDemon</b>\n\n"
+                                   "/stats — аккаунты и оплаты\n/news Заголовок⏎текст — новость в сообщество\n"
+                                   "/broadcast Заголовок⏎текст — рассылка всем клиентам (от клиентского бота) + новость\n"
+                                   "/give id дни · /addbal id ₽\n/proxy — прокси для Telegram\n"
+                                   "/setnews · /links · /setlink — куда ведут ссылки\n/brand — аватарки\n"
+                                   "/setup — оформить сообщество\n\nСюда же приходят уведомления об обновлениях.")
+    if tg in config.ADMIN_IDS and text.startswith("/") and not text.startswith("/setup"):
+        from . import bot  # отложенный импорт: bot импортирует этот модуль
+        if await bot.admin(chat, text):
+            return
     if tg in config.ADMIN_IDS and text.startswith("/setup"):
         hub = db.kv_get("forum:hub_chat", "")
         if not hub:
