@@ -87,6 +87,12 @@ return view.extend({
 		o.default = '6';
 		o.depends('auto_update', '1');
 
+		o = s.option(form.ListValue, 'mode', 'Что пускать через VPN',
+			'Применяется кнопкой «Обновить и включить VPN».');
+		o.value('blocked', 'Только заблокированное (YouTube, Telegram, Instagram и др.)');
+		o.value('all', 'Всё, кроме российских сайтов и сервисов');
+		o.default = 'blocked';
+
 		o = s.option(form.Button, '_update', 'Подписка');
 		o.inputtitle = 'Обновить и включить VPN';
 		o.inputstyle = 'apply';
@@ -135,7 +141,7 @@ return view.extend({
 			return E([], [E('style', {}, CSS), hero, node, fwBox,
 				E('h3', {}, 'BlackDemon'), links,
 				E('p', { style: 'color:#888;font-size:12px' },
-					'Тонкие настройки маршрутизации — в разделе «Службы → Podkop». ID роутера для лимита устройств: ' + (st.hwid || '—'))]);
+					'VPN работает на собственной службе BlackDemon (ядро Xray) — без сторонних надстроек. ID роутера для лимита устройств: ' + (st.hwid || '—'))]);
 		});
 	}
 });

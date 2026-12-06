@@ -1,5 +1,7 @@
-/* Фирменный шрифт BlackDemon — Unbounded (OFL), латиница и кириллица */
-@font-face { font-family: Unbounded; src: url(unbounded-bold.woff) format("woff"); font-weight: 600 800; font-display: swap; }
+/* Шрифты BlackDemon (OFL, латиница и кириллица): Unbounded — заголовки и логотип, Inter — интерфейс */
+@font-face { font-family: Unbounded; src: url(unbounded-bold.woff) format("woff"); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: Inter; src: url(inter-regular.woff) format("woff"); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: Inter; src: url(inter-semibold.woff) format("woff"); font-weight: 600 900; font-display: swap; }
 /* BlackDemon Router — тема LuCI в стиле проекта (поверх bootstrap). */
 
 /* ── палитра: чёрно-бордовое стекло, алые акценты ───────────── */
@@ -344,3 +346,69 @@ body[data-page="admin-blackdemon-setup"] #maincontent > .alert-message.warning {
 @media screen and (max-width: 900px) {
 	#bd-side { align-self: stretch !important; height: 100vh; height: 100dvh; }
 }
+
+
+/* ═════════ Раскладка 3.0: на весь экран, как приложение ═════════ */
+html, body { min-height: 100%; }
+body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important; font-size: 14.5px; line-height: 1.5;
+	-webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; background-color: #0a0a0a; }
+h1, h2, h3, .cbi-map > h2, h2[name=content], .bdw-title, .bd-login-title, .bd-t { font-family: Unbounded, Inter, sans-serif !important; letter-spacing: 0 !important; }
+.cbi-map > h2, h2[name=content] { font-size: 24px; margin: 4px 0 14px; }
+.cbi-section > h3, .cbi-section legend { font-size: 16px; }
+
+/* весь экран: без ограничения ширины, меню слева, контент тянется */
+.bd-layout { max-width: none !important; width: 100%; box-sizing: border-box; grid-template-columns: 268px minmax(0, 1fr);
+	gap: 24px; padding: 20px 24px 0 !important; min-height: calc(100vh - 58px); min-height: calc(100dvh - 58px); }
+.bd-main { display: flex; flex-direction: column; min-height: 100%; }
+.bd-main > #maincontent { flex: 1; }
+@media screen and (min-width: 1600px) { .bd-layout { grid-template-columns: 290px minmax(0, 1fr); padding: 24px 36px 0 !important; } }
+
+/* поля в две колонки на широком экране, подписи слева */
+.cbi-value { display: flex; align-items: flex-start; gap: 16px; padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, .04); }
+.cbi-value:last-child { border-bottom: 0; }
+.cbi-value-title { flex: 0 0 240px; width: 240px !important; text-align: left !important; float: none !important; padding-top: 9px !important; font-weight: 500; }
+.cbi-value-field { flex: 1; min-width: 0; margin: 0 !important; }
+.cbi-value-field input[type=text], .cbi-value-field input[type=password], .cbi-value-field select, .cbi-value-field .cbi-dropdown { min-height: 40px; }
+
+/* таблицы прокручиваются, а не ломают страницу */
+.table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+#tabmenu .tabs, .cbi-tabmenu { overflow-x: auto; flex-wrap: nowrap !important; scrollbar-width: none; }
+#tabmenu .tabs::-webkit-scrollbar, .cbi-tabmenu::-webkit-scrollbar { display: none; }
+#tabmenu .tabs > li > a, .cbi-tabmenu > li > a { white-space: nowrap; }
+
+/* нижняя панель навигации — только на телефоне */
+.bd-bottom { display: none; }
+
+@media screen and (max-width: 900px) {
+	body { font-size: 15px; padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+	.bd-layout { padding: 12px 12px 0 !important; gap: 0; min-height: auto; }
+	.cbi-map > h2, h2[name=content] { font-size: 20px; }
+	/* поля — столбиком: подпись над полем, всё на всю ширину, крупные элементы под палец */
+	.cbi-value { display: block; padding: 10px 0; }
+	.cbi-value-title { display: block; width: auto !important; padding: 0 0 6px !important; }
+	.cbi-value-field input[type=text], .cbi-value-field input[type=password], .cbi-value-field input[type=number],
+	.cbi-value-field select, .cbi-value-field .cbi-dropdown, .cbi-value-field textarea { width: 100% !important; max-width: none !important;
+		min-height: 46px; font-size: 16px !important; box-sizing: border-box; }
+	.btn, button, .cbi-button, input[type=button], input[type=submit] { min-height: 44px; padding: 0 16px !important; font-size: 15px !important; }
+	.cbi-page-actions { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 50; display: flex; flex-wrap: wrap; gap: 8px; justify-content: stretch; }
+	.cbi-page-actions .cbi-button, .cbi-page-actions .btn { flex: 1 1 auto; }
+	.cbi-section, .cbi-section-node { padding: 12px !important; border-radius: 18px !important; }
+	footer { padding-bottom: 8px !important; font-size: 12.5px; }
+
+	.bd-bottom {
+		display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 10px; right: 10px;
+		bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 920; height: 62px; padding: 6px; gap: 4px; box-sizing: border-box;
+		background: rgba(18, 18, 20, .92); border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px;
+		box-shadow: 0 12px 30px rgba(0, 0, 0, .55); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+	}
+	.bd-bottom a, .bd-bottom button {
+		display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+		border-radius: 16px !important; color: #a9a4aa !important; font-size: 10.5px !important; font-weight: 600 !important;
+		text-decoration: none !important; background: none !important; border: 0 !important; box-shadow: none !important;
+		min-height: 0 !important; padding: 0 !important; font-family: Inter, sans-serif;
+	}
+	.bd-bottom svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+	.bd-bottom .on { color: #fff !important; background: #e11d2e !important; }
+	body.bd-menu-open .bd-bottom { display: none; }
+}
+@media screen and (max-width: 380px) { .bd-bottom a, .bd-bottom button { font-size: 9.5px !important; } }

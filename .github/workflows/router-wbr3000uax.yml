@@ -27,7 +27,7 @@ jobs:
         run: |
           TAG=router-wbr3000uax
           . out/versions.txt
-          NOTES="BlackDemon Router для Cudy WBR3000UAX v1 (OpenWrt $openwrt, Podkop $podkop, sing-box $sing_box).
+          NOTES="BlackDemon Router для Cudy WBR3000UAX v1 (OpenWrt $openwrt, своя служба BlackDemon VPN на Xray $xray).
           Два варианта: ubootmod (sysupgrade.itb) — если на роутере OpenWrt U-Boot layout; stock (sysupgrade.bin) — после промежуточной прошивки Cudy.
           Ошибка «Device … not supported» — выбран не тот вариант, принудительно не прошивать.
           Уже OpenWrt: Система → Резервная копия/прошивка → прошить нужный файл (без сохранения настроек).

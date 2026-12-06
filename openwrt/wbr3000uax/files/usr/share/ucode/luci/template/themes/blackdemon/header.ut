@@ -36,11 +36,13 @@
 				setDarkMode(mediaQuery);
 			</script>
 		{% endif %}
-		<meta name="viewport" content="initial-scale=1.0">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+		<link rel="preload" href="{{ media }}/inter-regular.woff" as="font" type="font/woff" crossorigin>
+		<link rel="preload" href="{{ media }}/unbounded-bold.woff" as="font" type="font/woff" crossorigin>
 		<link rel="stylesheet" href="/luci-static/bootstrap/cascade.css">
 		<link rel="stylesheet" media="only screen and (max-device-width: 854px)" href="/luci-static/bootstrap/mobile.css" />
 		<link rel="stylesheet" href="{{ media }}/blackdemon.css">
-		<meta name="theme-color" content="#0b0507">
+		<meta name="theme-color" content="#0a0a0a">
 		<link rel="icon" href="{{ media }}/demon.png" sizes="128x128">
 		{% if (node?.css): %}
 		<link rel="stylesheet" href="{{ resource }}/{{ node.css }}">
@@ -73,6 +75,17 @@
 			</div>
 		</aside>
 		<div class="bd-scrim" onclick="document.body.classList.remove('bd-menu-open')"></div>
+		{%
+			const bd_cur = join('/', ctx.request_path ?? []);
+			const bd_tab = (p) => (index(bd_cur, p) == 0) ? ' class="on"' : '';
+		-%}
+		<nav class="bd-bottom" aria-label="Быстрое меню">
+			<a href="{{ dispatcher.build_url('admin/blackdemon/vpn') }}"{{ bd_tab('admin/blackdemon') }}><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>VPN</a>
+			<a href="{{ dispatcher.build_url('admin/status/overview') }}"{{ bd_tab('admin/status') }}><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Статус</a>
+			<a href="{{ dispatcher.build_url('admin/network/wireless') }}"{{ bd_tab('admin/network/wireless') }}><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></svg>Wi-Fi</a>
+			<a href="{{ dispatcher.build_url('admin/system/system') }}"{{ bd_tab('admin/system') }}><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Система</a>
+			<button type="button" onclick="document.body.classList.add('bd-menu-open')"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Меню</button>
+		</nav>
 		<main class="bd-main">
 		<div id="maincontent" class="container">
 			{% if (getuid() == 0 && getspnam('root')?.pwdp === ''): %}

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BlackDemon VPN для роутера: подписка → Podkop (sing-box).
+# BlackDemon VPN для роутера: подписка → своя служба на Xray (blackdemon-vpn), без сторонних надстроек.
 #   blackdemon update   — скачать подписку и применить
 #   blackdemon cron     — то же, если включено автообновление и подошёл интервал
 #   blackdemon status   — состояние в JSON (для веб-интерфейса)
@@ -7,7 +7,8 @@
 #   blackdemon fw-check — есть ли новая прошивка на router.blackdemon.online (JSON)
 #   blackdemon fw-update — скачать, проверить SHA-256 и установить новую прошивку (настройки сохраняются)
 #   blackdemon watchdog — сторож: VPN включён, а ядро упало — перезапускаем (раз в 5 мин из cron;
-#                         живой сервер при сбое выбирает сам urltest Podkop)
+#                         живой сервер при сбое выбирает сам балансировщик Xray)
+#   blackdemon selftest <файл ссылок> — собрать конфиг из ссылок и проверить его ядром Xray
 
 SUB_HOST="https://sub.layersync.online"
 FW_HOST="https://router.blackdemon.online"
@@ -43,29 +44,38 @@ update() {
 		log "Не удалось скачать подписку (проверьте ссылку и интернет)."
 		return 1
 	fi
-	# Только поддерживаемые протоколы; мост «белых списков» — для мобильной сети, роутеру не нужен.
-	# XHTTP ядро роутера (sing-box) не поддерживает — такие ссылки сломали бы весь urltest, отбрасываем.
-	decode "$raw" | tr -d '\r' | grep -E '^(vless|vmess|trojan|ss|hysteria2|hy2|tuic)://' \
-		| grep -v '@bs\.blackdemon\.online' | grep -vE '[?&]type=(xhttp|splithttp)(&|#|$)' > "$links"
+	# Только поддерживаемые протоколы; мост «белых списков» — для мобильной сети, роутеру не нужен
+	decode "$raw" | tr -d '\r' | grep -E '^(vless|vmess|trojan|ss)://' \
+		| grep -v '@bs\.blackdemon\.online' > "$links"
 	n=$(grep -c . "$links")
 	if [ "$n" -eq 0 ]; then
 		log "В подписке нет серверов: возможно, она истекла или превышен лимит устройств."
 		return 1
 	fi
-	uci -q delete podkop.main.urltest_proxy_links
-	uci set podkop.main.connection_type='proxy'
-	uci set podkop.main.proxy_config_type='urltest'
-	while IFS= read -r l; do uci add_list podkop.main.urltest_proxy_links="$l"; done < "$links"
-	uci commit podkop
+	apply "$links" || return 1
 	uci set blackdemon.main.last_update="$(date '+%d.%m.%Y %H:%M')"
 	uci set blackdemon.main.last_ts="$(date +%s)"
-	uci set blackdemon.main.servers="$n"
+	uci set blackdemon.main.servers="$(cat /tmp/bd_servers 2>/dev/null || echo "$n")"
 	uci set blackdemon.main.enabled='1'
 	uci commit blackdemon
-	/etc/init.d/podkop enable
-	/etc/init.d/podkop restart >/dev/null 2>&1
-	log "Подписка обновлена: серверов — $n. VPN на роутере включён (автовыбор лучшего сервера)."
+	/etc/init.d/blackdemon-vpn enable
+	/etc/init.d/blackdemon-vpn restart >/dev/null 2>&1
+	log "Подписка обновлена: серверов — $(uci -q get blackdemon.main.servers). VPN на роутере включён (автовыбор лучшего сервера)."
 	rm -f "$raw"
+}
+
+# ссылки → конфиг Xray → проверка ядром → /etc/blackdemon/xray.json
+apply() {
+	mode=$(get mode); mode=${mode:-blocked}
+	mkdir -p /etc/blackdemon
+	if ! ucode /usr/share/blackdemon/gen.uc "$1" "$mode" /tmp/bd_xray.json > /tmp/bd_servers 2>/tmp/bd_gen.log; then
+		log "Не удалось разобрать подписку: $(head -c 200 /tmp/bd_gen.log)"; return 1
+	fi
+	if ! XRAY_LOCATION_ASSET=/usr/share/xray xray run -test -c /tmp/bd_xray.json > /tmp/bd_test.log 2>&1; then
+		log "Ядро Xray не приняло конфиг: $(grep -m1 -iE 'fail|error' /tmp/bd_test.log | head -c 200)"; return 1
+	fi
+	mv /tmp/bd_xray.json /etc/blackdemon/xray.json
+	cp "$1" /etc/blackdemon/links
 }
 
 # ── прошивка: обновления только с router.blackdemon.online ──
@@ -101,6 +111,14 @@ fw_update() {
 case "$1" in
 	update) update "$2" ;;
 	fw-check) fw_check ;;
+	selftest)
+		[ -s "$2" ] || { echo "blackdemon selftest <файл со ссылками>"; exit 1; }
+		cp /etc/blackdemon/xray.json /tmp/bd_keep.json 2>/dev/null
+		apply "$2" && echo "OK: серверов $(cat /tmp/bd_servers), Xray принял конфиг ($(get mode || echo blocked))"
+		rc=$?
+		[ -f /tmp/bd_keep.json ] && mv /tmp/bd_keep.json /etc/blackdemon/xray.json
+		exit $rc
+		;;
 	fw-update) fw_update ;;
 	fw-cron)
 		out=$(fw_check) || exit 0
@@ -115,20 +133,20 @@ case "$1" in
 		;;
 	watchdog)
 		[ "$(get enabled)" = "1" ] || exit 0
-		if ! pgrep -f 'sing-box run' >/dev/null; then
-			log "Сторож: ядро не запущено — перезапускаем VPN."
-			/etc/init.d/podkop restart >/dev/null 2>&1; exit 0
+		if ! pidof xray >/dev/null; then
+			log "Сторож: ядро Xray не запущено — перезапускаем VPN."
+			/etc/init.d/blackdemon-vpn restart >/dev/null 2>&1; exit 0
 		fi
 		;;
 	off)
-		/etc/init.d/podkop stop >/dev/null 2>&1; /etc/init.d/podkop disable
+		/etc/init.d/blackdemon-vpn stop >/dev/null 2>&1; /etc/init.d/blackdemon-vpn disable
 		uci set blackdemon.main.enabled='0'; uci commit blackdemon
 		log "VPN на роутере выключен."
 		;;
 	status)
-		run=0; pgrep -f 'sing-box run' >/dev/null && run=1
+		run=0; pidof xray >/dev/null && run=1
 		printf '{"running":%s,"enabled":"%s","servers":"%s","last_update":"%s","hwid":"%s"}\n' \
 			"$run" "$(get enabled)" "$(get servers)" "$(get last_update)" "$(hwid)"
 		;;
-	*) echo "Использование: blackdemon update|cron|watchdog|off|status|fw-check|fw-update"; exit 1 ;;
+	*) echo "Использование: blackdemon update|cron|watchdog|off|status|fw-check|fw-update|selftest"; exit 1 ;;
 esac

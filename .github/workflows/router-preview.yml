@@ -3,7 +3,7 @@ name: Router firmware preview (QEMU screenshots)
 on:
   workflow_dispatch:
   push:
-    paths: [ 'openwrt/preview/**', '.github/workflows/router-preview.yml' ]
+    paths: [ 'openwrt/preview/**', 'openwrt/wbr3000uax/**', '.github/workflows/router-preview.yml' ]
 
 permissions:
   contents: write
@@ -24,7 +24,7 @@ jobs:
           OUT: ${{ github.workspace }}/out
           TARGET: x86/64
           PROFILE: generic
-          SB_ARCH: amd64
+          XRAY_ARCH: "64"
         run: openwrt/wbr3000uax/build.sh
       - name: Запуск в QEMU
         run: |
@@ -42,6 +42,13 @@ jobs:
           mkdir -p shots
           python openwrt/preview/shots.py shots
           sshpass -p '' ssh -o StrictHostKeyChecking=no -p 2222 root@127.0.0.1 'cat /etc/banner; echo; blackdemon status; uci show system.@system[0].hostname' > shots/ssh.txt 2>&1 || true
+          # своя служба на Xray: конфиг из настоящих ссылок Remnawave (все транспорты) должен приниматься ядром
+          sshpass -p '' ssh -o StrictHostKeyChecking=no -p 2222 root@127.0.0.1 'cat > /tmp/t.links' < android/app/src/test/resources/remnawave-nodes.txt
+          for m in blocked all; do
+            sshpass -p '' ssh -o StrictHostKeyChecking=no -p 2222 root@127.0.0.1 "uci set blackdemon.main.mode=$m; blackdemon selftest /tmp/t.links; echo rc=\$?; xray version | head -1; head -c 1500 /etc/blackdemon/xray.json" > shots/selftest-$m.txt 2>&1 || true
+          done
+          cat shots/selftest-*.txt
+          grep -q "^OK:" shots/selftest-blocked.txt && grep -q "^OK:" shots/selftest-all.txt || { echo "::error::selftest Xray не прошёл"; exit 1; }
           tail -c 3000 serial.log > shots/serial-tail.txt || true
           ls -la shots
       - name: Публикация

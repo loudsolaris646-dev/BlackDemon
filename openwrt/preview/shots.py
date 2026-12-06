@@ -47,9 +47,9 @@ async def main():
                 await page.goto(BASE + "/admin/status/overview", wait_until="networkidle")
                 await page.wait_for_timeout(2500)
                 await page.screenshot(path=f"{OUT}/router-status.png", full_page=True)
-                await page.goto(BASE + "/admin/services/podkop", wait_until="networkidle")
+                await page.goto(BASE + "/admin/network/network", wait_until="networkidle")
                 await page.wait_for_timeout(2500)
-                await page.screenshot(path=f"{OUT}/router-podkop.png", full_page=True)
+                await page.screenshot(path=f"{OUT}/router-network.png", full_page=True)
             await ctx.close()
         await b.close()
 

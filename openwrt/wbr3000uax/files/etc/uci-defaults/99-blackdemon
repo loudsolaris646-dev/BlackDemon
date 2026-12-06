@@ -15,12 +15,15 @@ uci -q commit luci
 sed -i "s/^DISTRIB_DESCRIPTION=.*/DISTRIB_DESCRIPTION='BlackDemon Router (OpenWrt $(. /etc/openwrt_release; echo $DISTRIB_RELEASE))'/" /etc/openwrt_release
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="BlackDemon Router (OpenWrt)"/; s|^HOME_URL=.*|HOME_URL="https://blackdemon.online"|' /usr/lib/os-release
 
-# Podkop не запускаем, пока не добавлена подписка (blackdemon update включит его сам).
-# После обновления прошивки с сохранением настроек VPN уже включён — не трогаем.
-if [ "$(uci -q get blackdemon.main.enabled)" != "1" ]; then
-	/etc/init.d/podkop disable 2>/dev/null
-	/etc/init.d/podkop stop 2>/dev/null
+# VPN (служба blackdemon-vpn на Xray) не запускаем, пока не добавлена подписка — blackdemon update включит сам.
+# После обновления прошивки с сохранением настроек VPN уже включён — оставляем включённым.
+if [ "$(uci -q get blackdemon.main.enabled)" = "1" ]; then
+	/etc/init.d/blackdemon-vpn enable
+else
+	/etc/init.d/blackdemon-vpn disable 2>/dev/null
 fi
+# прошлые прошивки работали через Podkop — его настройки больше не нужны
+rm -f /etc/config/podkop
 
 # Автообновление подписки: проверка раз в час, интервал задаётся в веб-интерфейсе
 grep -q 'blackdemon cron' /etc/crontabs/root 2>/dev/null || echo '17 * * * * /usr/bin/blackdemon cron' >> /etc/crontabs/root

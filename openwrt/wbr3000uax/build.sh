@@ -9,8 +9,9 @@ TARGET=${TARGET:-mediatek/filogic}
 # Какой стоит на роутере, видно в «Система → Обзор» или по ошибке sysupgrade («Device cudy,wbr3000uax-v1-ubootmod …»).
 PROFILES=${PROFILES:-${PROFILE:-cudy_wbr3000uax-v1 cudy_wbr3000uax-v1-ubootmod}}
 PROFILE=${PROFILES%% *}
-SB_ARCH=${SB_ARCH:-arm64}
-SB_VER=${SB_VER:-1.12.25}
+# Ядро Xray — официальный релиз XTLS (arm64 для MT7981B; для предпросмотра в QEMU — 64)
+XRAY_ARCH=${XRAY_ARCH:-arm64-v8a}
+XRAY_VER=${XRAY_VER:-latest}
 NAME=${NAME:-WBR3000UAX}
 # Номер сборки: по нему роутер понимает, что на router.blackdemon.online есть прошивка новее
 BUILD=${BUILD_ID:-$(date -u +%Y%m%d%H)}
@@ -32,42 +33,22 @@ if [ "$PROFILE" != generic ]; then
 	done
 fi
 
-# Podkop (без изменений) — последние пакеты для OpenWrt 25.12 (apk)
-mkdir -p packages
 AUTH=(); [ -n "${GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
-curl -fsSL "${AUTH[@]}" https://api.github.com/repos/itdoginfo/podkop/releases/latest > podkop.json
-PODKOP_VER=$(jq -r .tag_name podkop.json)
-jq -r '.assets[] | select(.name|endswith(".apk")) | .browser_download_url' podkop.json | while read -r u; do
-	curl -fsSL -o "packages/$(basename "$u")" "$u"
-done
-# Имя файла пакета должно совпадать с «имя-версия» внутри него (иначе apk не найдёт его по индексу):
-# переименовываем по метаданным; не смогли прочитать — перевод Podkop не ставим, остальное ставим
-APKBIN=staging_dir/host/bin/apk
-for f in packages/*podkop*.apk; do
-	n=$("$APKBIN" adbdump "$f" 2>/dev/null | awk '/^  name: /{print $2; exit}')
-	v=$("$APKBIN" adbdump "$f" 2>/dev/null | awk '/^  version: /{print $2; exit}')
-	if [ -n "$n" ] && [ -n "$v" ]; then
-		[ "$f" = "packages/$n-$v.apk" ] || mv -v "$f" "packages/$n-$v.apk"
-	elif echo "$f" | grep -q i18n; then
-		echo "::warning::не удалось прочитать $f — перевод Podkop пропущен"; rm -f "$f"
-	fi
-done
-ls -la packages
-EXTRA=""
-for n in podkop luci-app-podkop luci-i18n-podkop-ru; do
-	ls packages/ | grep -qE "^${n}[-_]v?[0-9]" && EXTRA="$EXTRA $n"
-done
-[ -n "$EXTRA" ] || { echo "::error::В релизе Podkop $PODKOP_VER нет пакетов .apk"; exit 1; }
-echo "Podkop $PODKOP_VER: $EXTRA"
 
-# Файлы прошивки + sing-box $SB_VER (Podkop требует ≥ 1.12; в ленте OpenWrt может быть старее)
+# Файлы прошивки + ядро Xray + российские списки маршрутизации (те же, что в приложении)
 rm -rf files && cp -a "$HERE/files" files
-curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v$SB_VER/sing-box-$SB_VER-linux-$SB_ARCH.tar.gz" | tar -xz
-install -Dm755 "sing-box-$SB_VER-linux-$SB_ARCH/sing-box" files/usr/bin/sing-box
+if [ "$XRAY_VER" = latest ]; then XU="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-$XRAY_ARCH.zip"
+else XU="https://github.com/XTLS/Xray-core/releases/download/$XRAY_VER/Xray-linux-$XRAY_ARCH.zip"; fi
+rm -rf xray-dl && mkdir xray-dl && curl -fsSL --retry 3 -o xray-dl/x.zip "$XU" && unzip -oq xray-dl/x.zip -d xray-dl
+install -Dm755 xray-dl/xray files/usr/bin/xray
+XRAY_REAL=$(file xray-dl/xray | head -c 200); echo "Xray: $XRAY_REAL"
+mkdir -p files/usr/share/xray
+cp "$HERE/../../android/app/src/main/assets/geo/geoip.dat" "$HERE/../../android/app/src/main/assets/geo/geosite.dat" files/usr/share/xray/
+XRAY_VERSION=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/XTLS/Xray-core/releases/latest | jq -r .tag_name 2>/dev/null || echo "$XRAY_VER")
 
 # Обновления — только с router.blackdemon.online: «Attended Sysupgrade» и owut (сервер sysupgrade.openwrt.org) убираем
 PKGS="luci luci-ssl luci-theme-bootstrap luci-i18n-base-ru luci-i18n-firewall-ru luci-i18n-package-manager-ru \
- sing-box curl jq kmod-nft-tproxy coreutils-base64 bind-dig ca-bundle $EXTRA \
+ curl jq ucode kmod-nft-tproxy kmod-nft-socket ip-full coreutils-base64 bind-dig ca-bundle \
  -luci-app-attendedsysupgrade -luci-i18n-attendedsysupgrade-ru -attendedsysupgrade-common -owut"
 # предпросмотр в QEMU (x86): тот же интерфейс, другая платформа
 if [ "$PROFILE" = generic ]; then
@@ -93,8 +74,8 @@ for P in $PROFILES; do
 	ls "$OUT"/BlackDemon-Router-$NAME-$VAR-* >/dev/null || { echo "::error::нет sysupgrade для $P"; ls bin/targets/$TARGET; exit 1; }
 done
 # манифест для сервера обновлений router.blackdemon.online
-jq --argjson b "$BUILD" --arg o "$V" --arg p "$PODKOP_VER" '{build: $b, openwrt: $o, podkop: $p, variants: .}' \
+jq --argjson b "$BUILD" --arg o "$V" --arg x "$XRAY_VERSION" '{build: $b, openwrt: $o, xray: $x, variants: .}' \
 	"$OUT/variants.json" > "$OUT/router.json" && rm -f "$OUT/variants.json"
 cat "$OUT/router.json"
 cd "$OUT" && sha256sum BlackDemon-* > sha256sums.txt && cat sha256sums.txt
-echo "openwrt=$V" > "$OUT/versions.txt"; echo "podkop=$PODKOP_VER" >> "$OUT/versions.txt"; echo "sing_box=$SB_VER" >> "$OUT/versions.txt"
+echo "openwrt=$V" > "$OUT/versions.txt"; echo "xray=$XRAY_VERSION" >> "$OUT/versions.txt"
