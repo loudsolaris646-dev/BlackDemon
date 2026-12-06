@@ -7,7 +7,7 @@ import html
 import re
 import time
 
-from . import config, db, remna
+from . import config, db, forum, remna
 from .service import tg_call, tg_send
 
 # ключи и ссылки подписки — пользователи часто публикуют их случайно
@@ -32,7 +32,7 @@ WARN_LIMIT = 3
 MUTE_SECONDS = 24 * 3600
 
 RULES = (
-    "📜 <b>Правила BlackDemon · Chat</b>\n\n"
+    "📜 <b>Правила BlackDemon · Сообщество</b>\n\n"
     "1. Уважение. Без оскорблений, политики и флуда.\n"
     "2. Без рекламы, ссылок на другие VPN и продажи аккаунтов.\n"
     "3. Не публикуй ключ, ссылку подписки, логин и пароль — это доступ к твоему аккаунту.\n"
@@ -128,15 +128,20 @@ async def on_group(m: dict):
         for u in m["new_chat_members"]:
             if u.get("is_bot"):
                 continue
-            await _say_temp(chat, f"👋 {_name(u)}, добро пожаловать в тень!\n"
-                                  "Ключ — в @BlackDemonkvn_bot, приложение — app.blackdemon.online.\n"
-                                  "Правила — /rules · статус серверов — /status · поддержка — @blackdemon_support2", ttl=300)
+            await _say_temp(chat, f"👋 {_name(u)}, добро пожаловать в BlackDemon!\n"
+                                  "Разделы — вкладками сверху: подключение, приложение, роутер, тарифы, отзывы.\n"
+                                  f"Подписка — @{config.BOT_USERNAME} · правила — /rules · статус — /status", ttl=300)
         return
     if m.get("left_chat_member"):
         await _delete(chat, m["message_id"])
         return
 
     cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
+    if cmd == "/setup" and frm.get("id") in config.ADMIN_IDS:
+        await _delete(chat, m["message_id"])
+        report = await forum.setup(chat, RULES)
+        await tg_send(frm["id"], "🎨 <b>Оформление группы BlackDemon</b>\n\n" + html.escape(report))
+        return
     if cmd == "/status":
         await tg_send(chat, await status_text(), reply_to_message_id=m["message_id"])
         return

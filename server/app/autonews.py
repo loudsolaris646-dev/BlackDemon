@@ -14,7 +14,7 @@ import json
 import logging
 import time
 
-from . import config, db, remna
+from . import config, db, forum, remna
 from .http import request
 from .service import tg_send
 
@@ -86,10 +86,12 @@ async def check_nodes():
                 db.kv_set(f"news_node_at:{code}", str(time.time()))
                 await publish(f"{name}: сервер недоступен",
                               "Уже чиним. Приложение само подключает к другим странам — ничего делать не нужно.", "warn")
+                await forum.post_status(f"🔴 <b>{html.escape(name)}: сервер недоступен</b>\nУже чиним. Приложение само подключает к другим странам.")
         elif was == "down" and up:
             state[code] = "up"
             db.kv_set(f"news_node_at:{code}", str(time.time()))
             await publish(f"{name}: сервер снова работает", "Подключение восстановлено. Спасибо за терпение 🖤", "ok")
+            await forum.post_status(f"🟢 <b>{html.escape(name)}: сервер снова работает</b>\nПодключение восстановлено.")
     db.kv_set("news_nodes", json.dumps(state))
 
 
