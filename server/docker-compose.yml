@@ -21,7 +21,7 @@ services:
     command: ["python", "-m", "app.bot"]
     volumes:
       - ./data:/data
-    depends_on: [web]
+    depends_on: [web, mtproxy]   # «up bot» (его делает автообновление) поднимает и прокси для Telegram
 
   caddy:
     image: caddy:2
@@ -42,7 +42,7 @@ services:
     ports: ["${PROXY_PORT:-8443}:${PROXY_PORT:-8443}"]
     volumes:
       - ./data:/data
-    depends_on: [bot, caddy]
+    depends_on: [caddy]
 
   # Автообновление из GitHub (ветка server): git pull + пересборка web и bot
   updater:
