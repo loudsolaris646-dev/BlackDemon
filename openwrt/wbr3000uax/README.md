@@ -7,7 +7,7 @@
 - Wi-Fi: **BlackDemon** (2,4 ГГц) и **BlackDemon-5G**, пароль `blackdemon` — смените в «Сеть → Беспроводная сеть».
 - Веб-интерфейс: http://192.168.1.1 → при первом входе задайте пароль администратора.
 - Раздел **BlackDemon VPN**: вставьте ссылку подписки из бота [@BlackDemonkvn_bot](https://t.me/BlackDemonkvn_bot) → «Обновить и включить VPN». Роутер скачает серверы, выберет лучший и пустит через VPN заблокированные ресурсы; российские сайты — напрямую. Подписка обновляется автоматически.
-- Ссылки: бот, кабинет https://app.blackdemon.online, сайт https://blackdemon.online, новости https://t.me/blackdemon_news, поддержка https://t.me/blackdemon_support2.
+- Ссылки: бот, кабинет https://app.blackdemon.online, сайт https://blackdemon.online, сообщество https://blackdemon.online/tg/chat, новости https://blackdemon.online/tg/news, поддержка https://t.me/blackdemon_support2.
 
 ## Файлы
 - `BlackDemon-Router-WBR3000UAX-<версия>-sysupgrade.bin` — прошивка BlackDemon.

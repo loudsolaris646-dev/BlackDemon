@@ -24,6 +24,9 @@ object BD {
     /** Кошелёк ЮMoney для оплаты картой (номер 4100…). Пусто — кнопка ЮMoney показывается, только если сервер прислал yoomoney_url. */
     const val YOOMONEY_WALLET = ""
     const val SUPPORT_URL = "https://t.me/blackdemon_support2"
+    /** Постоянные ссылки бренда: куда они ведут, решает сервер (/setlink в боте) — менять приложение не нужно. */
+    const val COMMUNITY_URL = "$SITE/tg/chat"
+    const val NEWS_URL = "$SITE/tg/news"
     const val URL_TEST = "https://www.gstatic.com/generate_204"
     const val USER_AGENT = "BlackDemon/1.0 (Android)"
     const val CLASH_PORT = 9090
