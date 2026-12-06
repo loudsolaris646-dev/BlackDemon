@@ -20,7 +20,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainT
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import support, config, db, links, miniapp, remna, service
+from . import support, config, db, links, miniapp, remna, routerfw, service
 from .http import request as http_request
 
 log = logging.getLogger("blackdemon.web")
@@ -292,6 +292,8 @@ async def index(req: Request):
         return JSONResponse({"service": "BlackDemon API", "ok": True})
     if is_app(req):
         return render("app.html")
+    if host(req).startswith("router."):
+        return await routerfw.page(req)
     return render("landing.html")
 
 
@@ -439,14 +441,19 @@ async def health(req: Request):
 async def lifespan(app):
     db.conn()
     task = asyncio.create_task(mirror_loop())
+    rtask = asyncio.create_task(routerfw.mirror_loop())
     yield
     task.cancel()
+    rtask.cancel()
 
 
 routes = [
     Route("/", index),
     Route("/health", health),
     Route("/tg/{key}", tg_link),
+    # обновления прошивки роутера (router.blackdemon.online)
+    Route("/latest.json", routerfw.latest),
+    Route("/fw/{name}", routerfw.firmware),
     # API
     Route("/v1/sync", v1_sync),
     Route("/v1/account", v1_account),
