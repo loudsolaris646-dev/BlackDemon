@@ -3,8 +3,9 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$HERE/out}
-TARGET=qualcommax/ipq807x
-PROFILE=xiaomi_ax3600
+TARGET=${TARGET:-qualcommax/ipq807x}
+PROFILE=${PROFILE:-xiaomi_ax3600}
+SB_ARCH=${SB_ARCH:-arm64}
 SB_VER=${SB_VER:-1.12.25}
 mkdir -p "$OUT" work && cd work
 
@@ -32,8 +33,8 @@ echo "Podkop $PODKOP_VER: $EXTRA"
 
 # Файлы прошивки + sing-box $SB_VER (Podkop требует ≥ 1.12; в ленте OpenWrt может быть старее)
 rm -rf files && cp -a "$HERE/files" files
-curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v$SB_VER/sing-box-$SB_VER-linux-arm64.tar.gz" | tar -xz
-install -Dm755 "sing-box-$SB_VER-linux-arm64/sing-box" files/usr/bin/sing-box
+curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v$SB_VER/sing-box-$SB_VER-linux-$SB_ARCH.tar.gz" | tar -xz
+install -Dm755 "sing-box-$SB_VER-linux-$SB_ARCH/sing-box" files/usr/bin/sing-box
 
 PKGS="luci luci-ssl luci-theme-bootstrap luci-i18n-base-ru luci-i18n-firewall-ru luci-i18n-package-manager-ru \
  sing-box curl jq kmod-nft-tproxy coreutils-base64 bind-dig ca-bundle $EXTRA"
@@ -41,6 +42,8 @@ make image PROFILE="$PROFILE" PACKAGES="$PKGS" FILES=files EXTRA_IMAGE_NAME=blac
 
 # Результат: понятные имена
 cd "bin/targets/$TARGET"
+# предпросмотр в QEMU (x86): тот же интерфейс, другая платформа
+if [ "$PROFILE" = generic ]; then cp *generic-squashfs-combined.img.gz "$OUT/preview-x86.img.gz"; exit 0; fi
 for f in *"$PROFILE"*; do
 	case "$f" in
 		*sysupgrade*) n="BlackDemon-Router-AX3600-$V-sysupgrade.bin" ;;

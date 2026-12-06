@@ -1,0 +1,50 @@
+name: Router firmware preview (QEMU screenshots)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Зависимости
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libncurses-dev zlib1g-dev gawk gettext libssl-dev xsltproc rsync unzip python3 zstd jq file qemu-system-x86 sshpass
+          pip install -q playwright && python -m playwright install --with-deps chromium >/dev/null
+      - name: Сборка той же прошивки для x86 (QEMU)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUT: ${{ github.workspace }}/out
+          TARGET: x86/64
+          PROFILE: generic
+          SB_ARCH: amd64
+        run: openwrt/ax3600/build.sh
+      - name: Запуск в QEMU
+        run: |
+          gunzip -f out/preview-x86.img.gz || true
+          qemu-img resize -f raw out/preview-x86.img 300M
+          nohup qemu-system-x86_64 -m 512 -smp 2 -display none -serial file:serial.log \
+            -drive file=out/preview-x86.img,format=raw,if=virtio \
+            -netdev user,id=lan,net=192.168.1.0/24,host=192.168.1.2,dhcpstart=192.168.1.100,hostfwd=tcp::8080-192.168.1.1:80,hostfwd=tcp::2222-192.168.1.1:22 \
+            -device virtio-net-pci,netdev=lan >/dev/null 2>&1 &
+          for i in $(seq 1 90); do curl -fs -o /dev/null http://127.0.0.1:8080/cgi-bin/luci/ && break; sleep 3; done
+          sleep 20
+          curl -fsI http://127.0.0.1:8080/cgi-bin/luci/ | head -1
+      - name: Скриншоты
+        run: |
+          mkdir -p shots
+          python openwrt/preview/shots.py shots
+          sshpass -p '' ssh -o StrictHostKeyChecking=no -p 2222 root@127.0.0.1 'cat /etc/banner; echo; blackdemon status; uci show system.@system[0].hostname' > shots/ssh.txt 2>&1 || true
+          tail -c 3000 serial.log > shots/serial-tail.txt || true
+          ls -la shots
+      - name: Публикация
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete router-preview -y --cleanup-tag 2>/dev/null || true
+          gh release create router-preview shots/* --prerelease --title "BlackDemon Router · скриншоты (QEMU)" --notes "Веб-интерфейс прошивки, запущенной в QEMU"
