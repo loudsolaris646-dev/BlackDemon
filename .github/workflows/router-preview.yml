@@ -25,7 +25,7 @@ jobs:
           TARGET: x86/64
           PROFILE: generic
           SB_ARCH: amd64
-        run: openwrt/ax3600/build.sh
+        run: openwrt/wbr3000uax/build.sh
       - name: Запуск в QEMU
         run: |
           gunzip -f out/preview-x86.img.gz || true

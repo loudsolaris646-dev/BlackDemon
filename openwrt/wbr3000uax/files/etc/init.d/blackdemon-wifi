@@ -22,7 +22,7 @@ start() {
 					5g) ssid='BlackDemon-5G' ;;
 					*) ssid="BlackDemon-$band" ;;
 				esac
-				# у AX3600 два 5-ГГц модуля — второй получает своё имя
+				# если у роутера два 5-ГГц модуля — второй получает своё имя
 				case " $used " in *" $ssid "*) ssid="$ssid-2" ;; esac
 				used="$used $ssid"
 				uci set wireless.$ifc.ssid="$ssid"

@@ -1,27 +1,35 @@
 #!/bin/bash
-# Сборка прошивки BlackDemon Router для Xiaomi AX3600 через официальный OpenWrt ImageBuilder.
+# Сборка прошивки BlackDemon Router для Cudy WBR3000UAX v1 через официальный OpenWrt ImageBuilder.
+# Роутер поддерживается OpenWrt начиная с ветки 25.12 (mediatek/filogic, MT7981B), пакеты — в формате apk.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$HERE/out}
-TARGET=${TARGET:-qualcommax/ipq807x}
-PROFILE=${PROFILE:-xiaomi_ax3600}
+TARGET=${TARGET:-mediatek/filogic}
+PROFILE=${PROFILE:-cudy_wbr3000uax-v1}
 SB_ARCH=${SB_ARCH:-arm64}
 SB_VER=${SB_VER:-1.12.25}
+NAME=${NAME:-WBR3000UAX}
 mkdir -p "$OUT" work && cd work
 
-# Последний стабильный OpenWrt 24.10.x
-V=${OPENWRT_VERSION:-$(curl -fsSL https://downloads.openwrt.org/releases/ | grep -oE '24\.10\.[0-9]+(/|")' | tr -d '/"' | sort -uV | tail -1)}
+# Последний стабильный OpenWrt 25.12.x
+V=${OPENWRT_VERSION:-$(curl -fsSL https://downloads.openwrt.org/releases/ | grep -oE '25\.12\.[0-9]+(/|")' | tr -d '/"' | sort -uV | tail -1)}
 echo "OpenWrt $V"
 IB=openwrt-imagebuilder-$V-${TARGET/\//-}.Linux-x86_64
 [ -d "$IB" ] || curl -fsSL "https://downloads.openwrt.org/releases/$V/targets/$TARGET/$IB.tar.zst" | tar --zstd -x
 cd "$IB"
 
-# Podkop (без изменений) — последние пакеты для OpenWrt 24.10 (ipk)
+# Профиль роутера в этой версии ImageBuilder (страховка от переименования)
+if [ "$PROFILE" != generic ]; then
+	make info | grep -E '^[a-z0-9_.-]+:$' | tr -d ':' | grep -i wbr3000 || true
+	make info | grep -qE "^$PROFILE:$" || { echo "::error::Профиль $PROFILE не найден в OpenWrt $V"; exit 1; }
+fi
+
+# Podkop (без изменений) — последние пакеты для OpenWrt 25.12 (apk)
 mkdir -p packages
 AUTH=(); [ -n "${GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
 curl -fsSL "${AUTH[@]}" https://api.github.com/repos/itdoginfo/podkop/releases/latest > podkop.json
 PODKOP_VER=$(jq -r .tag_name podkop.json)
-jq -r '.assets[] | select(.name|endswith(".ipk")) | .browser_download_url' podkop.json | while read -r u; do
+jq -r '.assets[] | select(.name|endswith(".apk")) | .browser_download_url' podkop.json | while read -r u; do
 	curl -fsSL -o "packages/$(basename "$u")" "$u"
 done
 ls -la packages
@@ -29,6 +37,7 @@ EXTRA=""
 for n in podkop luci-app-podkop luci-i18n-podkop-ru; do
 	ls packages/ | grep -qE "^${n}[-_]v?[0-9]" && EXTRA="$EXTRA $n"
 done
+[ -n "$EXTRA" ] || { echo "::error::В релизе Podkop $PODKOP_VER нет пакетов .apk"; exit 1; }
 echo "Podkop $PODKOP_VER: $EXTRA"
 
 # Файлы прошивки + sing-box $SB_VER (Podkop требует ≥ 1.12; в ленте OpenWrt может быть старее)
@@ -42,16 +51,17 @@ make image PROFILE="$PROFILE" PACKAGES="$PKGS" FILES=files EXTRA_IMAGE_NAME=blac
 
 # Результат: понятные имена
 cd "bin/targets/$TARGET"
+ls -la
 # предпросмотр в QEMU (x86): тот же интерфейс, другая платформа
 if [ "$PROFILE" = generic ]; then cp *generic-squashfs-combined.img.gz "$OUT/preview-x86.img.gz"; exit 0; fi
 for f in *"$PROFILE"*; do
 	case "$f" in
-		*sysupgrade*) n="BlackDemon-Router-AX3600-$V-sysupgrade.bin" ;;
-		*initramfs-factory.ubi) n="BlackDemon-Router-AX3600-$V-factory.ubi" ;;
-		*initramfs*) n="BlackDemon-Router-AX3600-$V-initramfs.itb" ;;
+		*squashfs-sysupgrade*) n="BlackDemon-Router-$NAME-$V-sysupgrade.bin" ;;
+		*initramfs-kernel*) n="BlackDemon-Router-$NAME-$V-initramfs-kernel.bin" ;;
 		*) continue ;;
 	esac
 	cp "$f" "$OUT/$n"
 done
+ls "$OUT"/BlackDemon-*sysupgrade* >/dev/null || { echo "::error::sysupgrade-образ не собран"; exit 1; }
 cd "$OUT" && sha256sum BlackDemon-* > sha256sums.txt && cat sha256sums.txt
 echo "openwrt=$V" > "$OUT/versions.txt"; echo "podkop=$PODKOP_VER" >> "$OUT/versions.txt"; echo "sing_box=$SB_VER" >> "$OUT/versions.txt"

@@ -1,0 +1,35 @@
+name: Router firmware WBR3000UAX
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [ 'openwrt/wbr3000uax/**', '.github/workflows/router-wbr3000uax.yml' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Зависимости ImageBuilder
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential libncurses-dev zlib1g-dev gawk git gettext libssl-dev xsltproc rsync wget unzip python3 zstd jq file
+      - name: Сборка прошивки
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUT: ${{ github.workspace }}/out
+        run: openwrt/wbr3000uax/build.sh
+      - name: Публикация
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=router-wbr3000uax
+          . out/versions.txt
+          NOTES="BlackDemon Router для Cudy WBR3000UAX v1 (OpenWrt $openwrt, Podkop $podkop, sing-box $sing_box).
+          Уже OpenWrt: Система → Резервная копия/прошивка → прошить BlackDemon-…-sysupgrade.bin (без сохранения настроек).
+          Со стоковой прошивки Cudy: сначала промежуточная OpenWrt от Cudy (https://www.cudy.com/blogs/faq/openwrt-software-download, папка WBR3000UAX), затем sysupgrade.bin.
+          После прошивки: http://192.168.1.1 → мастер настройки → ссылка подписки из @BlackDemonkvn_bot.
+          Wi-Fi: BlackDemon / BlackDemon-5G, пароль blackdemon."
+          gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" out/BlackDemon-* out/sha256sums.txt --title "BlackDemon Router · Cudy WBR3000UAX" --notes "$NOTES" --target "$GITHUB_SHA"
