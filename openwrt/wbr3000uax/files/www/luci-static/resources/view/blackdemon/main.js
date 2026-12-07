@@ -121,7 +121,17 @@ return view.extend({
 		}));
 
 		return m.render().then(function(node) {
-			return E([], [E('style', {}, CSS), bd.style(), hero, quick, node,
+			var diag = E('div', { 'class': 'bdc-actions' }, [E('button', { 'class': 'btn cbi-button cbi-button-neutral', click: function(ev) {
+				ev.target.disabled = true; ev.target.textContent = 'Проверяем… (до 40 с)';
+				return fs.exec('/usr/bin/blackdemon', ['diag']).then(function(r) {
+					ev.target.disabled = false; ev.target.textContent = 'Диагностика VPN';
+					ui.showModal('Диагностика VPN', [
+						E('pre', { style: 'white-space:pre-wrap;font-size:13px;line-height:1.55;max-height:60vh;overflow:auto' }, (r.stdout || '') + (r.stderr || '')),
+						E('div', { 'class': 'right' }, [E('button', { 'class': 'btn cbi-button', click: ui.hideModal }, 'Закрыть')])]);
+				});
+			} }, 'Диагностика VPN')]);
+
+			return E([], [E('style', {}, CSS), bd.style(), hero, quick, diag, node,
 				E('div', { 'class': 'bdc-h' }, 'BlackDemon'), links,
 				E('p', { style: 'color:#888;font-size:12px' },
 					'VPN работает на собственной службе BlackDemon на ядре Xray. ID роутера: ' + (st.hwid || '—'))]);

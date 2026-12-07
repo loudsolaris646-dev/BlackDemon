@@ -51,6 +51,8 @@ jobs:
           done
           cat shots/selftest-*.txt
           grep -q "^OK:" shots/selftest-blocked.txt && grep -q "^OK:" shots/selftest-all.txt && grep -q "^OK:" shots/selftest-full.txt && grep -qE '"country": ?"pl"' shots/selftest-full.txt && grep -qE '"cc": ?"de"' shots/selftest-full.txt || { echo "::error::selftest Xray не прошёл"; exit 1; }
+          sshpass -p '' ssh -o StrictHostKeyChecking=no -p 2222 root@127.0.0.1 "uci set blackdemon.main.mode=blocked; uci set blackdemon.main.country=auto; uci commit blackdemon; cp /tmp/t.links /etc/blackdemon/links; blackdemon reapply norestart; blackdemon diag" > shots/diag.txt 2>&1 || true
+          cat shots/diag.txt
           # данные кабинета и серверы для скриншотов разделов «Страны» и «Личный кабинет»
           sshpass -p '' ssh -o StrictHostKeyChecking=no -p 2222 root@127.0.0.1 "printf 'subscription-userinfo: upload=1073741824; download=40802189312; total=214748364800; expire=%s\nprofile-title: base64:QmxhY2tEZW1vbiDCtyDQn9GA0L4=\n' \$((\$(date +%s)+1641600)) > /etc/blackdemon/sub.hdr; date +%s > /etc/blackdemon/sub.ts; uci set blackdemon.main.country=pl; uci set blackdemon.main.mode=blocked; uci commit blackdemon; cat /usr/share/ucode/luci/version.uc; grep DESCRIPTION /etc/openwrt_release" > shots/brand.txt 2>&1 || true
           python openwrt/preview/shots.py shots extra

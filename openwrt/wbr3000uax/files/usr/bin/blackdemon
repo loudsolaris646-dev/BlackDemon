@@ -12,6 +12,7 @@
 #   blackdemon reapply  — пересобрать конфиг из сохранённых серверов (после смены страны/маршрутизации)
 #   blackdemon country <код|auto> — выбрать страну серверов
 #   blackdemon ping     — задержка до каждого сервера (JSON, мс)
+#   blackdemon diag     — проверка: ядро, правила, DNS, доступ к заблокированным сайтам через VPN
 
 SUB_HOST="https://sub.layersync.online"
 FW_HOST="https://router.blackdemon.online"
@@ -95,6 +96,39 @@ reapply() {
 	log "Настройки применены."
 }
 
+diag() {
+	ok() { echo "✅ $*"; }
+	bad() { echo "❌ $*"; }
+	BUILD=0; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release
+	echo "BlackDemon OS, сборка $BUILD · $(xray version 2>/dev/null | head -1 | cut -d' ' -f1-2)"
+	echo "Режим: $(get mode || echo blocked) · страна: $(get country || echo auto) · сервисы: $(get services || echo все)"
+	[ "$(get enabled)" = 1 ] && ok "VPN включён в настройках" || bad "VPN выключен в настройках"
+	[ -s /etc/blackdemon/links ] && ok "Серверов в подписке: $(grep -c . /etc/blackdemon/links)" || bad "Подписка не загружена"
+	pidof xray >/dev/null && ok "Ядро Xray работает" || bad "Ядро Xray не запущено"
+	xray run -test -c /etc/blackdemon/xray.json >/tmp/bd_t.log 2>&1 && ok "Конфиг принят ядром" || { bad "Конфиг с ошибкой:"; tail -3 /tmp/bd_t.log; }
+	nft list chain inet blackdemon prerouting >/dev/null 2>&1 && ok "Перехват трафика (nftables) включён" || bad "Нет правил перехвата трафика"
+	ip rule | grep -q 0x1b && ok "Маршрут TPROXY есть" || bad "Нет маршрута TPROXY"
+	uci -q get dhcp.@dnsmasq[0].server | grep -q 5353 && ok "DNS идёт через ядро" || bad "DNS не направлен в ядро"
+	a=$(nslookup youtube.com 127.0.0.1 2>/dev/null | awk '/^Address/ && !/#/ {print $2; exit}')
+	[ -n "$a" ] && ok "DNS отвечает: youtube.com → $a" || bad "DNS не отвечает на youtube.com"
+	cat > /tmp/bd_diag.json <<EOT
+{"log":{"loglevel":"none"},"inbounds":[{"tag":"t","listen":"127.0.0.1","port":10808,"protocol":"socks","settings":{"udp":false}}],
+"outbounds":$(jsonfilter -i /etc/blackdemon/xray.json -e '@.outbounds'),"observatory":$(jsonfilter -i /etc/blackdemon/xray.json -e '@.observatory'),
+"routing":{"balancers":$(jsonfilter -i /etc/blackdemon/xray.json -e '@.routing.balancers'),"rules":[{"type":"field","inboundTag":["t"],"balancerTag":"best"}]}}
+EOT
+	XRAY_LOCATION_ASSET=/usr/share/xray xray run -c /tmp/bd_diag.json >/dev/null 2>&1 &
+	xp=$!; sleep 3
+	i=0; pids=
+	for u in https://www.youtube.com https://web.telegram.org https://www.instagram.com; do
+		( c=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' -m 8 -x socks5h://127.0.0.1:10808 "$u")
+		  case "$c" in 2*|3*) echo "✅ Через VPN открывается $u (${c#* } с)" ;; *) echo "❌ Через VPN не открывается $u" ;; esac > /tmp/bd_d.$i ) &
+		pids="$pids $!"; i=$((i + 1))
+	done
+	wait $pids 2>/dev/null; cat /tmp/bd_d.* 2>/dev/null; rm -f /tmp/bd_d.*
+	kill $xp 2>/dev/null; rm -f /tmp/bd_diag.json
+	echo "Последние сообщения:"; logread 2>/dev/null | grep -iE 'blackdemon|xray' | tail -8
+}
+
 ping_all() {
 	f=/etc/blackdemon/servers.json
 	[ -s "$f" ] || { echo '{}'; return; }
@@ -148,6 +182,7 @@ case "$1" in
 		uci commit blackdemon; reapply
 		;;
 	ping) ping_all ;;
+	diag) diag ;;
 	fw-check) fw_check ;;
 	selftest)
 		[ -s "$2" ] || { echo "blackdemon selftest <файл со ссылками>"; exit 1; }
@@ -194,5 +229,5 @@ case "$1" in
 			"$run" "$(get enabled)" "$(get servers)" "$(get last_update)" "$(hwid)" "${BUILD:-0}" "${VARIANT:-$(fw_variant)}" \
 			"$OPENWRT" "$xv" "$(get fw_auto)" "$(get fw_latest)" "$(get fw_checked)"
 		;;
-	*) echo "Использование: blackdemon update|cron|watchdog|off|status|fw-check|fw-update|selftest|reapply|country|ping"; exit 1 ;;
+	*) echo "Использование: blackdemon update|cron|watchdog|off|status|fw-check|fw-update|selftest|reapply|country|ping|diag"; exit 1 ;;
 esac

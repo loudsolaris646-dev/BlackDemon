@@ -10,7 +10,13 @@ const links_file = ARGV[0], mode = ARGV[1] || 'blocked', out_file = ARGV[2], lis
 
 let U = {};
 try { let c = require('uci').cursor(); U = c.get_all('blackdemon', 'main') || {}; } catch (e) {}
-function ulist(v) { return v == null ? [] : (type(v) == 'array' ? v : [ v ]); }
+// значения списков: массив или строка через пробел/запятую — всё приводим к массиву
+function ulist(v) {
+	let r = [];
+	for (let x in (v == null ? [] : (type(v) == 'array' ? v : [ v ])))
+		for (let y in split(trim('' + x), regexp('[\\s,]+'))) if (y != '') push(r, y);
+	return r;
+}
 
 const RE_STD = regexp('^(vless|trojan)://([^@]+)@(\\[[^]]+\\]|[^]:/?#[]+):([0-9]+)/?(\\?[^#]*)?(#.*)?$');
 const RE_VMESS = regexp('^vmess://(.+)$');
@@ -175,7 +181,7 @@ const SERVICES = {
 	discord: [ 'geosite:discord' ], openai: [ 'geosite:openai' ]
 };
 const SERVICE_IPS = { telegram: [ 'geoip:telegram' ], instagram: [ 'geoip:facebook' ], twitter: [ 'geoip:twitter' ] };
-let svc = ulist(U.services);
+let svc = filter(ulist(U.services), k => SERVICES[k] != null);
 if (!length(svc)) svc = keys(SERVICES);
 let BLOCKED_DOMAINS = [ 'geosite:ru-blocked' ], BLOCKED_IPS = [ 'geoip:ru-blocked' ];
 for (let k in svc) {
