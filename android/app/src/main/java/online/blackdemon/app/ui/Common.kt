@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -31,7 +29,7 @@ fun TopBar(title: String, back: (() -> Unit)?, actions: @Composable () -> Unit =
                     .border(1.dp, Color(0x33FF2B4A), androidx.compose.foundation.shape.CircleShape)
                 .clickable(onClickLabel = "Назад", onClick = back),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", Modifier.size(18.dp), tint = Color.White) }
+        ) { Icon(BDIcons.Back, "Назад", Modifier.size(18.dp), tint = Color.White) }
         androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
         Text(title, fontSize = if (back == null) 22.sp else 19.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
         actions()

@@ -21,9 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -142,7 +139,7 @@ fun SupportScreen(vm: AppViewModel, back: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 if (sending) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                else Icon(Icons.AutoMirrored.Rounded.Send, "Отправить", Modifier.size(18.dp), tint = Color.White)
+                else Icon(BDIcons.Send, "Отправить", Modifier.size(18.dp), tint = Color.White)
             }
         }
     }
@@ -153,7 +150,7 @@ private fun Bubble(mine: Boolean, text: String, atMs: Long = 0) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         if (!mine) {
             Box(Modifier.size(28.dp).clip(CircleShape).background(BDColors.Chip), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(14.dp), tint = BDColors.Red)
+                Icon(BDIcons.Chat, null, Modifier.size(14.dp), tint = BDColors.Red)
             }
             Spacer(Modifier.width(6.dp))
         }

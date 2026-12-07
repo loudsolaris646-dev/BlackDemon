@@ -1,5 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Силуэт демона: значок уведомлений, плитки быстрых настроек и виджета -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M54,36 a22,22 0 1,0 0.01,0 Z M54,43 a15,15 0 1,0 0.01,0 Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M59.21,44.06 C62.29,39.29 65.21,37.26 63.26,33.74 C68.29,37.71 66.79,43.00 64.24,47.24 Z M48.79,44.06 C45.71,39.29 42.79,37.26 44.74,33.74 C39.71,37.71 41.21,43.00 43.76,47.24 Z" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="100" android:viewportHeight="100">
+    <group android:translateY="1">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M33,40 C20,34 12,22 14,6 C20,20 30,27 41,30 Z M67,40 C80,34 88,22 86,6 C80,20 70,27 59,30 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M50,22 L71,32 L76,49 L66,67 L50,92 L34,67 L24,49 L29,32 Z M32,52 L46,57 L41,60 Z M68,52 L54,57 L59,60 Z M50,58 L55,68 L50,84 L45,68 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M50,8 L54,34 L50,44 L46,34 Z" />
+    </group>
 </vector>

@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -93,7 +91,7 @@ fun OnboardingScreen(s: UiState, vm: AppViewModel) {
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
         ) {
             if (s.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            else Icon(Icons.Outlined.ContentPaste, null)
+            else Icon(BDIcons.Paste, null)
             Text("  Вставить ключ из буфера", fontSize = 16.sp)
         }
         Spacer(Modifier.height(12.dp))

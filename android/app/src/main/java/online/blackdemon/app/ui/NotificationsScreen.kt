@@ -16,14 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Campaign
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -48,12 +40,12 @@ fun NotificationsScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopBar("Уведомления", back) {
             if (s.notices.isNotEmpty()) TextButton(onClick = { vm.clearNotices() }) {
-                Icon(Icons.Outlined.DeleteSweep, null, tint = BDColors.Red); Text(" Очистить", color = BDColors.Red)
+                Icon(BDIcons.Sweep, null, tint = BDColors.Red); Text(" Очистить", color = BDColors.Red)
             }
         }
         if (s.notices.isEmpty()) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Outlined.NotificationsOff, null, Modifier.size(56.dp), tint = BDColors.Text2)
+                Icon(BDIcons.BellOff, null, Modifier.size(56.dp), tint = BDColors.Text2)
                 Spacer(Modifier.height(12.dp)); Text("Уведомлений нет", color = BDColors.Text2)
             }
         } else {
@@ -74,15 +66,15 @@ private fun NoticeItem(n: Notice, onRemove: () -> Unit) {
         enableDismissFromStartToEnd = false,
         backgroundContent = {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(BDColors.Danger).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
-                Icon(Icons.Outlined.Delete, null, tint = Color.White)
+                Icon(BDIcons.Trash, null, tint = Color.White)
             }
         },
     ) {
         val (icon, color) = when (n.level) {
-            "success" -> Icons.Outlined.CheckCircle to BDColors.Green
-            "warning" -> Icons.Outlined.Schedule to BDColors.Yellow
-            "error" -> Icons.Outlined.ErrorOutline to BDColors.Orange
-            else -> Icons.Outlined.Campaign to BDColors.Red
+            "success" -> BDIcons.Check to BDColors.Green
+            "warning" -> BDIcons.Timer to BDColors.Yellow
+            "error" -> BDIcons.Alert to BDColors.Orange
+            else -> BDIcons.Megaphone to BDColors.Red
         }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (n.read) BDColors.Card else BDColors.CardHi).padding(16.dp),

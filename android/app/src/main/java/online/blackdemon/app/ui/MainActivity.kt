@@ -234,7 +234,7 @@ private fun IntroSplash() {
         Box(Modifier.size(220.dp).background(androidx.compose.ui.graphics.Brush.radialGradient(
             listOf(BDColors.Red.copy(alpha = 0.35f * glow), Color.Transparent))))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null, Modifier.size(84.dp))
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.bd_demon3d), null, Modifier.size(84.dp))
             Spacer(Modifier.height(14.dp))
             Row {
                 Text("BLACK", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)

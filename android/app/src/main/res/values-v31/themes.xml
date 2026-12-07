@@ -7,7 +7,7 @@
         <item name="android:navigationBarColor">@color/bd_bg</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/bd_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_fg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_fg_3d</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/bd_bg</item>
     </style>
 </resources>

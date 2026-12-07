@@ -1,14 +1,7 @@
 package online.blackdemon.app.ui
 
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.rotate
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.ManageAccounts
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,25 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AltRoute
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DataUsage
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.SupportAgent
-import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.WorkspacePremium
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -141,7 +115,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Outlined.AccountBalanceWallet)
+                    IconTile(BDIcons.Wallet)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Баланс", color = BDColors.Text2, fontSize = 12.sp)
@@ -154,7 +128,7 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                         .clickable { if (a?.topups.isNullOrEmpty()) uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) else topup = !topup },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = Color.White)
+                    Icon(BDIcons.Plus, null, Modifier.size(18.dp), tint = Color.White)
                     Spacer(Modifier.width(6.dp))
                     Text("Пополнить", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
@@ -168,15 +142,15 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
             // ── аккаунт
             CabHeader("Аккаунт")
             CabGroup {
-                CabRow(Icons.Outlined.Person, "Личный кабинет", null, onClick = { uri.openUri(a?.cabinetUrl ?: BD.SITE) })
+                CabRow(BDIcons.User, "Личный кабинет", null, onClick = { uri.openUri(a?.cabinetUrl ?: BD.SITE) })
                 CabDivider()
-                CabRow(Icons.Outlined.Badge, "Ваш ключ", s.maskedKey.ifEmpty { "—" },
-                    trailing = { Icon(Icons.Outlined.ContentCopy, "Копировать", Modifier.size(16.dp), tint = BDColors.Text2) },
+                CabRow(BDIcons.Key, "Ваш ключ", s.maskedKey.ifEmpty { "—" },
+                    trailing = { Icon(BDIcons.Copy, "Копировать", Modifier.size(16.dp), tint = BDColors.Text2) },
                     onClick = { s.subUrl.takeIf { it.isNotEmpty() }?.let(copy) })
                 CabDivider()
                 CabRow(BDIcons.Crown, "Основной тариф", a?.tariff ?: "—", onClick = { open(Screen.PLANS) })
                 CabDivider()
-                CabRow(Icons.Outlined.ManageAccounts, "Данные для входа", null, expanded = showLogin, onClick = { showLogin = !showLogin })
+                CabRow(BDIcons.UserGear, "Данные для входа", null, expanded = showLogin, onClick = { showLogin = !showLogin })
                 androidx.compose.animation.AnimatedVisibility(showLogin) {
                     Column(Modifier.padding(start = 66.dp, end = 14.dp, bottom = 10.dp)) {
                         val login = a?.cabinetLogin; val pass = a?.cabinetPassword
@@ -191,16 +165,16 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
             // ── устройства и трафик
             CabHeader("Устройства и трафик")
             CabGroup {
-                CabRow(Icons.Outlined.Devices, "Управление устройствами", a?.let { "${it.devices.size} из ${it.deviceLimit}" } ?: "—",
+                CabRow(BDIcons.Devices, "Управление устройствами", a?.let { "${it.devices.size} из ${it.deviceLimit}" } ?: "—",
                     onClick = { open(Screen.ACCOUNT) })
                 CabDivider()
-                CabRow(Icons.Outlined.DataUsage, "Трафик",
+                CabRow(BDIcons.Donut, "Трафик",
                     a?.let { if (it.limitBytes > 0) fmtBytes(it.usedBytes) + " из " + fmtBytes(it.limitBytes) else fmtBytes(it.usedBytes) + " · безлимит" } ?: "—")
                 CabDivider()
-                CabRow(Icons.Outlined.Link, "Ссылка подписки", "копировать",
+                CabRow(BDIcons.Link, "Ссылка подписки", "копировать",
                     trailing = {
                         if (s.busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = BDColors.Red)
-                        else Icon(Icons.Rounded.Sync, "Обновить", Modifier.size(18.dp).clip(CircleShape).clickable { vm.refreshNow() }, tint = BDColors.Text2)
+                        else Icon(BDIcons.Sync, "Обновить", Modifier.size(18.dp).clip(CircleShape).clickable { vm.refreshNow() }, tint = BDColors.Text2)
                     },
                     onClick = { s.subUrl.takeIf { it.isNotEmpty() }?.let(copy) })
             }
@@ -208,9 +182,9 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
             // ── помощь
             CabHeader("Помощь")
             CabGroup {
-                CabRow(Icons.Outlined.SupportAgent, "Поддержка онлайн", null, onClick = { open(Screen.SUPPORT) })
+                CabRow(BDIcons.Headset, "Поддержка онлайн", null, onClick = { open(Screen.SUPPORT) })
                 CabDivider()
-                CabRow(Icons.Outlined.Speed, "Диагностика подключения", null, onClick = { open(Screen.DIAG) })
+                CabRow(BDIcons.Gauge, "Диагностика подключения", null, onClick = { open(Screen.DIAG) })
             }
             LogoutButton(vm) { back?.invoke() }
 
@@ -271,10 +245,10 @@ private fun Cred(label: String, value: String, reveal: Boolean = false, shown: B
             Text(label, color = BDColors.Text2, fontSize = 11.sp)
             Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (reveal) Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (shown) "Скрыть" else "Показать",
+        if (reveal) Icon(if (shown) BDIcons.EyeOff else BDIcons.Eye, if (shown) "Скрыть" else "Показать",
             Modifier.size(18.dp).clip(CircleShape).clickable(onClick = onReveal), tint = BDColors.Text2)
         Spacer(Modifier.width(12.dp))
-        Icon(Icons.Outlined.ContentCopy, "Копировать", Modifier.size(16.dp).clip(CircleShape).clickable(onClick = onCopy), tint = BDColors.Text2)
+        Icon(BDIcons.Copy, "Копировать", Modifier.size(16.dp).clip(CircleShape).clickable(onClick = onCopy), tint = BDColors.Text2)
     }
 }
 
@@ -302,7 +276,7 @@ private fun InfoRow(
         extra?.let { Spacer(Modifier.width(12.dp)); it() }
         onCopy?.let {
             Spacer(Modifier.width(12.dp))
-            Icon(Icons.Outlined.ContentCopy, "Скопировать $label", Modifier.size(19.dp).clickable(onClick = it), tint = BDColors.Text2)
+            Icon(BDIcons.Copy, "Скопировать $label", Modifier.size(19.dp).clickable(onClick = it), tint = BDColors.Text2)
         }
     }
 }
@@ -311,7 +285,7 @@ private fun InfoRow(
 private fun TrafficRow(used: Long, limit: Long) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.DataUsage, null, Modifier.size(20.dp), tint = BDColors.Neon)
+            Icon(BDIcons.Donut, null, Modifier.size(20.dp), tint = BDColors.Neon)
             Spacer(Modifier.width(12.dp))
             Text("Трафик", color = BDColors.Text2, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Text(fmtBytes(used) + " / " + (if (limit > 0) fmtBytes(limit) else "∞"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -348,7 +322,7 @@ private fun NavRow(icon: ImageVector, title: String, value: String?, onClick: ()
         // подпись справа не сжимает заголовок: ограничена по ширине и обрезается многоточием
         value?.let { Text(it, color = BDColors.Text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 8.dp).widthIn(max = 150.dp)) }
-        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = BDColors.Text2)
+        Icon(BDIcons.Chevron, null, Modifier.size(20.dp), tint = BDColors.Text2)
     }
 }
 
@@ -395,9 +369,9 @@ fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: 
             // ── помощь и версия
             // поддержка и диагностика — в разделе «Помощь» профиля, здесь не дублируем
             Section("О приложении") {
-                NavRow(Icons.Outlined.Language, "Telegram-бот", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
+                NavRow(BDIcons.Globe, "Telegram-бот", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(20.dp), tint = BDColors.Neon)
+                    Icon(BDIcons.Update, null, Modifier.size(20.dp), tint = BDColors.Neon)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Версия ${BuildConfig.VERSION_NAME}", color = Color.White, fontSize = 14.sp)

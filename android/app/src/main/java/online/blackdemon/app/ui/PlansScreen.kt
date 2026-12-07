@@ -20,11 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,9 +58,9 @@ fun PlansScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
 
             // ── что входит
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Perk(Icons.Outlined.Speed, "Без лимита", Modifier.weight(1f))
-                Perk(Icons.Outlined.Public, "Все страны", Modifier.weight(1f))
-                Perk(Icons.Outlined.Devices, "${s.account?.deviceLimit ?: 3} устройства", Modifier.weight(1f))
+                Perk(BDIcons.Gauge, "Без лимита", Modifier.weight(1f))
+                Perk(BDIcons.Globe, "Все страны", Modifier.weight(1f))
+                Perk(BDIcons.Devices, "${s.account?.deviceLimit ?: 3} устройства", Modifier.weight(1f))
             }
 
             if (plans.isEmpty()) {

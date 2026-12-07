@@ -18,17 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AltRoute
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MonitorHeart
-import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -121,9 +110,9 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
             // ── настройки безопасности
             PHeader("Безопасность")
             PGroup {
-                PToggle(Icons.Outlined.Sync, "Автоподключение", "При запуске приложения", s.autoConnect) { vm.setAutoConnect(it) }
+                PToggle(BDIcons.Sync, "Автоподключение", "При запуске приложения", s.autoConnect) { vm.setAutoConnect(it) }
                 PDiv()
-                PRow(Icons.Outlined.Dns, "Защита DNS", "Всегда включена: запросы идут в туннеле, российские — через Яндекс напрямую", null)
+                PRow(BDIcons.Server, "Защита DNS", "Всегда включена: запросы идут в туннеле, российские — через Яндекс напрямую", null)
                 PDiv()
                 PToggle(BDIcons.Shield, "Белые списки", if (s.wlAvailable || s.wlForce) "Через сервер bs.blackdemon.online" else "Сервер белых списков недоступен",
                     s.wlForce, enabled = s.wlAvailable || s.wlForce) { vm.setWhitelistForce(it) }
@@ -131,15 +120,15 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
 
             PHeader("Маршрутизация")
             PGroup {
-                PRow(Icons.Outlined.AltRoute, "Умная маршрутизация", s.routing.mode.title.substringBefore(" —")) { open(Screen.ROUTING) }
+                PRow(BDIcons.Route, "Умная маршрутизация", s.routing.mode.title.substringBefore(" —")) { open(Screen.ROUTING) }
                 PDiv()
-                PRow(Icons.Outlined.Apps, "Раздельное туннелирование",
+                PRow(BDIcons.Grid, "Раздельное туннелирование",
                     if (s.routing.bypassApps.isEmpty()) "все приложения через VPN" else "мимо VPN: ${s.routing.bypassApps.size}") { open(Screen.APPS) }
             }
 
             PHeader("Производительность")
             PGroup {
-                PRow(Icons.Outlined.MonitorHeart, "Монитор серверов", "проверка стран и протоколов в вашей сети") { open(Screen.DIAG) }
+                PRow(BDIcons.Pulse, "Монитор серверов", "проверка стран и протоколов в вашей сети") { open(Screen.DIAG) }
                 PDiv()
                 s.groups.filter { it != "wl" }.forEach { g ->
                     val p = s.pings[g]

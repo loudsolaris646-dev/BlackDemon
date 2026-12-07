@@ -23,11 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -95,7 +90,7 @@ fun RoutingScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
             Spacer(Modifier.height(8.dp))
             BDCard(Modifier.fillMaxWidth(), onClick = { open(Screen.APPS) }) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Apps, null, tint = BDColors.Red)
+                    Icon(BDIcons.Grid, null, tint = BDColors.Red)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Приложения без VPN", fontWeight = FontWeight.SemiBold)
@@ -105,13 +100,13 @@ fun RoutingScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
                             color = BDColors.Text2, fontSize = 13.sp,
                         )
                     }
-                    Icon(Icons.Rounded.ChevronRight, null, tint = BDColors.Text2)
+                    Icon(BDIcons.Chevron, null, tint = BDColors.Text2)
                 }
             }
 
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)) {
-                Icon(Icons.Outlined.Public, null, tint = BDColors.Text2, modifier = Modifier.size(16.dp))
+                Icon(BDIcons.Globe, null, tint = BDColors.Text2, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Свои сайты — по одному в строке", color = BDColors.Text2, fontSize = 13.sp)
             }
@@ -192,7 +187,7 @@ fun AppsScreen(s: UiState, vm: AppViewModel, back: () -> Unit) {
             }
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("Поиск") },
+                leadingIcon = { Icon(BDIcons.Search, null) }, placeholder = { Text("Поиск") },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = BDColors.Red, cursorColor = BDColors.Red),
             )
