@@ -68,7 +68,7 @@ function stream(p) {
 	if (net == 'splithttp') net = 'xhttp';
 	let st = { network: net, security: p.security || 'none' };
 	if (st.security == 'reality')
-		st.realitySettings = { serverName: p.sni, fingerprint: p.fp || 'chrome', publicKey: p.pbk, shortId: p.sid, spiderX: p.spx };
+		st.realitySettings = { serverName: p.sni, fingerprint: p.fp || 'chrome', publicKey: p.pbk, shortId: p.sid, spiderX: p.spx, mldsa65Verify: p.pqv };
 	else if (st.security == 'tls')
 		st.tlsSettings = { serverName: p.sni || p.host, fingerprint: p.fp || 'chrome',
 			alpn: p.alpn ? split(p.alpn, ',') : null, allowInsecure: (p.allowInsecure == '1' || p.insecure == '1') ? true : null };
