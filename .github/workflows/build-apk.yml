@@ -10,7 +10,7 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, blackdemon-xray, singbox-test]
+    branches: [main, blackdemon-xray]
     paths: ["android/**", "scripts/**", ".github/workflows/build-apk.yml"]
 
 permissions:
@@ -21,8 +21,6 @@ env:
   APP_VERSION: "0.7"
   # буква канала сборки в имени версии: 0.7.76b
   APP_SUFFIX: "b"
-  # Второе ядро: sing-box (бинарник для Android из официальных релизов SagerNet)
-  SINGBOX_VERSION: "1.12.25"
 
 jobs:
   build:
@@ -51,29 +49,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/build_xray_libs.sh
 
-      - name: Ядро sing-box (arm64-v8a, armeabi-v7a)
-        run: |
-          set -e
-          for pair in "arm64:arm64-v8a" "arm:armeabi-v7a"; do
-            A=${pair%%:*}; ABI=${pair##*:}
-            N="sing-box-${SINGBOX_VERSION}-android-$A"
-            curl -fsSL --retry 3 -o "$N.tar.gz" "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/$N.tar.gz"
-            tar xzf "$N.tar.gz"
-            mkdir -p "android/app/src/main/jniLibs/$ABI"
-            install -m 755 "$N/sing-box" "android/app/src/main/jniLibs/$ABI/libsingbox.so"
-          done
-          ls -la android/app/src/main/jniLibs/*/
-
       - name: Российские списки маршрутизации (geoip/geosite)
         run: bash scripts/build_geo.sh || echo "::warning::Не удалось обновить списки — используются файлы из репозитория"
-      - name: Российские списки для sing-box (.srs)
-        run: |
-          G=android/app/src/main/assets/geo
-          for f in sing-geoip/rule-set/geoip-ru.srs sing-geosite/rule-set/geosite-category-ru.srs sing-geosite/rule-set/geosite-category-gov-ru.srs; do
-            curl -fsSL --retry 3 -o "$G/$(basename $f)" "https://raw.githubusercontent.com/SagerNet/$f" \
-              || { rm -f "$G/$(basename $f)"; echo "::warning::нет $(basename $f)"; }
-          done
-          ls -la $G
 
       - name: Имя бота и поддержки
         env:
@@ -106,15 +83,15 @@ jobs:
           gradle-version: "8.11.1"
 
       # Ссылки в формате Remnawave для нод DE/PL/CA (5 транспортов) → конфиги приложения →
-      # проверка настоящими Xray и sing-box. Сломанный конфиг не дойдёт до пользователей.
-      - name: Проверка конфигов (Xray + sing-box)
+      # проверка настоящим Xray. Сломанный конфиг не дойдёт до пользователей.
+      - name: Проверка конфигов (Xray)
         run: |
           set -e
           rm -rf android/app/build/bd-configs
           gradle -p android --no-daemon :app:testReleaseUnitTest --rerun-tasks -x lint
           D=android/app/build/bd-configs
           ls $D | head -40
-          mkdir -p /tmp/xr /tmp/sb
+          mkdir -p /tmp/xr
           curl -fsSL --retry 3 -o /tmp/xr/x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
           unzip -oq /tmp/xr/x.zip -d /tmp/xr
           cp android/app/src/main/assets/geo/*.dat /tmp/xr/
@@ -123,12 +100,6 @@ jobs:
             XRAY_LOCATION_ASSET=/tmp/xr /tmp/xr/xray run -test -c "$f" > /tmp/xr/log 2>&1 || { cat /tmp/xr/log; echo "::error::Xray не принял $(basename $f)"; exit 1; }
           done
           echo "Xray: все $(ls $D/xray-*.json | wc -l) конфигов приняты"
-          N="sing-box-${SINGBOX_VERSION}-linux-amd64"
-          curl -fsSL --retry 3 "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/$N.tar.gz" | tar xz -C /tmp/sb
-          for f in $D/singbox-*.json; do
-            /tmp/sb/$N/sing-box check -c "$f" || { echo "::error::sing-box не принял $(basename $f)"; exit 1; }
-          done
-          echo "sing-box: все $(ls $D/singbox-*.json | wc -l) конфигов приняты"
 
       - name: Сборка APK
         env:

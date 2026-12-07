@@ -27,7 +27,7 @@ android {
         val code = (System.getenv("BD_VERSION_CODE") ?: "1").toInt()
         versionCode = code
         versionName = System.getenv("BD_VERSION_NAME") ?: "0.7"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a")  // x86_64 — только эмуляторы, не тянем в APK }
     }
 
     signingConfigs {
@@ -82,7 +82,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
-    // Тесты: разбор подписки и генерация конфигов (CI проверяет их настоящими Xray и sing-box)
+    // Тесты: разбор подписки и генерация конфигов (CI проверяет их настоящим Xray)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     // Снимки экранов (только debug): Robolectric рисует настоящий Compose без телефона

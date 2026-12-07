@@ -114,7 +114,7 @@ class ConfigBuilder(
         return countries.map { "c-$it" } + if (nodes.any { it.isWl }) listOf("wl") else emptyList()
     }
 
-    /** Серверы выбранной страны в порядке предпочтения (общий для Xray и sing-box). */
+    /** Серверы выбранной страны в порядке предпочтения. */
     fun members(): List<Node> {
         val tags = groupTags()
         val group = if (selected in tags) selected else tags.first()

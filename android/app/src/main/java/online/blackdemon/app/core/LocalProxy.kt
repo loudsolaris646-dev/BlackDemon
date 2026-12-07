@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
 
 /**
- * Локальный SOCKS ядра (Xray / sing-box), к которому подключается hev-socks5-tunnel.
+ * Локальный SOCKS ядра (Xray), к которому подключается hev-socks5-tunnel.
  *
  * Скрытность: известная уязвимость VPN-клиентов — открытый SOCKS на 127.0.0.1:10808 без пароля.
  * Любое приложение на телефоне (банк, маркетплейс, «шпионский» SDK) может найти его сканированием

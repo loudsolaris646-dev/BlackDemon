@@ -36,16 +36,6 @@ class XrayVpnService : VpnService() {
         const val EXTRA_CONFIG = "config"
         const val EXTRA_TUNNEL = "tunnel"
         const val EXTRA_MTU = "mtu"
-        const val EXTRA_SINGBOX = "singbox"
-        /** Ядро: auto — sing-box, при сбое сам переходит на Xray; singbox / xray — только выбранное. */
-        const val ENGINE_AUTO = "auto"
-        const val ENGINE_SINGBOX = "singbox"
-        const val ENGINE_XRAY = "xray"
-        /** Выбор ядра скрыт от пользователя: приложение всегда решает само (sing-box, при сбое — Xray). */
-        @Suppress("UNUSED_PARAMETER")
-        fun engine(ctx: Context) = ENGINE_AUTO
-        fun setEngine(ctx: Context, e: String) =
-            ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).edit().putString("engine", e).remove("sb_failed_at").apply()
         private const val CHANNEL = "vpn"
         private const val NOTIF_ID = 1
 
@@ -70,14 +60,8 @@ class XrayVpnService : VpnService() {
                     ctx.assets.open("geo/$n").use { i -> tmp.outputStream().use { i.copyTo(it) } }
                     tmp.renameTo(File(ctx.filesDir, n))
                 }
-                // списки sing-box (.srs) — необязательные: есть в APK — копируем
-                inApk.filter { it.endsWith(".srs") }.forEach { n ->
-                    runCatching {
-                        val tmp = File(ctx.filesDir, "$n.tmp")
-                        ctx.assets.open("geo/$n").use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                        tmp.renameTo(File(ctx.filesDir, n))
-                    }
-                }
+                // остатки прошлых версий (списки sing-box) — больше не нужны
+                ctx.filesDir.listFiles { f -> f.name.endsWith(".srs") || f.name.startsWith("singbox") }?.forEach { it.delete() }
                 p.edit().putInt("geo_ver", online.blackdemon.app.BuildConfig.VERSION_CODE).apply()
             }
             true
@@ -87,10 +71,9 @@ class XrayVpnService : VpnService() {
         fun setBypassApps(ctx: Context, apps: Set<String>) =
             ctx.getSharedPreferences("vpn", Context.MODE_PRIVATE).edit().putStringSet("bypass", apps).apply()
 
-        fun start(ctx: Context, config: String?, tunnel: String? = null, mtu: Int = 1500, singbox: String? = null) {
+        fun start(ctx: Context, config: String?, tunnel: String? = null, mtu: Int = 1500) {
             val i = Intent(ctx, XrayVpnService::class.java).setAction(ACTION_START)
             if (config != null) i.putExtra(EXTRA_CONFIG, config).putExtra(EXTRA_TUNNEL, tunnel).putExtra(EXTRA_MTU, mtu)
-                .putExtra(EXTRA_SINGBOX, singbox ?: "")
             ctx.startForegroundService(i)
         }
 
@@ -107,7 +90,6 @@ class XrayVpnService : VpnService() {
 
         /** Реальная задержка через запущенное ядро (мс) или null. */
         fun measureDelay(url: String): Int? = runCatching {
-            if (SingBox.running) return@runCatching SingBox.probe(url, 5_000)
             core?.takeIf { it.isRunning }?.measureDelay(url)?.toInt()?.takeIf { it > 0 }
         }.getOrNull()
 
@@ -122,7 +104,7 @@ class XrayVpnService : VpnService() {
 
         /** Фактическое состояние VPN (а не последнее событие на шине). */
         fun realStatus(): String = when {
-            up && (SingBox.running || core?.isRunning == true) -> "connected"
+            up && core?.isRunning == true -> "connected"
             VpnStatusBus.status.value == "connecting" -> "connecting"
             else -> "stopped"
         }
@@ -144,10 +126,6 @@ class XrayVpnService : VpnService() {
         val config = intent?.getStringExtra(EXTRA_CONFIG)?.also { configFile(this).writeText(it) }
             ?: configFile(this).takeIf { it.exists() }?.readText()
         intent?.getStringExtra(EXTRA_TUNNEL)?.let { tunnelFile(this).writeText(it) }
-        intent?.getStringExtra(EXTRA_SINGBOX)?.let { sb ->
-            // пустая строка — для этой страны sing-box не подходит (например, только XHTTP)
-            if (sb.isEmpty()) SingBox.configFile(this).delete() else SingBox.configFile(this).writeText(sb)
-        }
         val mtu = intent?.getIntExtra(EXTRA_MTU, 0)?.takeIf { it > 0 }?.also { prefs.edit().putInt("mtu", it).apply() }
             ?: prefs.getInt("mtu", 1500)
         online.blackdemon.app.core.LocalProxy.init(this)
@@ -175,7 +153,7 @@ class XrayVpnService : VpnService() {
                 envReady = true; online.blackdemon.app.data.Optimizer.envReady = true
             }
             ensureGeo(this)
-            // 1. Ядро: sing-box или Xray (оба слушают 127.0.0.1:10808)
+            // 1. Ядро Xray (слушает локальный SOCKS с паролем, см. LocalProxy)
             val used = startEngine(config)
             VpnStatusBus.engine.value = used
             // 2. TUN-интерфейс
@@ -236,25 +214,8 @@ class XrayVpnService : VpnService() {
             ?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ". Попробуйте ещё раз.")
     }
 
-    /**
-     * Запускает ядро и возвращает его имя.
-     * Авто: сначала sing-box (быстрее поднимается и легче), проверяем настоящий запрос через него;
-     * не прошёл — гасим и запускаем Xray, а sing-box пропускаем 10 минут, чтобы не терять время на каждом подключении.
-     */
+    /** Запускает ядро Xray (при отказе конфига — лечит его и пробует снова) и возвращает имя ядра. */
     private fun startEngine(config: String): String {
-        val prefs = getSharedPreferences("vpn", MODE_PRIVATE)
-        val engine = engine(this)
-        val sbReady = SingBox.available(this) && SingBox.configFile(this).exists()
-        val recentlyFailed = System.currentTimeMillis() - prefs.getLong("sb_failed_at", 0) < 10 * 60_000
-        if (engine == ENGINE_SINGBOX && !sbReady) error("sing-box недоступен для этой страны")
-        if (sbReady && (engine == ENGINE_SINGBOX || engine == ENGINE_AUTO && !recentlyFailed)) {
-            val ok = SingBox.start(this) && (engine == ENGINE_SINGBOX || SingBox.probe(online.blackdemon.app.core.BD.URL_TEST, 6_000) != null)
-            if (ok) { prefs.edit().remove("sb_failed_at").apply(); return "sing-box" }
-            SingBox.stop()
-            if (engine == ENGINE_SINGBOX) error("sing-box не подключился")
-            prefs.edit().putLong("sb_failed_at", System.currentTimeMillis()).apply()
-            android.util.Log.w("BlackDemon", "sing-box не прошёл проверку — переключаемся на Xray")
-        }
         val c = Libv2ray.newCoreController(object : CoreCallbackHandler {
             override fun startup(): Long = 0
             override fun shutdown(): Long = 0
@@ -287,7 +248,6 @@ class XrayVpnService : VpnService() {
         if (tproxyOn) { runCatching { TProxy.TProxyStopService() }; tproxyOn = false }
         runCatching { core?.stopLoop() }
         core = null
-        SingBox.stop()
         VpnStatusBus.engine.value = null
         runCatching { tun?.close() }
         tun = null

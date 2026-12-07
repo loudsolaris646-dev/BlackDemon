@@ -10,7 +10,7 @@ object VpnStatusBus {
     private val _status = MutableStateFlow("stopped") // stopped | connecting | connected
     val status: StateFlow<String> = _status
 
-    /** Какое ядро сейчас работает: "sing-box", "Xray" или null. */
+    /** Какое ядро сейчас работает: "Xray" или null. */
     val engine = MutableStateFlow<String?>(null)
 
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
