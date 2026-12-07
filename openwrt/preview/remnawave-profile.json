@@ -191,13 +191,11 @@
     {
       "tag": "DIRECT",
       "protocol": "freedom",
-      "settings": {
-        "domainStrategy": "UseIPv4"
-      },
       "streamSettings": {
         "sockopt": {
           "tcpFastOpen": true,
-          "tcpcongestion": "bbr"
+          "tcpcongestion": "bbr",
+          "domainStrategy": "UseIPv4"
         }
       }
     },
