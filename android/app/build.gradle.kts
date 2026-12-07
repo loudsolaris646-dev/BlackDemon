@@ -27,7 +27,8 @@ android {
         val code = (System.getenv("BD_VERSION_CODE") ?: "1").toInt()
         versionCode = code
         versionName = System.getenv("BD_VERSION_NAME") ?: "0.7"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a")  // x86_64 — только эмуляторы, не тянем в APK }
+        // x86_64 — только эмуляторы, в APK не берём
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
