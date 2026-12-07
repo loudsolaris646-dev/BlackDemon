@@ -38,4 +38,4 @@ jobs:
           # прошивка для Xiaomi AX3600 больше не актуальна — убираем её релиз
           gh release delete router-ax3600 -y --cleanup-tag 2>/dev/null || true
           gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" out/BlackDemon-* out/sha256sums.txt out/router.json --title "BlackDemon Router · Cudy WBR3000UAX" --notes "$NOTES" --target "$GITHUB_SHA"
+          gh release create "$TAG" out/BlackDemon-* out/sha256sums.txt out/router.json --prerelease --title "BlackDemon Router · Cudy WBR3000UAX" --notes "$NOTES" --target "$GITHUB_SHA"
