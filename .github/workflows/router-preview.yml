@@ -54,7 +54,7 @@ jobs:
           sshpass -p '' ssh -o StrictHostKeyChecking=no -p 2222 root@127.0.0.1 "uci set blackdemon.main.mode=blocked; uci set blackdemon.main.country=auto; uci commit blackdemon; cp /tmp/t.links /etc/blackdemon/links; blackdemon reapply norestart; blackdemon diag" > shots/diag.txt 2>&1 || true
           cat shots/diag.txt
           # проверка профиля панели Remnawave тем же ядром Xray
-          ( cd /tmp && curl -fsSL -o x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip && unzip -oq x.zip xray
+          ( cd /tmp && curl -fsSL -o x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip && unzip -oq x.zip xray geoip.dat geosite.dat
             K=$(/tmp/xray x25519 | awk -F': ' '/Private/ {print $2; exit}')
             sed "s/ВСТАВЬТЕ_PRIVATE_KEY/$K/" "$GITHUB_WORKSPACE/openwrt/preview/remnawave-profile.json" > p.json
             jq '.inbounds[].settings.clients = [{"id":"11111111-2222-3333-4444-555555555555","flow":""}] | .inbounds[0].settings.clients[0].flow = "xtls-rprx-vision"' p.json > p2.json
