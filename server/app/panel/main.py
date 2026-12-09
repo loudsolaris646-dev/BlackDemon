@@ -775,6 +775,19 @@ class ImportIn(BaseModel):
     devices: bool = True
 
 
+@api.get("/import/state")
+async def import_state(_a=Depends(need("owner"))):
+    return {"ready": core.service_ready(), "users": db.one("SELECT COUNT(*) c FROM users")["c"]}
+
+
+@api.post("/import/start-fresh")
+async def start_fresh(a=Depends(need("owner"))):
+    """Запуск без переезда (новая установка): бот начинает принимать клиентов."""
+    db.set_setting("service_ready", True)
+    act(a, "service_ready")
+    return {"ok": True}
+
+
 @api.post("/import/remnawave")
 async def import_rw(b: ImportIn, a=Depends(need("owner"))):
     jid = installer.new_job("import", b.url, a["username"])

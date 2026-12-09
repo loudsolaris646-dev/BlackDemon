@@ -133,6 +133,13 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
     r = cl.post(P + "auth/login", json={"username": "owner", "password": "TestPass12345"})
     check("вход владельца", r.status_code == 200, r.text[:100])
     check("неверный пароль отклонён", cl.post(P + "auth/login", json={"username": "owner", "password": "x"}).status_code == 401)
+    import asyncio
+    try:
+        asyncio.run(remna.create_user("early", 3, 999))
+        check("до переезда бот не заводит клиентов", False)
+    except remna.RemnaError:
+        check("до переезда бот не заводит клиентов", True)
+    check("состояние переезда", cl.get(P + "import/state").json()["ready"] is False)
     r = cl.post(P + "templates/build", headers=H, json={"template": "mobile-max", "params": {
         "sni": "dl.google.com", "port_tcp": P_VISION, "port_xhttp": P_XHTTP, "port_up": P_GRPC}})
     check("генерация профиля MAX", r.status_code == 200)
@@ -241,7 +248,8 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
     check("трафик ноды и дневная статистика", d["nodes"][0]["used_bytes"] > 0 and d["traffic"], str(d["traffic"]))
 
     # ------------------------------------------------------------- бот (адаптер) и прочие разделы
-    import asyncio
+    new = asyncio.run(remna.create_user("tg888", 3, 888))
+    check("после запуска бот заводит клиентов (пробный период)", new and new["status"] == "ACTIVE" and remna.days_left(new) >= 2)
     ru = asyncio.run(remna.users_by_tg(777))
     check("бот находит клиента по Telegram ID", ru and ru[0]["shortUuid"] == u["short_uuid"])
     ru2 = asyncio.run(remna.extend(ru[0], 30))

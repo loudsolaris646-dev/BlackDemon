@@ -495,6 +495,17 @@ def device_kind(d: dict) -> str:
     return "other"
 
 
+# ====================================================================== готовность сервиса
+def service_ready() -> bool:
+    """Сервис принимает новых клиентов: переезд завершён или владелец запустил панель «с нуля»."""
+    if db.get_setting("service_ready", False):
+        return True
+    if db.one("SELECT 1 FROM users LIMIT 1"):
+        db.set_setting("service_ready", True)
+        return True
+    return False
+
+
 # ====================================================================== объявление
 def announce() -> str:
     return str(db.get_setting("announce", "") or "")

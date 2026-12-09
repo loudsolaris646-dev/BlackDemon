@@ -88,6 +88,9 @@ async def users_by_tg(tg_id: int) -> list[dict]:
 
 
 async def create_user(username: str, days: int, tg_id: int | None = None, description: str = "") -> dict:
+    if not core.service_ready():
+        # до переезда с Remnawave новых клиентов не заводим: их номера совпали бы с переносимыми
+        raise RemnaError(503, "панель ещё не готова: завершите переезд с Remnawave")
     u = core.create_user(username, days=days, telegram_id=tg_id, description=description or "BlackDemon bot",
                          device_limit=config.DEVICE_LIMIT)
     return to_rw(u)

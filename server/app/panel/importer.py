@@ -8,6 +8,7 @@
 """
 import asyncio
 import json
+import sqlite3
 import time
 import uuid as uuidlib
 
@@ -111,7 +112,7 @@ async def run_import(jid: str, url: str, token: str, extra: str, with_users: boo
                 log(f"Нода {n['name']} ({n['address']}) — дальше «Установить агент»")
 
         if with_users:
-            start, size, done, no_vless = 0, 250, 0, 0
+            start, size, done, no_vless, skipped = 0, 250, 0, 0, []
             ids = []
             while True:
                 users, total = await _users_page(rw, start, size)
@@ -135,19 +136,30 @@ async def run_import(jid: str, url: str, token: str, extra: str, with_users: boo
                                  core.parse_ts(u.get("createdAt")) or int(time.time()), int(time.time())))
                     if uid is not None:
                         ids.append(uid)
-                db.many("""INSERT INTO users(id,uuid,vless_uuid,short_uuid,username,telegram_id,email,description,status,
+                sql = """INSERT INTO users(id,uuid,vless_uuid,short_uuid,username,telegram_id,email,description,status,
                            expire_at,traffic_limit,used_bytes,lifetime_bytes,reset_strategy,online_at,device_limit,
                            created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                            ON CONFLICT(short_uuid) DO UPDATE SET vless_uuid=excluded.vless_uuid,
                            telegram_id=excluded.telegram_id, status=excluded.status, expire_at=excluded.expire_at,
                            traffic_limit=excluded.traffic_limit, used_bytes=excluded.used_bytes,
                            lifetime_bytes=excluded.lifetime_bytes, device_limit=excluded.device_limit,
-                           updated_at=excluded.updated_at""", rows)
+                           updated_at=excluded.updated_at"""
+                try:
+                    db.many(sql, rows)
+                except sqlite3.IntegrityError:
+                    for row in rows:              # по одному: пропускаем только конфликтующие записи
+                        try:
+                            db.ex(sql, row)
+                        except sqlite3.IntegrityError as e:
+                            skipped.append(f"{row[4]} (id {row[0]}): {e}")
                 done += len(rows)
                 log(f"Клиенты: {done}" + (f"/{total}" if total else ""))
                 start += len(users)
                 if total is not None and start >= total:
                     break
+            if skipped:
+                log(f"⚠ Не перенесены {len(skipped)} клиентов (конфликт id/имени с уже созданными в панели): "
+                    + "; ".join(skipped[:10]))
             if no_vless:
                 log(f"⚠ У {no_vless} клиентов Remnawave не отдал VLESS UUID — выданы новые. Их приложения и роутеры "
                     f"подхватят новый ключ при обновлении подписки (приложение обновляет её перед каждым подключением).")
@@ -175,6 +187,8 @@ async def run_import(jid: str, url: str, token: str, extra: str, with_users: boo
                 await asyncio.gather(*(one_user(i) for i in ids))
                 log(f"Устройства: {n_dev}")
         core.mark_dirty()
+        if with_users:
+            db.set_setting("service_ready", True)
         log("✔ Готово. Дальше: «Ноды» → «Установить агент» на каждой ноде; затем DNS sub.layersync.online → этот VDS.")
         ok = True
     except Exception as e:  # noqa: BLE001

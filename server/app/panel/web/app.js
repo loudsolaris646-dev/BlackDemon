@@ -474,7 +474,11 @@ VIEWS.notices = async () => {
 
 /* ---------------- переезд с Remnawave ---------------- */
 VIEWS.import = async () => {
-  $('#view').innerHTML = `<div class="grid g2"><form class="card" id="imf"><h2>Перенос из Remnawave</h2>
+  const st = await api('GET', 'import/state');
+  $('#view').innerHTML = `${st.ready ? `<div class="card" style="margin-bottom:12px"><span class="pill ok">сервис работает</span> клиентов в панели: ${st.users}</div>`
+    : `<div class="card" style="margin-bottom:12px;border-color:var(--warn)"><b>Сервис ждёт переезда.</b> Пока клиенты не перенесены, бот не заводит новых клиентов
+      (иначе их номера совпадут с переносимыми). Новая установка без Remnawave — <a href="#" data-a="fresh">запустить с нуля</a>.</div>`}
+  <div class="grid g2"><form class="card" id="imf"><h2>Перенос из Remnawave</h2>
     <label>Адрес Remnawave<input name="url" value="https://srv-data-sync.pro" required></label>
     <label>API-токен Remnawave<input name="token" type="password" required autocomplete="off"></label>
     <label>Доп. заголовки, если панель за защитой («X-Api-Key: …; Cookie: k=v»)<input name="extra"></label>
@@ -495,6 +499,11 @@ VIEWS.import = async () => {
     e.target.token.value = '';
     watchJob(r.job, 'Перенос из Remnawave');
   }); };
+};
+
+ACTIONS.fresh = async () => {
+  if (!confirm('Запустить сервис без переезда? Делай это только на новой установке, где нет клиентов в Remnawave.')) return;
+  await api('POST', 'import/start-fresh'); toast('Сервис запущен'); VIEWS.import();
 };
 
 /* ---------------- админы ---------------- */
