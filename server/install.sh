@@ -99,7 +99,9 @@ done
 sleep 2
 
 say "9/9 Готово"
-cat data/panel/FIRST_LOGIN.txt 2>/dev/null | sed 's/^/  /' || echo "  Панель: https://$P/ (логин owner, пароль — PANEL_PASSWORD в server/.env)"
+if [ -s data/panel/FIRST_LOGIN.txt ]; then sed 's/^/  /' data/panel/FIRST_LOGIN.txt
+else printf '  Панель: https://%s/\n  Логин:  %s\n  Пароль: %s\n' "$P" "$(get PANEL_ADMIN || echo owner)" "$(get PANEL_PASSWORD)"; fi
+echo "  (смени пароль и включи 2FA в разделе «Аккаунт»)"
 cat <<EOF
 
   Адреса:   панель https://$P · сайт https://$S · API https://$A

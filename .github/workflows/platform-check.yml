@@ -75,7 +75,7 @@ jobs:
           assert get("api.layersync.online", "/")[0] == 200, "API"
           assert get("app.layersync.online", "/")[0] == 200, "сайт приложения"
           assert get("router.layersync.online", "/")[0] == 200, "сайт обновлений роутера"
-          assert get("sub.layersync.online", "/sub/нет-такого")[0] == 404, "подписки"
+          assert get("sub.layersync.online", "/sub/no-such-key")[0] == 404, "подписки"
           print("✅ все домены отвечают")
           PY
           sleep 20; sudo test -s data/updater.json && sudo cat data/updater.json | head -c 300; echo
