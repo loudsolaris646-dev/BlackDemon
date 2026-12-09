@@ -44,7 +44,8 @@ services:
       - ./data:/data
     depends_on: [caddy]
 
-  # Автообновление из GitHub (ветка server): git pull + пересборка web и bot
+  # Автообновление из своего git-репозитория на этом VDS (server/selfhost-git.sh): git push vds platform →
+  # пересборка web и bot; «обновить сейчас» и «откатить» — из панели («Релизы» → «Сервер»)
   updater:
     image: docker:27-cli
     restart: unless-stopped
@@ -55,6 +56,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${REPO_DIR:-/opt/BlackDemon}:${REPO_DIR:-/opt/BlackDemon}
+      - ${GIT_BARE:-/opt/BlackDemon.git}:${GIT_BARE:-/opt/BlackDemon.git}
 
 volumes:
   caddy_data:

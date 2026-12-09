@@ -32,7 +32,7 @@ def _kb(*rows: list[tuple[str, str]]) -> dict:
     return {"inline_keyboard": [[{"text": t, "url": u} for t, u in row] for row in rows]}
 
 
-ROUTER_URL = "https://github.com/loudsolaris646-dev/BlackDemon/releases/tag/router-wbr3000uax"
+ROUTER_URL = config.env("ROUTER_URL", "https://router.blackdemon.online").rstrip("/")
 
 
 def topics() -> list:

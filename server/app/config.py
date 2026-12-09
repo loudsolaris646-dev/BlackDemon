@@ -50,8 +50,7 @@ YOOMONEY_SECRET = env("YOOMONEY_SECRET")
 # Прочее
 SECRET_KEY = env("SECRET_KEY", "change-me")
 DATA_DIR = Path(env("DATA_DIR", "/data"))
-GITHUB_REPO = env("GITHUB_REPO", "loudsolaris646-dev/BlackDemon")
-# Свои тарифы кладём в data/plans.json — автообновление из GitHub их не трогает.
+# Свои тарифы кладём в data/plans.json — автообновление их не трогает.
 _own_plans = DATA_DIR / "plans.json"
 PLANS_FILE = Path(env("PLANS_FILE", str(_own_plans if _own_plans.exists() else Path(__file__).parent.parent / "plans.json")))
 

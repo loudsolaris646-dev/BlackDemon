@@ -13,17 +13,16 @@ import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 /**
- * Сеть для обновлений приложения. Обычный Net не годится:
- *  - GitHub отдаёт файлы релиза через переадресацию на *.githubusercontent.com — её нужно пройти
- *    (но только на свои домены);
- *  - у части провайдеров не резолвится github.com — тогда спрашиваем адрес у DNS-over-HTTPS (1.1.1.1, 8.8.8.8);
- *  - если GitHub заблокирован, а VPN включён — качаем через сам туннель (локальный SOCKS ядра):
+ * Сеть для обновлений приложения (только свой сервис app.blackdemon.online). Обычный Net не годится:
+ *  - переходы разрешены только на свой домен обновлений;
+ *  - если у провайдера не резолвится домен — спрашиваем адрес у DNS-over-HTTPS (1.1.1.1, 8.8.8.8);
+ *  - если домен режут, а VPN включён — качаем через сам туннель (локальный SOCKS ядра):
  *    приложение исключено из VPN, поэтому без этого обновление шло бы мимо туннеля.
  */
 object UpdateNet {
-    private val okHosts = setOf(BD.APP_HOST, "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+    private val okHosts = setOf(BD.APP_HOST)
 
-    private fun hostOk(h: String) = h in okHosts || h.endsWith(".githubusercontent.com")
+    private fun hostOk(h: String) = h in okHosts
 
     /** Клиент без своего DNS — им делаем DoH-запросы к 1.1.1.1/8.8.8.8 по IP. */
     private val dohClient = OkHttpClient.Builder()

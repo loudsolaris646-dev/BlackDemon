@@ -435,23 +435,93 @@ VIEWS.payments = async () => {
      <td>${p.kind === 'plan' ? esc(p.plan) : 'пополнение'}</td><td>${p.amount} ${p.currency === 'XTR' ? '⭐' : '₽'}</td><td class="hide-m mut">${esc(p.method)}</td></tr>`).join('') || '<tr><td class="mut">пусто</td></tr>'}</table></div>`;
 };
 
-/* ---------------- релизы: приложение и прошивка ---------------- */
+/* ---------------- релизы: свой сервис обновлений (без GitHub) ---------------- */
+async function upload(path, fd) {
+  const r = await fetch('api/' + path, {method: 'POST', credentials: 'same-origin', headers: {'X-BD-CSRF': '1'}, body: fd});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Ошибка ' + r.status);
+  return d;
+}
+const chPill = (v, st) => v == st.stable ? '<span class="pill ok">у всех</span>' : v == st.beta ? '<span class="pill warn">бета</span>' : '';
 VIEWS.releases = async () => {
-  const d = await api('GET', 'releases');
-  const a = d.app || {}, r = d.router || {};
-  $('#view').innerHTML = `<div class="split">
-   <div class="card"><h2>📱 Приложение BlackDemon</h2><div class="kv">
-     <span>Версия</span><span><b>${esc(a.versionName || '—')}</b> (сборка ${esc(a.versionCode || '—')})</span>
-     <span>SHA-256</span><span class="mono">${esc((a.sha256 || '—').slice(0, 24))}…</span>
-     <span>Скачать</span><span><a href="${esc(d.appUrl)}/downloads/blackdemon-latest.apk" target="_blank">${esc(d.appUrl)}</a></span></div>
-     <p class="mut" style="font-size:12px">Сайт ${esc(d.appUrl)} каждые 10 минут забирает свежую сборку из GitHub (релиз app-latest), проверяет SHA-256 и раздаёт её. Приложение обновляется само.</p>
-     <h3>Android у клиентов (30 дней)</h3><table>${d.androidVersions.map(([v, n]) => `<tr><td>Android ${esc(v)}</td><td>${n}</td></tr>`).join('') || '<tr><td class="mut">нет данных</td></tr>'}</table></div>
-   <div class="card"><h2>🛜 Прошивка роутера</h2><div class="kv">
-     <span>Сборка</span><span><b>${esc(r.build || '—')}</b> · OpenWrt ${esc(r.openwrt || '—')} · Xray ${esc(r.xray || '—')}</span>
-     <span>Варианты</span><span>${Object.keys(r.variants || {}).map(esc).join(', ') || '—'}</span>
-     <span>Сервер</span><span><a href="${esc(d.routerUrl)}" target="_blank">${esc(d.routerUrl)}</a></span></div>
-     <p class="mut" style="font-size:12px">Роутеры обновляются только с этого VDS. Новая сборка: GitHub → Actions → «Router firmware WBR3000UAX» → Run workflow.</p>
-     <h3>Сборки на роутерах клиентов (30 дней)</h3><table>${d.routerBuilds.map(([v, n]) => `<tr><td>сборка ${esc(v)}</td><td>${n} шт.</td><td>${String(v) === String(r.build) ? '<span class="pill ok">свежая</span>' : '<span class="pill warn">ждёт обновления</span>'}</td></tr>`).join('') || '<tr><td class="mut">нет данных</td></tr>'}</table></div></div>`;
+  const d = await api('GET', 'updates');
+  const srv = d.server || {}, A = d.app, R = d.router, X = d.xray;
+  const own = can('owner'), adm = can('admin');
+  $('#view').innerHTML = `
+  <div class="card" style="margin-bottom:12px"><div class="row"><h2 style="margin:0">🖥 Сервер</h2><span class="sp"></span>
+    ${srv.result ? (srv.result === 'ok' ? '<span class="pill ok">работает</span>' : '<span class="pill bad">ошибка обновления</span>') : '<span class="pill">нет данных</span>'}</div>
+    <div class="kv" style="margin-top:8px"><span>Версия</span><span class="mono">${esc(srv.commit || '—')} · ${esc(srv.message || '')}</span>
+      <span>Ветка</span><span>${esc(srv.branch || '—')} из <span class="mono">${esc(srv.remote || '—')}</span></span>
+      <span>Последнее</span><span>${esc(srv.note || '—')} · ${dt(srv.at)}</span></div>
+    ${own ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-a="srvUpd" data-x="now">Проверить и обновить сейчас</button>
+      ${srv.previous ? `<button class="btn sm danger" data-a="srvUpd" data-x="rollback" data-c="${esc(srv.previous)}">Откатить на ${esc(srv.previous.slice(0, 7))}</button>` : ''}</div>` : ''}
+    ${(srv.history || []).length ? `<table style="margin-top:8px">${srv.history.map(h => `<tr><td class="mono">${esc(h.commit)}</td><td class="mut" style="font-size:12px">${esc((h.date || '').slice(0, 16))}</td><td style="font-size:13px">${esc(h.message)}</td>
+      ${own && h.commit !== srv.commit ? `<td><button class="btn sm ghost" data-a="srvUpd" data-x="rollback" data-c="${esc(h.commit)}">сюда</button></td>` : '<td></td>'}</tr>`).join('')}</table>` : ''}
+    <p class="mut" style="font-size:12px">Код приходит в свой git на VDS: <span class="mono">git push vds platform</span> — сервер пересоберётся сам (настройка — server/selfhost-git.sh).</p></div>
+
+  <div class="split">
+  <div class="card"><h2>📱 Приложение</h2>
+    <div class="kv"><span>У всех</span><span><b>${esc((A.versions.find(v => v.versionCode == A.stable) || {}).versionName || '—')}</b></span>
+      <span>Бета</span><span>${esc((A.versions.find(v => v.versionCode == A.beta) || {}).versionName || '—')} · <a href="#" data-a="cp" data-t="${esc(d.urls.app)}/downloads/blackdemon-beta.apk">ссылка для теста</a></span></div>
+    <table style="margin-top:8px">${A.versions.map(v => `<tr><td><b>${esc(v.versionName)}</b> <span class="mut">(${v.versionCode})</span> ${chPill(v.versionCode, A)}
+      <div class="mut" style="font-size:11px">${dt(v.created_at)} · ${bytes(v.size)} · ${esc(v.changelog || '')}</div></td>
+      <td>${adm && v.versionCode != A.stable ? `<button class="btn sm ${v.versionCode > A.stable ? 'primary' : 'danger'}" data-a="promote" data-k="app" data-v="${v.versionCode}">${v.versionCode > (A.stable || 0) ? 'Выпустить всем' : 'Откатить сюда'}</button>` : ''}</td></tr>`).join('') || '<tr><td class="mut">ещё нет версий</td></tr>'}</table>
+    ${adm ? `<form id="upApp" style="margin-top:12px"><h3>Загрузить APK</h3>
+      <label>Файл APK<input type="file" name="file" accept=".apk" required></label>
+      <div class="row"><label style="flex:1">Версия<input name="version_name" placeholder="0.7.120b" required></label>
+      <label style="flex:1">versionCode<input name="version_code" type="number" min="1" required></label></div>
+      <label>Что нового<input name="changelog"></label>
+      <div class="row"><label style="flex:1">Канал<select name="channel"><option value="beta">бета (сначала себе)</option><option value="stable">сразу всем</option></select></label>
+      <label class="chk" style="flex:1"><input type="checkbox" name="mandatory" value="true"> обязательное</label></div>
+      <button class="btn primary">Опубликовать</button><p class="mut" id="upAppSt" style="font-size:12px"></p></form>` : ''}</div>
+
+  <div class="card"><h2>🛜 Прошивка роутера</h2>
+    <div class="kv"><span>У всех</span><span><b>${esc(R.stable || '—')}</b></span><span>Бета</span><span>${esc(R.beta || '—')} · <span class="mono" style="font-size:11px">${esc(d.urls.router)}/beta.json</span></span></div>
+    <table style="margin-top:8px">${R.builds.map(b => `<tr><td><b>сборка ${b.build}</b> ${chPill(b.build, R)}
+      <div class="mut" style="font-size:11px">OpenWrt ${esc(b.openwrt || '—')} · Xray ${esc(b.xray || '—')} · ${Object.keys(b.variants || {}).join(', ')} · ${dt(b.created_at)}</div></td>
+      <td>${adm && b.build != R.stable ? `<button class="btn sm ${b.build > (R.stable || 0) ? 'primary' : 'danger'}" data-a="promote" data-k="router" data-v="${b.build}">${b.build > (R.stable || 0) ? 'Выпустить всем' : 'Откатить сюда'}</button>` : ''}</td></tr>`).join('') || '<tr><td class="mut">ещё нет сборок</td></tr>'}</table>
+    <h3 style="margin-top:10px">Сборки на роутерах клиентов</h3><table>${d.routerBuilds.map(([v, n]) => `<tr><td>сборка ${esc(v)}</td><td>${n} шт.</td><td>${String(v) === String(R.stable) ? '<span class="pill ok">свежая</span>' : '<span class="pill warn">ждёт</span>'}</td></tr>`).join('') || '<tr><td class="mut">нет данных</td></tr>'}</table>
+    ${adm ? `<form id="upFw" style="margin-top:12px"><h3>Загрузить прошивку</h3>
+      <label>router.json из сборки<input type="file" name="manifest" accept=".json" required></label>
+      <label>Образы (все варианты из router.json)<input type="file" name="files" multiple required></label>
+      <label>Канал<select name="channel"><option value="beta">бета (сначала свой роутер)</option><option value="stable">сразу всем</option></select></label>
+      <button class="btn primary">Опубликовать</button><p class="mut" id="upFwSt" style="font-size:12px"></p></form>` : ''}</div></div>
+
+  <div class="split" style="margin-top:12px">
+  <div class="card"><h2>⚙ Ядро Xray для нод</h2>
+    <p class="mut" style="font-size:12px">Ноды и сборка прошивки получают Xray только с этого VDS. Текущая: <b>${esc(X.current || 'нет')}</b></p>
+    <table>${X.versions.map(v => `<tr><td><b>${esc(v.version)}</b> ${v.version === X.current ? '<span class="pill ok">текущая</span>' : ''}<div class="mut" style="font-size:11px">${v.arches.join(', ')}</div></td>
+      <td>${adm && v.version !== X.current ? `<button class="btn sm" data-a="xrayCur" data-v="${esc(v.version)}">Сделать текущей</button>` : ''}</td></tr>`).join('') || '<tr><td class="mut">пусто — скачай или загрузи</td></tr>'}</table>
+    ${adm ? `<div class="row" style="margin-top:10px"><input id="xv" value="latest" style="flex:1"><button class="btn sm" data-a="xrayFetch">Скачать на VDS</button></div>
+      <form id="upX" style="margin-top:10px"><div class="row"><input type="file" name="file" accept=".zip" required style="flex:2">
+      <input name="version" placeholder="v26.11.9" required style="flex:1"><select name="arch" style="flex:1"><option value="64">x86_64</option><option value="arm64-v8a">arm64</option></select></div>
+      <button class="btn sm" style="margin-top:6px">Загрузить архив</button></form>
+      <p class="mut" style="font-size:12px">После смены версии: «Ноды» → «Обновить Xray + geo».</p>` : ''}</div>
+  <div class="card"><h2>🔑 Публикация скриптом</h2>
+    <p class="mut" style="font-size:13px">${d.publish.token ? 'Ключ RELEASE_TOKEN задан.' : '<span class="err">RELEASE_TOKEN не задан в .env — публикация только из панели.</span>'}</p>
+    <div class="kv"><span>Адрес</span><span class="mono"><a href="#" data-a="cp" data-t="${esc(d.publish.url)}">${esc(d.publish.url)}</a></span></div>
+    <pre class="log">Windows:  .\\scripts\\publish.ps1 -Apk app.apk -Name 0.7.120b -Code 120
+Linux:    bash scripts/publish_app.sh app.apk 0.7.120b 120 "Что нового"
+Роутер:   bash scripts/publish_router.sh out/
+Сборка APK на VDS: BD_VERSION_CODE=120 BD_VERSION_NAME=0.7.120b \\
+          bash scripts/build_apk_docker.sh BlackDemonkvn_bot</pre>
+    <h3>Android у клиентов (30 дней)</h3><table>${d.androidVersions.map(([v, n]) => `<tr><td>Android ${esc(v)}</td><td>${n}</td></tr>`).join('') || '<tr><td class="mut">нет данных</td></tr>'}</table></div></div>`;
+  const fApp = $('#upApp'); if (fApp) fApp.onsubmit = e => { e.preventDefault(); run(async () => {
+    $('#upAppSt').textContent = 'Загрузка…'; const fd = new FormData(e.target); if (!fd.get('mandatory')) fd.set('mandatory', 'false');
+    const m = await upload('updates/app', fd); toast(`Опубликовано: ${m.versionName}`); VIEWS.releases(); }).finally(() => { const x = $('#upAppSt'); if (x) x.textContent = ''; }); };
+  const fFw = $('#upFw'); if (fFw) fFw.onsubmit = e => { e.preventDefault(); run(async () => {
+    $('#upFwSt').textContent = 'Загрузка…'; const m = await upload('updates/router', new FormData(e.target)); toast(`Прошивка ${m.build} опубликована`); VIEWS.releases(); }); };
+  const fX = $('#upX'); if (fX) fX.onsubmit = e => { e.preventDefault(); run(async () => { await upload('updates/xray/upload', new FormData(e.target)); toast('Xray загружен'); VIEWS.releases(); }); };
+};
+ACTIONS.promote = async d => {
+  if (!confirm(d.k === 'app' ? `Выпустить версию ${d.v} всем клиентам?` : `Выпустить прошивку ${d.v} на все роутеры? Они обновятся ночью сами.`)) return;
+  await api('POST', 'updates/promote', {kind: d.k, version: +d.v}); toast('Готово'); VIEWS.releases();
+};
+ACTIONS.xrayCur = async d => { await api('POST', 'updates/xray/current', {version: d.v}); VIEWS.releases(); };
+ACTIONS.xrayFetch = async () => { const r = await api('POST', 'updates/xray/fetch', {version: $('#xv').value.trim() || 'latest'}); watchJob(r.job, 'Xray на VDS', () => VIEWS.releases()); };
+ACTIONS.srvUpd = async d => {
+  if (d.x === 'rollback' && !confirm(`Откатить сервер на ${d.c.slice(0, 7)}? Пересборка займёт пару минут.`)) return;
+  await api('POST', 'updates/server', {action: d.x, commit: d.c || ''}); toast('Запрос отправлен — автообновление выполнит его в течение 10 секунд');
 };
 
 /* ---------------- уведомления ---------------- */

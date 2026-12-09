@@ -5,16 +5,19 @@ import ipaddress
 import json
 import logging
 import secrets
+import tempfile
 import time
 import uuid as uuidlib
+import zipfile
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import config as sc, db as sdb
+from .. import config as sc, db as sdb, releases
 from . import config, core, db, importer, installer, pki, security, sub, telegram
 from . import templates_lib as tl
 
@@ -236,20 +239,6 @@ def node_view(n: dict) -> dict:
     return n
 
 
-def _app_manifest() -> dict:
-    try:
-        return json.loads((sc.DATA_DIR / "apk" / "latest.json").read_text())
-    except (OSError, ValueError):
-        return {}
-
-
-def _router_manifest() -> dict:
-    try:
-        return json.loads((sc.DATA_DIR / "router" / "latest.json").read_text())
-    except (OSError, ValueError):
-        return {}
-
-
 def _money(since: int) -> dict:
     rows = sdb.q("SELECT method, kind, currency, COUNT(*) c, SUM(amount) s FROM payments WHERE created_at>? "
                  "GROUP BY method, kind, currency", since)
@@ -279,7 +268,7 @@ async def dashboard(_a=Depends(need("support"))):
     kinds = {"app": 0, "router": 0, "other": 0}
     for d in db.q("SELECT platform,user_agent FROM devices WHERE last_seen>?", (t - 7 * 86400,)):
         kinds[core.device_kind(d)] += 1
-    am, rm = _app_manifest(), _router_manifest()
+    am, rm = releases.app_manifest("stable") or {}, releases.router_manifest("stable") or {}
     return {
         "users": {"total": len(users), **counts,
                   "online": sum(1 for u in users if (u["online_at"] or 0) > t - 2 * config.SYNC_INTERVAL - 10),
@@ -603,26 +592,192 @@ async def payments(_a=Depends(need("admin"))):
             "plans": sc.PLANS, "balances": (sdb.one("SELECT COALESCE(SUM(balance),0) s FROM accounts") or {"s": 0})["s"]}
 
 
-# ======================================================================= релизы и устройства
-@api.get("/releases")
-async def releases(_a=Depends(need("support"))):
+# ======================================================================= сервис обновлений (без GitHub)
+def _device_stats() -> dict:
     t = int(time.time())
-    devs = db.q("SELECT platform, os_version, model, user_agent, last_seen FROM devices WHERE last_seen>?",
-                (t - 30 * 86400,))
     routers, apps = {}, {}
-    for d in devs:
+    for d in db.q("SELECT platform, os_version, model, user_agent FROM devices WHERE last_seen>?", (t - 30 * 86400,)):
         k = core.device_kind(d)
         if k == "router":
             build = (d["os_version"] or "?").rsplit(".", 1)[-1]
             routers[build] = routers.get(build, 0) + 1
         elif k == "app":
-            ver = (d["os_version"] or "?")
-            apps[ver] = apps.get(ver, 0) + 1
-    return {"app": _app_manifest(), "router": _router_manifest(),
-            "routerBuilds": sorted(routers.items(), key=lambda x: x[0], reverse=True),
-            "androidVersions": sorted(apps.items(), key=lambda x: -x[1]),
-            "repo": sc.GITHUB_REPO, "appUrl": sc.APP_URL,
-            "routerUrl": sc.env("ROUTER_URL", "https://router.blackdemon.online")}
+            apps[d["os_version"] or "?"] = apps.get(d["os_version"] or "?", 0) + 1
+    return {"routerBuilds": sorted(routers.items(), key=lambda x: x[0], reverse=True),
+            "androidVersions": sorted(apps.items(), key=lambda x: -x[1])}
+
+
+@api.get("/updates")
+async def updates(_a=Depends(need("support"))):
+    st = releases.state()
+    return {"app": {**st["app"], "versions": releases.app_versions()},
+            "router": {**st["router"], "builds": releases.router_builds()},
+            "xray": {"current": st["xray"], "versions": [
+                {"version": v, "arches": [a for a in releases.XRAY_ARCHES if releases.xray_zip(a, v)]}
+                for v in releases.xray_versions()]},
+            "server": releases.server_status(),
+            "publish": {"token": bool(config.RELEASE_TOKEN), "url": f"{sc.SITE_URL}{config.PANEL_PATH}/release-api"},
+            "urls": {"app": sc.APP_URL, "router": releases.ROUTER_URL},
+            **_device_stats()}
+
+
+async def _save_upload(up: UploadFile, folder: Path) -> Path:
+    name = Path(up.filename or "file").name
+    if not releases.SAFE.match(name):
+        raise HTTPException(400, f"Недопустимое имя файла: {name}")
+    dst = folder / name
+    with open(dst, "wb") as f:
+        while chunk := await up.read(1 << 20):
+            f.write(chunk)
+    return dst
+
+
+async def _publish_app(file: UploadFile, version_name: str, version_code: int, changelog: str, channel: str,
+                       mandatory: bool, who: str) -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        src = await _save_upload(file, Path(tmp))
+        try:
+            m = await asyncio.to_thread(releases.publish_app, src, version_name, version_code, changelog, channel, mandatory)
+        except releases.ReleaseError as e:
+            raise HTTPException(400, str(e)) from e
+    db.audit(who, "release_app", m["versionName"], channel)
+    return m
+
+
+async def _publish_router(manifest: UploadFile, files: list[UploadFile], channel: str, who: str) -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            man = json.loads(await manifest.read())
+        except ValueError as e:
+            raise HTTPException(400, "router.json — не JSON") from e
+        saved = {}
+        for f in files:
+            p = await _save_upload(f, Path(tmp))
+            saved[p.name] = p
+        try:
+            m = await asyncio.to_thread(releases.publish_router, man, saved, channel)
+        except releases.ReleaseError as e:
+            raise HTTPException(400, str(e)) from e
+    db.audit(who, "release_router", str(m["build"]), channel)
+    return m
+
+
+@api.post("/updates/app")
+async def up_app(file: UploadFile = File(...), version_name: str = Form(...), version_code: int = Form(...),
+                 changelog: str = Form(""), channel: str = Form("beta"), mandatory: bool = Form(False),
+                 a=Depends(need("admin"))):
+    return await _publish_app(file, version_name, version_code, changelog, channel, mandatory, a["username"])
+
+
+@api.post("/updates/router")
+async def up_router(manifest: UploadFile = File(...), files: list[UploadFile] = File(...), channel: str = Form("beta"),
+                    a=Depends(need("admin"))):
+    return await _publish_router(manifest, files, channel, a["username"])
+
+
+class PromoteIn(BaseModel):
+    kind: str
+    version: int
+
+
+@api.post("/updates/promote")
+async def up_promote(b: PromoteIn, a=Depends(need("admin"))):
+    try:
+        releases.promote(b.kind, b.version)
+    except releases.ReleaseError as e:
+        raise HTTPException(400, str(e)) from e
+    act(a, "release_promote", f"{b.kind} {b.version}")
+    return {"ok": True}
+
+
+class XrayIn(BaseModel):
+    version: str = "latest"
+
+
+@api.post("/updates/xray/fetch")
+async def up_xray_fetch(b: XrayIn, a=Depends(need("admin"))):
+    jid = installer.new_job("xray-fetch", b.version, a["username"])
+
+    async def run():
+        ok = False
+        try:
+            installer.jlog(jid, f"Скачиваю Xray {b.version} на VDS (64 и arm64)…")
+            res = await asyncio.to_thread(releases.fetch_xray, b.version)
+            installer.jlog(jid, f"✔ Готово: {res[0]['version']}. Ноды получат его от панели («Обновить Xray»).")
+            ok = True
+        except Exception as e:  # noqa: BLE001
+            installer.jlog(jid, f"✖ {e}")
+        finally:
+            installer.finish(jid, ok)
+
+    installer.spawn(run())
+    act(a, "xray_fetch", b.version)
+    return {"job": jid}
+
+
+@api.post("/updates/xray/upload")
+async def up_xray_upload(file: UploadFile = File(...), version: str = Form(...), arch: str = Form("64"),
+                         a=Depends(need("admin"))):
+    with tempfile.TemporaryDirectory() as tmp:
+        src = await _save_upload(file, Path(tmp))
+        try:
+            r = await asyncio.to_thread(releases.xray_store, version, arch, src)
+        except (releases.ReleaseError, zipfile.BadZipFile) as e:
+            raise HTTPException(400, str(e)) from e
+    act(a, "xray_upload", f"{version} {arch}")
+    return r
+
+
+@api.post("/updates/xray/current")
+async def up_xray_current(b: XrayIn, a=Depends(need("admin"))):
+    try:
+        releases.xray_set_current(b.version)
+    except releases.ReleaseError as e:
+        raise HTTPException(400, str(e)) from e
+    act(a, "xray_current", b.version)
+    return {"ok": True}
+
+
+class ServerUpd(BaseModel):
+    action: str
+    commit: str = ""
+
+
+@api.post("/updates/server")
+async def up_server(b: ServerUpd, a=Depends(need("owner"))):
+    try:
+        releases.request_server_update(b.action, b.commit)
+    except releases.ReleaseError as e:
+        raise HTTPException(400, str(e)) from e
+    act(a, f"server_{b.action}", b.commit)
+    return {"ok": True}
+
+
+# --- публикация скриптом (scripts/publish_app.sh / publish_router.sh / publish.ps1) по ключу RELEASE_TOKEN
+def release_token(request: Request):
+    tok = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if not config.RELEASE_TOKEN or not secrets.compare_digest(tok, config.RELEASE_TOKEN):
+        raise HTTPException(404)
+
+
+@app.post(config.PANEL_PATH + "/release-api/app", dependencies=[Depends(release_token)])
+async def rapi_app(file: UploadFile = File(...), version_name: str = Form(...), version_code: int = Form(...),
+                   changelog: str = Form(""), channel: str = Form("beta"), mandatory: bool = Form(False)):
+    return await _publish_app(file, version_name, version_code, changelog, channel, mandatory, "release-api")
+
+
+@app.get(config.PANEL_PATH + "/release-api/xray/{arch}", dependencies=[Depends(release_token)])
+async def rapi_xray(arch: str):
+    """Ядро Xray с VDS для сборки прошивки (openwrt/wbr3000uax/build.sh) — то же, что получают ноды."""
+    z = releases.xray_zip(arch)
+    if not z:
+        raise HTTPException(404, "на VDS нет Xray для этой архитектуры («Релизы» → «Ядро Xray»)")
+    return FileResponse(z, filename=z.name, headers={"X-Xray-Version": releases.state()["xray"] or ""})
+
+
+@app.post(config.PANEL_PATH + "/release-api/router", dependencies=[Depends(release_token)])
+async def rapi_router(manifest: UploadFile = File(...), files: list[UploadFile] = File(...), channel: str = Form("beta")):
+    return await _publish_router(manifest, files, channel, "release-api")
 
 
 # ======================================================================= уведомления и объявление

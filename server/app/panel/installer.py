@@ -11,6 +11,7 @@ import time
 
 import asyncssh
 
+from .. import releases
 from . import config, core, db, pki, telegram
 
 BOOTSTRAP = config.NODE_DIR / "node_bootstrap.sh"
@@ -106,7 +107,27 @@ async def _connect(node: dict, password: str = "", private_key: str = "", passph
     return conn, fp
 
 
-async def _upload_agent(conn, node: dict, stage: str):
+ARCH = {"x86_64": "64", "amd64": "64", "aarch64": "arm64-v8a", "arm64": "arm64-v8a"}
+
+
+async def _xray_for(conn, jid: str) -> bytes:
+    """Архив Xray для архитектуры сервера — из хранилища панели (ноды не ходят за ядром в интернет)."""
+    machine = (await conn.run("uname -m", check=True)).stdout.strip()
+    arch = ARCH.get(machine)
+    if not arch:
+        raise RuntimeError(f"архитектура {machine} не поддерживается")
+    z = releases.xray_zip(arch)
+    if not z:
+        jlog(jid, "На VDS ещё нет ядра Xray — скачиваю один раз (дальше ноды берут его только у панели)…")
+        await asyncio.to_thread(releases.fetch_xray, "latest")
+        z = releases.xray_zip(arch)
+    if not z:
+        raise RuntimeError("нет ядра Xray для этой архитектуры: загрузите его в «Релизы» → «Ядро Xray для нод»")
+    jlog(jid, f"Ядро Xray {releases.state()['xray']} ({arch}) — с панели")
+    return z.read_bytes()
+
+
+async def _upload_agent(conn, node: dict, stage: str, xray: bytes | None = None):
     key, crt = pki.issue(f"node-{node['uuid']}", list({node["host"], node["address"]}))
     files = {
         "agent.py": AGENT.read_bytes(),
@@ -116,6 +137,8 @@ async def _upload_agent(conn, node: dict, stage: str):
                                   "work_dir": "/opt/bd-node"}, indent=1).encode(),
         "ca.crt": pki.CA_CRT.read_bytes(), "node.crt": crt, "node.key": key,
     }
+    if xray:
+        files["xray.zip"] = xray
     async with conn.start_sftp_client() as sftp:
         await sftp.mkdir(stage)
         await sftp.chmod(stage, 0o700)
@@ -141,13 +164,13 @@ async def install_node(jid: str, node_id: int, p: dict):
                            " && chmod 600 ~/.ssh/authorized_keys", check=True)
             jlog(jid, "Ключ панели добавлен")
             stage = f"/tmp/bd-{secrets.token_hex(6)}"
-            await _upload_agent(conn, node, stage)
-            jlog(jid, "Агент и сертификаты mTLS загружены")
+            await _upload_agent(conn, node, stage, await _xray_for(conn, jid))
+            jlog(jid, "Агент, ядро Xray и сертификаты mTLS загружены")
             env = {"AGENT_PORT": str(node["agent_port"]), "PANEL_IP": config.PANEL_PUBLIC_IP,
                    "SSH_PORT": str(node["ssh_port"]), "NEW_SSH_PORT": str(p.get("new_ssh_port") or ""),
                    "DISABLE_PASSWORD": "1" if p.get("disable_password") else "0",
                    "OPEN_PORTS": p.get("open_ports") or open_ports(node), "ICMP_OFF": "1" if p.get("icmp_off") else "0",
-                   "XRAY_VERSION": config.XRAY_VERSION}
+                   }
             envs = " ".join(f"{k}={shlex.quote(v)}" for k, v in env.items())
             cmd, stdin = _sudo(node["ssh_user"],
                                f"mkdir -p /opt/bd-node && cp -f {stage}/* /opt/bd-node/ && rm -rf {stage} && "
@@ -191,7 +214,7 @@ ACTIONS = {
     "status": "uptime; echo; free -h; echo; df -h /; echo; systemctl status bd-node --no-pager -n 0; echo; ufw status | head -20",
     "logs": "journalctl -u bd-node -n 150 --no-pager",
     "restart": "systemctl restart bd-node && sleep 2 && systemctl is-active bd-node",
-    "xray-update": "MODE=xray-update bash /opt/bd-node/node_bootstrap.sh",
+    "xray-update": "",           # собирается в node_action: ядро загружается с панели
     "speedtest": "curl -s -o /dev/null -w 'download: %{speed_download} B/s\\n' https://speed.cloudflare.com/__down?bytes=50000000",
     "reboot": "nohup sh -c 'sleep 2; reboot' >/dev/null 2>&1 &",
 }
@@ -204,7 +227,15 @@ async def node_action(jid: str, node_id: int, action: str):
         jlog(jid, f"▶ {action} на {node['name']} ({node['host']})")
         conn, _ = await _connect(node)
         async with conn:
-            if action == "agent-update":
+            if action == "xray-update":
+                stage = f"/tmp/bd-{secrets.token_hex(6)}"
+                async with conn.start_sftp_client() as sftp:
+                    await sftp.mkdir(stage)
+                    async with sftp.open(f"{stage}/xray.zip", "wb") as f:
+                        await f.write(await _xray_for(conn, jid))
+                cmd = (f"cp -f {stage}/xray.zip /opt/bd-node/xray.zip && rm -rf {stage} && "
+                       "MODE=xray-update bash /opt/bd-node/node_bootstrap.sh")
+            elif action == "agent-update":
                 stage = f"/tmp/bd-{secrets.token_hex(6)}"
                 await _upload_agent(conn, node, stage)
                 cmd = (f"cp -f {stage}/agent.py {stage}/node_bootstrap.sh {stage}/ca.crt {stage}/node.crt "

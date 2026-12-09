@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Готовый APK одной командой в Docker — без Android Studio и ручной установки SDK.
 # Работает на Linux, macOS, Windows (WSL) и на любом VPS с Docker. Первый запуск 15–25 минут, дальше 3–5.
-#   bash scripts/build_apk_docker.sh <username_бота> [ссылка_поддержки]
-# Результат: ./BlackDemon-<версия>.apk
+#   BD_VERSION_CODE=120 BD_VERSION_NAME=0.7.120b bash scripts/build_apk_docker.sh <username_бота> [ссылка_поддержки]
+# Результат: ./BlackDemon-<версия>.apk. Если заданы BD_RELEASE_URL и BD_RELEASE_TOKEN — сразу публикуется
+# на свой сервис обновлений (канал beta), GitHub не нужен. Можно собирать прямо на VDS.
 # Ключ подписи: ~/blackdemon-release.jks (создаётся при первом запуске — СОХРАНИТЕ его и пароль).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,6 +30,7 @@ fi
 docker run --rm -t \
   -v "$ROOT:/work" -v "$HOME:/keys" -v blackdemon-gradle:/root/.gradle -v blackdemon-sdk:/opt/sdk-extra \
   -e BOT="$BOT" -e SUPPORT="$SUPPORT" -e SUB_PATH_PREFIX="${SUB_PATH_PREFIX:-}" \
+  -e BD_VERSION_CODE="${BD_VERSION_CODE:-1}" -e BD_VERSION_NAME="${BD_VERSION_NAME:-0.7}" \
   -w /work ghcr.io/cirruslabs/android-sdk:35 bash -euc '
     apt-get update -qq && apt-get install -y -qq git curl unzip >/dev/null
     yes | sdkmanager --licenses >/dev/null || true
@@ -42,7 +44,10 @@ docker run --rm -t \
     cd android && ./gradlew --no-daemon assembleRelease
   '
 
-V=$(grep -oE 'versionName = "[^"]+"' "$ROOT/android/app/build.gradle.kts" | cut -d'"' -f2)
+V="${BD_VERSION_NAME:-0.7}"
 cp "$ROOT/android/app/build/outputs/apk/release/app-release.apk" "$ROOT/BlackDemon-$V.apk"
 echo
-echo "✔ Готово: $ROOT/BlackDemon-$V.apk — установите на телефон."
+echo "✔ Готово: $ROOT/BlackDemon-$V.apk"
+if [[ -n "${BD_RELEASE_URL:-}" && -n "${BD_RELEASE_TOKEN:-}" && -n "${BD_VERSION_CODE:-}" ]]; then
+  bash "$ROOT/scripts/publish_app.sh" "$ROOT/BlackDemon-$V.apk" "$V" "$BD_VERSION_CODE" "${BD_CHANGELOG:-Улучшения и исправления}" beta
+fi

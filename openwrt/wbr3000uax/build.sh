@@ -9,7 +9,7 @@ TARGET=${TARGET:-mediatek/filogic}
 # Какой стоит на роутере, видно в «Система → Обзор» или по ошибке sysupgrade («Device cudy,wbr3000uax-v1-ubootmod …»).
 PROFILES=${PROFILES:-${PROFILE:-cudy_wbr3000uax-v1 cudy_wbr3000uax-v1-ubootmod}}
 PROFILE=${PROFILES%% *}
-# Ядро Xray — официальный релиз XTLS (arm64 для MT7981B; для предпросмотра в QEMU — 64)
+# Ядро Xray — с VDS BlackDemon (arm64 для MT7981B; для предпросмотра в QEMU — 64)
 XRAY_ARCH=${XRAY_ARCH:-arm64-v8a}
 XRAY_VER=${XRAY_VER:-latest}
 NAME=${NAME:-WBR3000UAX}
@@ -33,18 +33,24 @@ if [ "$PROFILE" != generic ]; then
 	done
 fi
 
-AUTH=(); [ -n "${GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
-
 # Файлы прошивки + ядро Xray + российские списки маршрутизации (те же, что в приложении)
 rm -rf files && cp -a "$HERE/files" files
-if [ "$XRAY_VER" = latest ]; then XU="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-$XRAY_ARCH.zip"
-else XU="https://github.com/XTLS/Xray-core/releases/download/$XRAY_VER/Xray-linux-$XRAY_ARCH.zip"; fi
-rm -rf xray-dl && mkdir xray-dl && curl -fsSL --retry 3 -o xray-dl/x.zip "$XU" && unzip -oq xray-dl/x.zip -d xray-dl
+rm -rf xray-dl && mkdir xray-dl
+# Ядро Xray — с нашего VDS (то же, что получают ноды; «Релизы» → «Ядро Xray») или локальный архив XRAY_ZIP
+if [ -n "${XRAY_ZIP:-}" ]; then
+	cp "$XRAY_ZIP" xray-dl/x.zip
+elif [ -n "${BD_RELEASE_URL:-}" ] && [ -n "${BD_RELEASE_TOKEN:-}" ]; then
+	curl -fsSL --retry 3 -H "Authorization: Bearer $BD_RELEASE_TOKEN" -D xray-dl/h -o xray-dl/x.zip "$BD_RELEASE_URL/xray/$XRAY_ARCH"
+	XRAY_VER=$(awk -F': ' 'tolower($1)=="x-xray-version"{print $2}' xray-dl/h | tr -d '\r')
+else
+	echo "Нужно ядро Xray: задай BD_RELEASE_URL/BD_RELEASE_TOKEN (берётся с VDS) или XRAY_ZIP=путь к Xray-linux-$XRAY_ARCH.zip"; exit 1
+fi
+unzip -oq xray-dl/x.zip -d xray-dl
 install -Dm755 xray-dl/xray files/usr/bin/xray
 XRAY_REAL=$(file xray-dl/xray | head -c 200); echo "Xray: $XRAY_REAL"
 mkdir -p files/usr/share/xray
 cp "$HERE/../../android/app/src/main/assets/geo/geoip.dat" "$HERE/../../android/app/src/main/assets/geo/geosite.dat" files/usr/share/xray/
-XRAY_VERSION=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/XTLS/Xray-core/releases/latest | jq -r .tag_name 2>/dev/null || echo "$XRAY_VER")
+XRAY_VERSION=$(xray-dl/xray version 2>/dev/null | awk 'NR==1{print "v"$2}'); XRAY_VERSION=${XRAY_VERSION:-$XRAY_VER}
 
 # Обновления — только с router.blackdemon.online: «Attended Sysupgrade» и owut (сервер sysupgrade.openwrt.org) убираем
 PKGS="luci luci-ssl luci-theme-bootstrap luci-i18n-base-ru luci-i18n-firewall-ru luci-i18n-package-manager-ru \

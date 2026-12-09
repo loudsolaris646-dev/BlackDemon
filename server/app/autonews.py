@@ -1,11 +1,10 @@
 """Автоновости: бот сам публикует в канал новостей и в уведомления приложения.
 
 Что публикуется автоматически:
-  • новая версия приложения (канал автообновления на GitHub, latest.json) — один раз на сборку;
+  • новая версия приложения и прошивки роутера (сервис обновлений на этом VDS) — один раз на выпуск;
   • сервер страны упал (две проверки подряд) и восстановился — без спама: не чаще раза в 30 минут на страну;
   • объявление из панели BlackDemon Control (раздел «Уведомления»), если оно изменилось.
 
-  • новая прошивка роутера (Xiaomi AX3600 — релиз router-ax3600; Cudy — при обновлении зеркала).
 Публикация = запись в notices (приложение покажет в колокольчике и шторке) + пост в сообщество новостей
 (links.news_target, по умолчанию https://t.me/blackdemon_hub/1). Включение: AUTO_NEWS=1 (по умолчанию включено).
 """
@@ -16,7 +15,6 @@ import logging
 import time
 
 from . import config, db, forum, links, remna
-from .http import request
 from .service import tg_send
 
 log = logging.getLogger("autonews")
@@ -38,49 +36,38 @@ async def publish(title: str, body: str, level: str = "info", channel: bool = Tr
     log.info("опубликовано: %s", title)
 
 
-# ── новая версия приложения
+# ── новая версия приложения (канал stable сервиса обновлений)
 async def check_release():
-    url = f"https://github.com/{config.GITHUB_REPO}/releases/download/app-latest/latest.json"
-    code, raw, _ = await request("GET", url, timeout=30)
-    if code != 200:
+    from . import releases
+    m = releases.app_manifest("stable")
+    if not m:
         return
-    m = json.loads(raw)
-    vc = int(m.get("versionCode") or 0)
+    vc = int(m["versionCode"])
     last = int(db.kv_get("news_app_code", "0"))
-    if last == 0:  # первый запуск — запоминаем текущую, ничего не публикуем
-        db.kv_set("news_app_code", str(vc))
-        return
-    if vc <= last:
-        return
     db.kv_set("news_app_code", str(vc))
+    if last == 0 or vc <= last:  # первый запуск — только запоминаем
+        return
     change = (m.get("changelog") or "").strip()
     body = (f"Что нового: {change}\n\n" if change else "") + \
-        "Приложение обновится само. Если нет — скачайте: " + \
-        f"https://github.com/{config.GITHUB_REPO}/releases/download/app-latest/BlackDemon.apk"
-    await publish(f"Обновление BlackDemon {m.get('versionName', '')} (сборка {vc})", body, "update")
+        f"Приложение обновится само. Если нет — скачайте: {config.APP_URL}/downloads/blackdemon-latest.apk"
+    await publish(f"Обновление BlackDemon {m.get('versionName', '')}", body, "update")
 
 
-# ── новая прошивка роутера (AX3600 — релиз router-ax3600; Cudy — после зеркалирования, см. routerfw)
-ROUTER_RELEASES = {"router-ax3600": "Xiaomi AX3600"}
-
-
+# ── новая прошивка роутера (канал stable сервиса обновлений)
 async def check_router():
-    for tag, model in ROUTER_RELEASES.items():
-        code, raw, _ = await request("GET", f"https://api.github.com/repos/{config.GITHUB_REPO}/releases/tags/{tag}", timeout=30,
-                                     headers={"Accept": "application/vnd.github+json"})
-        if code != 200:
-            continue
-        rel = json.loads(raw)
-        stamp = rel.get("published_at") or ""
-        key = f"news_router:{tag}"
-        last = db.kv_get(key, "")
-        db.kv_set(key, stamp)
-        if not last or stamp == last:  # первый запуск — только запоминаем
-            continue
-        fw = next((a["browser_download_url"] for a in rel.get("assets") or [] if "sysupgrade" in a.get("name", "")), "")
-        await publish(f"Обновление прошивки BlackDemon Router · {model}",
-                      "Новая сборка прошивки для роутера. Обновление: веб-интерфейс роутера → Система → "
-                      "Резервная копия/прошивка → прошить файл sysupgrade." + (f"\n\nСкачать: {fw}" if fw else ""), "update", app=False)
+    from . import releases
+    m = releases.router_manifest("stable")
+    if not m:
+        return
+    build = int(m["build"])
+    last = int(db.kv_get("news_router_build", "0"))
+    db.kv_set("news_router_build", str(build))
+    if last == 0 or build <= last:
+        return
+    change = (m.get("changelog") or "").strip()
+    await publish(f"Обновление прошивки BlackDemon Router · Cudy WBR3000UAX (сборка {build})",
+                  (f"Что нового: {change}\n\n" if change else "") +
+                  f"Роутер обновится сам: «BlackDemon VPN → Прошивка». Подробнее: {releases.ROUTER_URL}", "update", app=False)
 
 
 # ── статус серверов

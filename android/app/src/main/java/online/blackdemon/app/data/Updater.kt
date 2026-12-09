@@ -33,25 +33,20 @@ data class AppUpdate(
 )
 
 /**
- * Автообновление.
- * Источники манифеста: GitHub Releases (основной) и app.blackdemon.online (резервный зеркальный сайт).
- * Берётся самая новая версия из доступных; APK качается с первого рабочего адреса.
+ * Автообновление — только со своего сервиса обновлений app.blackdemon.online (на VDS BlackDemon).
+ * APK качается с первого рабочего адреса (при включённом VPN — через туннель).
  * Защита: SHA-256 файла + совпадение сертификата подписи с установленным приложением.
  */
 object Updater {
 
-    private val allowedHosts = setOf(BD.APP_HOST, "github.com")
-
     private fun allowed(url: String): Boolean {
         val u = Uri.parse(url)
-        if (u.scheme != "https") return false
-        if (u.host == "github.com") return u.path.orEmpty().startsWith("/${BD.GITHUB_REPO}/releases/download/")
-        return u.host in allowedHosts
+        return u.scheme == "https" && u.host == BD.APP_HOST
     }
 
     suspend fun check(): AppUpdate? = withContext(Dispatchers.IO) {
         val found = coroutineScope {
-            listOf(BD.UPDATE_MANIFEST, BD.UPDATE_MANIFEST_GITHUB).map { src ->
+            listOf(BD.UPDATE_MANIFEST).map { src ->
                 async { UpdateNet.clients().firstNotNullOfOrNull { c -> runCatching { fetch(c, src) }.getOrNull() } }
             }.awaitAll()
         }.filterNotNull()
@@ -59,7 +54,7 @@ object Updater {
         // Адреса APK из всех источников одной и той же версии — чем больше зеркал, тем надёжнее
         val urls = found.filter { it.versionCode == best.versionCode && it.sha256 == best.sha256 }
             .flatMap { it.urls }.distinct()
-            .sortedBy { if (Uri.parse(it).host == BD.APP_HOST) 0 else 1 } // своё зеркало первым — GitHub режут чаще
+            .sortedBy { if (Uri.parse(it).host == BD.APP_HOST) 0 else 1 }
         best.copy(urls = urls).takeIf { it.versionCode > BuildConfig.VERSION_CODE && it.urls.isNotEmpty() }
     }
 

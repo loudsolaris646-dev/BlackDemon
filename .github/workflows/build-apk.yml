@@ -1,6 +1,7 @@
 # Сборка готового APK BlackDemon в облаке GitHub.
 # Запуск: вкладка Actions → «Build APK» → Run workflow (или автоматически при push в main).
-# Результат: Actions → последний запуск → Artifacts → BlackDemon-apk.
+# Результат: Actions → последний запуск → Artifacts → BlackDemon-apk, и (если заданы секреты) — канал beta
+# своего сервиса обновлений на VDS. GitHub Releases больше не используются.
 #
 # Настройки (Settings → Secrets and variables → Actions):
 #   Variables:  BOT_USERNAME (без @), SUPPORT_URL, SUB_PATH_PREFIX (если ссылки подписки с префиксом)
@@ -14,7 +15,7 @@ on:
     paths: ["android/**", "scripts/**", ".github/workflows/build-apk.yml"]
 
 permissions:
-  contents: write   # публикация APK в Releases
+  contents: read
 
 # Видимая версия приложения. versionCode по-прежнему = номер сборки, поэтому обновления ставятся поверх 1.0.x.
 env:
@@ -135,62 +136,20 @@ jobs:
           path: ${{ steps.name.outputs.file }}
           retention-days: 30
 
-      # Прямая ссылка на последний APK: Releases → «Последняя сборка»
-      - name: Публикация в Releases
+      # Публикация на свой сервис обновлений (VDS), не на GitHub. Всегда в канал beta:
+      # ставишь себе app.blackdemon.online/downloads/blackdemon-beta.apk, проверяешь — в панели «Выпустить всем».
+      # Секреты: BD_RELEASE_URL (https://blackdemon.online/<PANEL_PATH>/release-api), BD_RELEASE_TOKEN (RELEASE_TOKEN сервера).
+      - name: Публикация на VDS (канал beta)
         if: github.event_name != 'pull_request'
         env:
-          GH_TOKEN: ${{ github.token }}
-          FILE: ${{ steps.name.outputs.file }}
-        run: |
-          TAG="build-${GITHUB_REF_NAME//\//-}"
-          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" "$FILE" --target "$GITHUB_SHA" --prerelease \
-            --title "Последняя сборка ($GITHUB_REF_NAME)" \
-            --notes "Автосборка из ветки $GITHUB_REF_NAME, коммит ${GITHUB_SHA::7}. SHA-256: $(sha256sum "$FILE" | cut -d' ' -f1)"
-          # снимки экранов тестовой сборки — рядом с APK
-          if ls shots/*.png >/dev/null 2>&1; then gh release upload "$TAG" shots/*.png --clobber || true; fi
-
-      # ── Канал автообновления: релиз app-latest (BlackDemon.apk + latest.json) ──
-      # Приложение проверяет его в фоне; зеркало app.blackdemon.online забирает отсюда же.
-      - name: Канал автообновления
-        # из ветки platform — только тестовая сборка (build-platform), в автообновление клиентов не попадает
-        if: github.event_name != 'pull_request' && github.ref_name != 'platform' && github.ref_name == (vars.APP_BRANCH || 'blackdemon-xray')
-        env:
-          GH_TOKEN: ${{ github.token }}
+          BD_RELEASE_URL: ${{ secrets.BD_RELEASE_URL }}
+          BD_RELEASE_TOKEN: ${{ secrets.BD_RELEASE_TOKEN }}
           FILE: ${{ steps.name.outputs.file }}
           CODE: ${{ github.run_number }}
           MSG: ${{ github.event.head_commit.message }}
-          MANDATORY: ${{ vars.UPDATE_MANDATORY || 'false' }}
         run: |
-          set -e
-          REPO="$GITHUB_REPOSITORY"; TAG=app-latest
-          cp "$FILE" BlackDemon.apk
-          SHA=$(sha256sum BlackDemon.apk | cut -d' ' -f1)
-          SIZE=$(stat -c %s BlackDemon.apk)
-          CERT=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs BlackDemon.apk \
-                 | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
-          python3 - <<PY
-          import json, os
-          msg = os.environ.get("MSG", "").splitlines()[0] if os.environ.get("MSG") else ""
-          json.dump({
-            "versionCode": int(os.environ["CODE"]),
-            "versionName": os.environ["APP_VERSION"] + "." + os.environ["CODE"] + os.environ.get("APP_SUFFIX", ""),
-            "sha256": "$SHA", "size": $SIZE, "cert": "$CERT",
-            "mandatory": os.environ["MANDATORY"] == "true",
-            "changelog": msg,
-            "urls": [
-              "https://github.com/$REPO/releases/download/$TAG/BlackDemon.apk",
-              "https://app.blackdemon.online/downloads/blackdemon-latest.apk"
-            ]
-          }, open("latest.json", "w"), ensure_ascii=False, indent=2)
-          PY
-          cat latest.json
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --target "$GITHUB_SHA" --latest --title "BlackDemon — последняя версия" \
-              --notes "Канал автообновления приложения. Скачать: BlackDemon.apk"
-          # сначала APK, потом манифест — клиенты не увидят версию раньше файла
-          gh release upload "$TAG" BlackDemon.apk --clobber
-          gh release upload "$TAG" latest.json --clobber
-          gh release edit "$TAG" --target "$GITHUB_SHA" --notes "Версия $APP_VERSION.$CODE$APP_SUFFIX (сборка $CODE) · ${GITHUB_SHA::7}
-          SHA-256: $SHA
-          Сертификат: $CERT"
+          if [ -z "$BD_RELEASE_URL" ] || [ -z "$BD_RELEASE_TOKEN" ]; then
+            echo "::warning::Секреты BD_RELEASE_URL/BD_RELEASE_TOKEN не заданы — APK только в Artifacts"; exit 0
+          fi
+          NAME="${APP_VERSION}.${CODE}${APP_SUFFIX}"
+          bash scripts/publish_app.sh "$FILE" "$NAME" "$CODE" "$(printf '%s' "$MSG" | head -1)" beta

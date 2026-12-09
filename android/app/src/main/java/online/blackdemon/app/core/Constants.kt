@@ -12,11 +12,8 @@ object BD {
     const val APP_SITE = "https://app.blackdemon.online"
     const val SITE = "https://blackdemon.online"
     const val WL_HOST = "bs.blackdemon.online"
-    /** Резервный источник обновлений — зеркало на app.blackdemon.online. */
+    /** Обновления — только свой сервис на VDS (app.blackdemon.online), без GitHub. */
     const val UPDATE_MANIFEST = "$APP_SITE/update/latest.json"
-    /** Основной источник обновлений — GitHub Releases (тег app-latest). */
-    const val GITHUB_REPO = "loudsolaris646-dev/BlackDemon"
-    const val UPDATE_MANIFEST_GITHUB = "https://github.com/$GITHUB_REPO/releases/download/app-latest/latest.json"
     const val BOT_URL = "https://t.me/BlackDemonkvn_bot"
     /** Mini App бота сразу, минуя чат: ?startapp=ranks | app | me. */
     const val MINIAPP = "$BOT_URL?startapp"

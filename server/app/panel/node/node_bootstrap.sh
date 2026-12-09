@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # BlackDemon — установка ноды: Xray + агент BlackDemon + защита сервера.
-# Запускается панелью по SSH (файлы агента и сертификаты панель кладёт в /opt/bd-node заранее).
+# Запускается панелью по SSH (агент, сертификаты и ядро Xray панель кладёт в /opt/bd-node заранее).
 #   MODE=install        полная установка (по умолчанию)
-#   MODE=xray-update    только обновить Xray и базы geoip/geosite
+#   MODE=xray-update    только обновить Xray и базы geoip/geosite (из xray.zip от панели)
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -14,31 +14,23 @@ export DEBIAN_FRONTEND=noninteractive
 : "${DISABLE_PASSWORD:=0}"
 : "${OPEN_PORTS:=443,8443,2053}"
 : "${ICMP_OFF:=0}"
-: "${XRAY_VERSION:=latest}"
 D=/opt/bd-node
 
 log(){ echo "[bd] $*"; }
 [ "$(id -u)" = 0 ] || { echo "[bd] нужен root"; exit 1; }
 
 install_xray() {
-  case "$(uname -m)" in
-    x86_64|amd64) A=64 ;; aarch64|arm64) A=arm64-v8a ;; armv7l) A=arm32-v7a ;; *) echo "арх. $(uname -m) не поддерживается"; exit 1 ;;
-  esac
-  if [ "$XRAY_VERSION" = latest ]; then
-    URL="https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-${A}.zip"
-  else
-    URL="https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/Xray-linux-${A}.zip"
-  fi
-  log "скачиваю Xray (${XRAY_VERSION}, ${A})"
+  # Ядро Xray приносит панель (xray.zip) — нода не скачивает его из интернета
+  Z="$D/xray.zip"
+  [ -s "$Z" ] || { echo "[bd] нет $Z — ядро Xray передаёт панель при установке/обновлении"; exit 1; }
   T=$(mktemp -d)
-  curl -fsSL --retry 3 -o "$T/x.zip" "$URL"
-  unzip -qo "$T/x.zip" -d "$T/x"
+  unzip -qo "$Z" -d "$T/x"
   mkdir -p "$D/bin"
   install -m 755 "$T/x/xray" "$D/bin/xray.new"
   "$D/bin/xray.new" version | head -1
   mv -f "$D/bin/xray.new" "$D/bin/xray"
-  cp -f "$T/x/geoip.dat" "$T/x/geosite.dat" "$D/bin/"
-  rm -rf "$T"
+  for g in geoip.dat geosite.dat; do [ -f "$T/x/$g" ] && cp -f "$T/x/$g" "$D/bin/"; done
+  rm -rf "$T" "$Z"
 }
 
 if [ "$MODE" = xray-update ]; then

@@ -37,7 +37,6 @@ ADMIN_IP_ALLOWLIST = [x.strip() for x in env("PANEL_IP_ALLOWLIST").split(",") if
 PANEL_PUBLIC_IP = env("PANEL_PUBLIC_IP")
 AGENT_PORT = int(env("AGENT_PORT", "2222"))
 SYNC_INTERVAL = int(env("SYNC_INTERVAL", "30"))
-XRAY_VERSION = env("XRAY_VERSION", "latest")
 
 # Подписки и бренд — общие с ботом и сайтом
 SUB_BASE_URL = sc.SUB_URL
@@ -48,6 +47,9 @@ APP_URL = sc.APP_URL
 SUB_UPDATE_HOURS = int(env("SUB_UPDATE_HOURS", "6"))
 DEVICE_LIMIT = sc.DEVICE_LIMIT
 WL_NODE_TAG = sc.WL_NODE_TAG
+
+# Ключ публикации релизов скриптом (scripts/publish_*.sh, publish.ps1, сборка в CI). Пусто — только из панели.
+RELEASE_TOKEN = env("RELEASE_TOKEN")
 
 # Внешний API для сторонних сервисов (бот и сайт работают с панелью напрямую и его не используют)
 INTERNAL_KEY = env("PANEL_INTERNAL_KEY")

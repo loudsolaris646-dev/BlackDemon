@@ -8,8 +8,8 @@
   blackdemon.online ─────▶│ сайт · личный кабинет · Mini App · /<PANEL_PATH> — панель BlackDemon Control│
   api.layersync.online ──▶│ API приложения /v1/* · оплата ЮMoney                                        │
   sub.layersync.online ──▶│ подписки (приложение, роутер, Happ/v2rayNG…) · учёт устройств               │
-  app.blackdemon.online ─▶│ скачать приложение · автообновления APK                                     │
-  router.blackdemon.online│ обновления прошивки роутеров · пакеты OpenWrt                               │
+  app.blackdemon.online ─▶│ скачать приложение · свой сервис обновлений APK (бета → всем)               │
+  router.blackdemon.online│ свой сервис обновлений прошивки · пакеты OpenWrt                            │
   @BlackDemonkvn_bot ────▶│ бот (отдельный процесс, та же база) · прокси для Telegram (MTProto)         │
                           └───────────────┬────────────────────────────────────────────────────────────┘
                                           │ mTLS: конфиги, клиенты, трафик · SSH: установка, обновления
@@ -24,6 +24,9 @@
 | `server/app/panel/node/` | агент ноды и скрипт установки сервера (Xray, фаервол, BBR, защита SSH) |
 | `android/` | приложение BlackDemon (Kotlin, Xray) |
 | `openwrt/wbr3000uax/` | прошивка BlackDemon OS для Cudy WBR3000UAX (своя служба VPN на Xray) |
+
+**Без GitHub в работе.** Обновления приложения, прошивки, ядро Xray для нод и код сервера — со своего VDS
+(раздел панели «Релизы», свой git `git push vds platform`).
 
 **Одна логика синхронизации.** Клиент, срок, трафик, устройства и ноды живут в одной базе.
 Бот продлил подписку → через ~3 секунды клиент добавлен на всех нодах без перезапуска Xray. Приложение,

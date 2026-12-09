@@ -16,7 +16,7 @@ import online.blackdemon.app.data.Updater
 import java.util.concurrent.TimeUnit
 
 /**
- * Фоновая проверка обновлений (GitHub Releases + зеркало app.blackdemon.online).
+ * Фоновая проверка обновлений (свой сервис обновлений app.blackdemon.online).
  * Wi-Fi: скачиваем и ставим сами. Мобильная сеть: только уведомление — по нажатию качаем.
  */
 class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {

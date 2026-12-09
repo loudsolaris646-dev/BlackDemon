@@ -32,4 +32,5 @@ jobs:
         working-directory: server
         env:
           XRAY_BIN: /tmp/xray/xray
+          XRAY_ZIP: /tmp/x.zip
         run: python tests/test_platform.py

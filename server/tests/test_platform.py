@@ -8,6 +8,8 @@
   5. Учёт трафика по клиенту и ноде.
   6. Подписка: base64, JSON для приложения, конфиг роутера (xray -test), лимит устройств, объявление.
   7. Сайт: API приложения (/v1/account, /v1/nodes, /v1/sync), личный кабинет, адаптер для бота.
+  8. Свой сервис обновлений (без GitHub): APK (подпись, бета → всем, чужой ключ отклоняется), прошивка роутера,
+     ядро Xray для нод и сборки прошивки, перенос старой версии, запрос обновления сервера.
 """
 import base64
 import http.client
@@ -30,6 +32,7 @@ os.environ.update({
     "DATA_DIR": str(TMP / "data"), "SECRET_KEY": "ci-secret-key-0123456789abcdef", "BOT_TOKEN": "1:ci",
     "ADMIN_IDS": "1", "TG_API": "http://127.0.0.1:9", "PANEL_PATH": "cp-test", "PANEL_PASSWORD": "TestPass12345",
     "SYNC_INTERVAL": "5", "DEVICE_LIMIT": "2", "YOOMONEY_WALLET": "", "AUTO_NEWS": "0",
+    "RELEASE_TOKEN": "rt-test-token", "APP_URL": "https://app.blackdemon.online",
 })
 sys.path.insert(0, str(ROOT))
 
@@ -93,6 +96,57 @@ def curl_via(cfg: dict, tag: str) -> bool:
         if out and "--verbose" in sys.argv:
             print(out[-1500:])
 
+
+def make_apk(path: Path, cn: str, payload: bytes = b"") -> Path:
+    """APK, подписанный схемой v1 (PKCS#7), своим ключом cn — для проверки сервиса обновлений."""
+    import datetime as dt
+    import zipfile
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.hazmat.primitives.serialization import pkcs7
+    from cryptography.x509.oid import NameOID
+    k = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+    now = dt.datetime.now(dt.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(k.public_key())
+            .serial_number(1).not_valid_before(now).not_valid_after(now + dt.timedelta(days=30)).sign(k, hashes.SHA256()))
+    sig = pkcs7.PKCS7SignatureBuilder().set_data(b"BlackDemon").add_signer(cert, k, hashes.SHA256()).sign(
+        serialization.Encoding.DER, [pkcs7.PKCS7Options.DetachedSignature])
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("AndroidManifest.xml", b"\x03\x00" + payload)
+        z.writestr("classes.dex", os.urandom(2048))
+        z.writestr("META-INF/CERT.RSA", sig)
+    return path
+
+
+KEY_A, KEY_B = "BlackDemon", "Someone else"
+# «старая» версия, которую сервер раньше зеркалировал с GitHub — должна подхватиться сама
+legacy = TMP / "data" / "apk"
+legacy.mkdir(parents=True, exist_ok=True)
+_cert_key = {}
+
+
+def apk_with_key(path, key_name):
+    # один и тот же ключ для KEY_A: генерируем один раз и копируем подпись
+    if key_name not in _cert_key:
+        make_apk(path, key_name)
+        import zipfile
+        with zipfile.ZipFile(path) as z:
+            _cert_key[key_name] = z.read("META-INF/CERT.RSA")
+        return path
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("AndroidManifest.xml", b"\x03\x00" + os.urandom(16))
+        z.writestr("classes.dex", os.urandom(2048))
+        z.writestr("META-INF/CERT.RSA", _cert_key[key_name])
+    return path
+
+
+apk_with_key(legacy / "BlackDemon.apk", KEY_A)
+import hashlib as _h  # noqa: E402
+(legacy / "latest.json").write_text(json.dumps({"versionCode": 99, "versionName": "0.7.99b", "mandatory": False,
+    "sha256": _h.sha256((legacy / "BlackDemon.apk").read_bytes()).hexdigest(), "changelog": "старая"}))
 
 # ------------------------------------------------------------------ агент ноды с настоящим Xray
 pki.ensure_ca()
@@ -254,7 +308,7 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
     check("бот находит клиента по Telegram ID", ru and ru[0]["shortUuid"] == u["short_uuid"])
     ru2 = asyncio.run(remna.extend(ru[0], 30))
     check("продление из бота", remna.days_left(ru2) >= 59)
-    for page in ("payments", "releases", "notices", "settings", "profiles", "audit", "admins"):
+    for page in ("payments", "updates", "notices", "settings", "profiles", "audit", "admins"):
         check(f"раздел панели «{page}»", cl.get(P + page).status_code == 200)
     r = cl.post(P + "notices", headers=H, json={"title": "Тест", "body": "Привет", "level": "info"})
     check("уведомление в приложение", r.status_code == 200 and
@@ -262,6 +316,68 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
     cl.post(P + "announce", headers=H, json={"text": "Плановые работы в 03:00"})
     r = cl.get(f"/sub/{u['short_uuid']}", headers=sub_h)
     check("объявление в подписке", "Плановые" in base64.b64decode(r.headers["announce"][7:]).decode())
+
+    # ------------------------------------------------------------- свой сервис обновлений (без GitHub)
+    APPH = {"host": "app.blackdemon.online"}
+    m = cl.get("/update/latest.json", headers=APPH).json()
+    check("старая версия с VDS подхвачена (без GitHub)", m.get("versionCode") == 99 and
+          m["urls"][0].startswith("https://app.blackdemon.online/"), str(m)[:150])
+    check("в манифесте нет ссылок на GitHub", "github" not in json.dumps(m))
+    T = {"Authorization": "Bearer rt-test-token"}
+    RA = pc.PANEL_PATH + "/release-api/"
+    a100 = apk_with_key(TMP / "a100.apk", KEY_A)
+    form = {"version_name": "0.7.100b", "version_code": "100", "changelog": "Тестовая", "channel": "beta"}
+    r = cl.post(RA + "app", files={"file": ("BlackDemon-0.7.100b.apk", open(a100, "rb"))}, data=form)
+    check("публикация без ключа отклонена", r.status_code == 404)
+    r = cl.post(RA + "app", headers=T, files={"file": ("BlackDemon-0.7.100b.apk", open(a100, "rb"))}, data=form)
+    check("публикация APK скриптом (канал beta)", r.status_code == 200, r.text[:200])
+    check("бета видна в beta.json", cl.get("/update/beta.json", headers=APPH).json().get("versionCode") == 100)
+    check("клиенты пока на прежней версии", cl.get("/update/latest.json", headers=APPH).json().get("versionCode") == 99)
+    b = make_apk(TMP / "b101.apk", KEY_B)
+    r = cl.post(RA + "app", headers=T, files={"file": ("x.apk", open(b, "rb"))},
+                data={**form, "version_name": "0.7.101b", "version_code": "101"})
+    check("APK с чужим ключом подписи отклонён", r.status_code == 400 and "ключ" in r.text, r.text[:150])
+    r = cl.post(P + "updates/promote", headers=H, json={"kind": "app", "version": 100})
+    m = cl.get("/update/latest.json", headers=APPH).json()
+    check("«Выпустить всем» из панели", r.status_code == 200 and m.get("versionCode") == 100)
+    apk = cl.get("/downloads/blackdemon-latest.apk", headers=APPH)
+    check("APK скачивается с VDS, SHA-256 совпадает", apk.status_code == 200 and
+          _h.sha256(apk.content).hexdigest() == m["sha256"])
+    check("старые ссылки на файл версии работают", cl.get(f"/downloads/{Path(m['url']).name}", headers=APPH).status_code == 200)
+    check("чужие пути не отдаются", cl.get("/downloads/..%2Fchannels.json", headers=APPH).status_code == 404)
+    # прошивка роутера — из панели
+    fw = TMP / "fw"; fw.mkdir()
+    (fw / "BlackDemon-Router-A-ubootmod.itb").write_bytes(os.urandom(4096))
+    (fw / "BlackDemon-Router-A-stock.bin").write_bytes(os.urandom(4096))
+    man = {"build": 70, "openwrt": "25.12.0", "xray": "v26", "variants": {
+        "ubootmod": {"file": "BlackDemon-Router-A-ubootmod.itb", "sha256": _h.sha256((fw / "BlackDemon-Router-A-ubootmod.itb").read_bytes()).hexdigest()},
+        "stock": {"file": "BlackDemon-Router-A-stock.bin", "sha256": _h.sha256((fw / "BlackDemon-Router-A-stock.bin").read_bytes()).hexdigest()}}}
+    (fw / "router.json").write_text(json.dumps(man))
+    r = cl.post(P + "updates/router", headers=H, data={"channel": "stable"},
+                files=[("manifest", ("router.json", open(fw / "router.json", "rb"))),
+                       ("files", ("BlackDemon-Router-A-ubootmod.itb", open(fw / "BlackDemon-Router-A-ubootmod.itb", "rb"))),
+                       ("files", ("BlackDemon-Router-A-stock.bin", open(fw / "BlackDemon-Router-A-stock.bin", "rb")))])
+    check("прошивка загружена из панели", r.status_code == 200, r.text[:200])
+    RH = {"host": "router.blackdemon.online"}
+    rm = cl.get("/latest.json", headers=RH).json()
+    check("роутер видит сборку на router.blackdemon.online", rm.get("build") == 70 and
+          rm["variants"]["stock"]["url"].startswith("https://router.blackdemon.online/fw/70/"))
+    img = cl.get("/fw/70/BlackDemon-Router-A-stock.bin", headers=RH)
+    check("образ прошивки скачивается, SHA-256 совпадает", _h.sha256(img.content).hexdigest() == man["variants"]["stock"]["sha256"])
+    check("старый формат ссылки /fw/<файл>", cl.get("/fw/BlackDemon-Router-A-stock.bin", headers=RH).status_code == 200)
+    # ядро Xray для нод и сборки прошивки — с VDS
+    xzip = Path(os.environ.get("XRAY_ZIP", "/tmp/x.zip"))
+    xv = "v" + subprocess.run([XRAY, "version"], capture_output=True, text=True).stdout.split()[1]
+    r = cl.post(P + "updates/xray/upload", headers=H, data={"version": xv, "arch": "64"},
+                files={"file": ("Xray-linux-64.zip", open(xzip, "rb"))})
+    check("ядро Xray загружено на VDS", r.status_code == 200, r.text[:150])
+    r = cl.get(RA + "xray/64", headers=T)
+    check("сборка прошивки берёт Xray с VDS", r.status_code == 200 and r.headers.get("x-xray-version") == xv and
+          _h.sha256(r.content).hexdigest() == _h.sha256(xzip.read_bytes()).hexdigest())
+    u = cl.get(P + "updates").json()
+    check("раздел «Релизы»: всё на месте", u["xray"]["current"] == xv and u["app"]["stable"] == 100 and u["router"]["stable"] == 70)
+    cl.post(P + "updates/server", headers=H, json={"action": "now"})
+    check("запрос «обновить сервер» передан автообновлению", (TMP / "data" / "update-request").read_text() == "now")
 
 for p in procs:
     p.terminate()

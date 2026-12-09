@@ -1,42 +1,77 @@
 #!/bin/sh
-# Автообновление из GitHub: раз в UPDATE_INTERVAL секунд проверяем ветку UPDATE_BRANCH.
-# Появился новый коммит → забираем его и пересобираем web и bot (без простоя дольше пары секунд).
+# Автообновление сервиса BlackDemon из СВОЕГО git-репозитория на этом VDS (без GitHub).
+#   • код приходит командой `git push vds platform` с твоего компьютера в /opt/BlackDemon.git
+#     (настраивается один раз: server/selfhost-git.sh);
+#   • хук репозитория сразу просит обновиться (файл data/update-request), иначе — проверка раз в UPDATE_INTERVAL;
+#   • сборка не удалась — продолжает работать прежняя версия, админу приходит предупреждение;
+#   • из панели («Релизы» → «Сервер»): «обновить сейчас» и «откатить» на прошлую версию;
+#   • состояние — в data/updater.json (панель его показывает).
 set -u
-BR="${UPDATE_BRANCH:-server}"
+BR="${UPDATE_BRANCH:-platform}"
 INT="${UPDATE_INTERVAL:-300}"
 REPO="${REPO_DIR:-/opt/BlackDemon}"
+REQ="$REPO/server/data/update-request"
+STATUS="$REPO/server/data/updater.json"
 apk add --no-cache git >/dev/null 2>&1 || true
 git config --global --add safe.directory '*'
 cd "$REPO" || { echo "нет репозитория $REPO"; exit 1; }
 
 notify() {
-  # уведомления — от служебного бота сообщества, если он подключён (токен кладёт бот в data/)
   TOK="${BOT_TOKEN:-}"
   [ -s "$REPO/server/data/service_bot.token" ] && TOK=$(cat "$REPO/server/data/service_bot.token")
   [ -n "$TOK" ] && [ -n "${ADMIN_IDS:-}" ] || return 0
   admin=$(echo "$ADMIN_IDS" | cut -d, -f1 | tr -d ' ')
   text=$(printf '%s' "$1" | tr -d '"\\')
   wget -qO- --header 'Content-Type: application/json' --post-data "{\"chat_id\":${admin},\"text\":\"${text}\"}" \
-    "https://api.telegram.org/bot${TOK}/sendMessage" >/dev/null 2>&1 || true
+    "${TG_API:-https://api.telegram.org}/bot${TOK}/sendMessage" >/dev/null 2>&1 || true
 }
 
-echo "автообновление: ветка $BR, проверка каждые ${INT} с"
+status() {  # $1 ok|error, $2 текст
+  H=$(git rev-parse --short HEAD 2>/dev/null); M=$(git log -1 --format=%s 2>/dev/null | tr -d '"\\')
+  P=$(cat "$REPO/server/data/updater.prev" 2>/dev/null)
+  LOG=$(git log -8 --format='%h|%ci|%s' 2>/dev/null | tr -d '"\\' | awk 'BEGIN{printf "["} NR>1{printf ","} {split($0,a,"|"); printf "{\"commit\":\"%s\",\"date\":\"%s\",\"message\":\"%s\"}", a[1], a[2], a[3]} END{printf "]"}')
+  printf '{"branch":"%s","commit":"%s","message":"%s","previous":"%s","result":"%s","note":"%s","at":%s,"remote":"%s","history":%s}\n' \
+    "$BR" "$H" "$M" "$P" "$1" "$(printf '%s' "$2" | tr -d '"\\')" "$(date +%s)" "$(git remote get-url origin 2>/dev/null)" "$LOG" > "$STATUS.tmp" \
+    && mv "$STATUS.tmp" "$STATUS"
+}
+
+deploy() {  # $1 — коммит, на который переходим; $2 — описание
+  OLD=$(git rev-parse HEAD)
+  git reset -q --hard "$1" || { status error "нет коммита $1"; return 1; }
+  cd server
+  if docker compose up -d --build --remove-orphans web bot mtproxy; then
+    docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || docker compose restart caddy >/dev/null 2>&1
+    cd "$REPO"; echo "$OLD" > server/data/updater.prev
+    status ok "$2"
+    notify "🌑 BlackDemon: $2 — $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
+  else
+    cd "$REPO"; git reset -q --hard "$OLD"
+    (cd server && docker compose up -d --build web bot mtproxy >/dev/null 2>&1)
+    status error "сборка $(echo "$1" | cut -c1-7) не удалась — работает прежняя версия"
+    notify "⚠️ Обновление $(echo "$1" | cut -c1-7) не собралось — работает прежняя версия"
+  fi
+}
+
+echo "автообновление: ветка $BR из $(git remote get-url origin 2>/dev/null), проверка каждые ${INT} с"
+status ok "запущено"
+last=0
 while true; do
-  if git fetch -q --depth=1 origin "$BR" 2>/dev/null; then
-    L=$(git rev-parse HEAD); R=$(git rev-parse FETCH_HEAD)
-    if [ "$L" != "$R" ]; then
-      MSG=$(git log -1 --format=%s FETCH_HEAD 2>/dev/null)
-      echo "обновление $(echo $L | cut -c1-7) → $(echo $R | cut -c1-7): $MSG"
-      git reset -q --hard FETCH_HEAD
-      cd server
-      if docker compose up -d --build --remove-orphans web bot mtproxy; then
-        docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || docker compose restart caddy >/dev/null 2>&1
-        notify "🌑 BlackDemon обновлён: $(echo $R | cut -c1-7) — $MSG"
-      else
-        notify "⚠️ Обновление $(echo $R | cut -c1-7) не собралось — работает прежняя версия"
-      fi
-      cd "$REPO"
+  now=$(date +%s)
+  if [ -s "$REQ" ]; then
+    set -- $(cat "$REQ"); rm -f "$REQ"
+    case "${1:-}" in
+      rollback) [ -n "${2:-}" ] && deploy "$2" "откат на $2" ;;
+      now) last=0 ;;
+    esac
+  fi
+  if [ $((now - last)) -ge "$INT" ]; then
+    last=$now
+    if git fetch -q origin "$BR" 2>/dev/null; then
+      R=$(git rev-parse FETCH_HEAD)
+      [ "$(git rev-parse HEAD)" != "$R" ] && deploy "$R" "обновлён"
+    else
+      status error "не удалось получить ветку $BR из $(git remote get-url origin 2>/dev/null)"
     fi
   fi
-  sleep "$INT"
+  sleep 10
 done

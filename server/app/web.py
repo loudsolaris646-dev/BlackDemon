@@ -20,7 +20,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainT
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import support, config, db, links, miniapp, remna, routerfw, service
+from . import support, config, db, links, miniapp, releases, remna, routerfw, service
 from .http import request as http_request
 
 log = logging.getLogger("blackdemon.web")
@@ -371,25 +371,26 @@ async def cabinet_action(req: Request):
 # ══════════════════════ обновления приложения ══════════════════════
 
 def latest_manifest() -> dict | None:
-    p = APK_DIR / "latest.json"
-    try:
-        return json.loads(p.read_text())
-    except (OSError, ValueError):
-        return None
+    """Текущая версия приложения для всех (канал stable) — сервис обновлений на этом VDS."""
+    return releases.app_manifest("stable")
 
 
 async def update_json(req: Request):
     m = latest_manifest()
-    return JSONResponse(m) if m else JSONResponse({"error": "no build yet"}, status_code=404)
+    return JSONResponse(m, headers={"Cache-Control": "no-cache"}) if m else JSONResponse({"error": "no build yet"}, status_code=404)
+
+
+async def update_beta_json(req: Request):
+    """Тестовый канал: сборка, которую ты сначала проверяешь сам (выпуск всем — в панели, «Релизы»)."""
+    m = releases.app_manifest("beta")
+    return JSONResponse(m, headers={"Cache-Control": "no-cache"}) if m else JSONResponse({"error": "no build yet"}, status_code=404)
 
 
 async def download(req: Request):
-    m = latest_manifest()
-    f = APK_DIR / "BlackDemon.apk"
-    if not m or not f.exists():
-        return RedirectResponse(f"https://github.com/{config.GITHUB_REPO}/releases/download/app-latest/BlackDemon.apk", 302)
-    return FileResponse(f, media_type="application/vnd.android.package-archive",
-                        filename=f"BlackDemon-{m.get('versionName')}-{m.get('versionCode')}.apk")
+    f = releases.find_app_file(req.path_params["name"])
+    if not f:
+        return PlainTextResponse("not found", status_code=404)
+    return FileResponse(f, media_type="application/vnd.android.package-archive", filename=f.name)
 
 
 async def import_page(req: Request):
@@ -397,32 +398,6 @@ async def import_page(req: Request):
     if not sid.replace("-", "").replace("_", "").isalnum():
         return PlainTextResponse("bad id", status_code=400)
     return render("import.html", sid=sid)
-
-
-async def mirror_loop():
-    """Каждые 10 минут: забрать latest.json из GitHub, при новой версии скачать APK и проверить SHA-256."""
-    APK_DIR.mkdir(parents=True, exist_ok=True)
-    gh = f"https://github.com/{config.GITHUB_REPO}/releases/download/app-latest"
-    while True:
-        try:
-            code, raw, _ = await http_request("GET", f"{gh}/latest.json", timeout=30)
-            if code == 200:
-                m = json.loads(raw)
-                cur = latest_manifest() or {}
-                if m.get("versionCode", 0) > cur.get("versionCode", 0) or not (APK_DIR / "BlackDemon.apk").exists():
-                    c2, apk, _ = await http_request("GET", f"{gh}/BlackDemon.apk", timeout=600)
-                    if c2 == 200 and hashlib.sha256(apk).hexdigest() == m.get("sha256"):
-                        tmp = APK_DIR / "BlackDemon.apk.tmp"
-                        tmp.write_bytes(apk)
-                        tmp.replace(APK_DIR / "BlackDemon.apk")
-                        m["urls"] = [f"{config.APP_URL}/downloads/blackdemon-latest.apk", f"{gh}/BlackDemon.apk"]
-                        (APK_DIR / "latest.json").write_text(json.dumps(m, ensure_ascii=False, indent=2))
-                        log.info("APK зеркало обновлено до %s (%s)", m.get("versionName"), m.get("versionCode"))
-                    else:
-                        log.warning("APK: загрузка %s или SHA-256 не совпал", c2)
-        except Exception as e:  # noqa: BLE001
-            log.warning("mirror: %s", e)
-        await asyncio.sleep(600)
 
 
 async def miniapp_page(req: Request):
@@ -443,11 +418,8 @@ async def health(req: Request):
 
 async def lifespan(app):
     db.conn()
-    task = asyncio.create_task(mirror_loop())
-    rtask = asyncio.create_task(routerfw.mirror_loop())
+    releases.adopt_legacy()        # однократно: забрать в хранилище то, что раньше приходило с GitHub
     yield
-    task.cancel()
-    rtask.cancel()
 
 
 routes = [
@@ -456,6 +428,8 @@ routes = [
     Route("/tg/{key}", tg_link),
     # обновления прошивки роутера (router.blackdemon.online)
     Route("/latest.json", routerfw.latest),
+    Route("/beta.json", routerfw.latest_beta),
+    Route("/fw/{build}/{name}", routerfw.firmware),
     Route("/fw/{name}", routerfw.firmware),
     # API
     Route("/v1/sync", v1_sync),
@@ -478,6 +452,7 @@ routes = [
     Route("/cabinet/{act}", cabinet_action, methods=["POST"]),
     # обновления
     Route("/update/latest.json", update_json),
+    Route("/update/beta.json", update_beta_json),
     Route("/downloads/{name}", download),
     Route("/import/{sid}", import_page),
     # Telegram Mini App
