@@ -59,6 +59,10 @@ class HomeShotTest {
     @Test fun homeConnecting() = shot("home_connecting", 900) { HomeScreen3(state("connecting"), vm) {} }
     @Test @Config(sdk = [34], qualifiers = "w393dp-h1900dp-xxhdpi", application = android.app.Application::class)
     fun profile() = shot("profile", 500) { online.blackdemon.app.ui.SettingsScreen(state("connected"), vm, {}, {}) }
+    @Test @Config(sdk = [34], qualifiers = "w393dp-h1400dp-xxhdpi", application = android.app.Application::class)
+    fun prefs() = shot("prefs", 500) { online.blackdemon.app.ui.PrefsScreen(state("connected"), vm, {}, {}) }
+    @Test @Config(sdk = [34], qualifiers = "w393dp-h1400dp-xxhdpi", application = android.app.Application::class)
+    fun protect() = shot("protect", 500) { online.blackdemon.app.ui.ProtectScreen(state("connected"), vm, {}, {}) }
     @Test fun traffic() = shot("traffic", 500) { TrafficScreen(state("connected"), {}, {}) }
 }
 

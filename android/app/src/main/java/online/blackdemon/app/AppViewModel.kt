@@ -254,13 +254,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // российские приложения — мимо VPN по умолчанию: банки, Госуслуги, маркетплейсы проверяют VPN и
         // блокируют вход. Исключённое приложение ходит через обычную сеть и VPN не видит.
         // Один раз, только установленные; дальше — выбор пользователя в «Без VPN».
-        if (!prefs.bool("ru_apps_applied", false)) {
-            val pm = ctx.packageManager
-            val installed = online.blackdemon.app.core.RU_APPS.keys.filter { runCatching { pm.getPackageInfo(it, 0) }.isSuccess }
-            routing = routing.copy(bypassApps = routing.bypassApps + installed)
-            prefs.putStr("route_apps", routing.bypassApps.joinToString(","))
-            prefs.putBool("ru_apps_applied", true)
-        }
+        syncRuApps()
         publish()
         XrayVpnService.setBypassApps(ctx, routing.bypassApps)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { geoReady = XrayVpnService.ensureGeo(ctx) }
@@ -319,6 +313,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Банки, Госуслуги, маркетплейсы проверяют VPN и блокируют вход. Каждое такое приложение,
+     * установленное позже, тоже сразу идёт мимо VPN. Выбор пользователя («через VPN») не трогаем:
+     * приложение добавляется только один раз — при первом появлении.
+     */
+    private fun syncRuApps() {
+        val seen = prefs.str("ru_apps_seen")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+            ?: if (prefs.bool("ru_apps_applied", false)) routing.bypassApps else emptySet()
+        val pm = ctx.packageManager
+        val fresh = online.blackdemon.app.core.RU_APPS.keys.filter { it !in seen && runCatching { pm.getPackageInfo(it, 0) }.isSuccess }
+        if (fresh.isEmpty() && prefs.str("ru_apps_seen") != null) return
+        prefs.putStr("ru_apps_seen", (seen + fresh).joinToString(","))
+        if (fresh.isEmpty()) return
+        routing = routing.copy(bypassApps = routing.bypassApps + fresh)
+        prefs.putStr("route_apps", routing.bypassApps.joinToString(","))
+        XrayVpnService.setBypassApps(ctx, routing.bypassApps)
+    }
+
     private suspend fun awaitForeground() { fg.first { it.isAtLeast(Lifecycle.State.STARTED) } }
 
     /** Цикл, который работает только при открытом экране, а в фоне спит без пробуждений. */
@@ -365,6 +377,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onStatus(s: String) {
+        // ядро поднялось, но трафик ещё не проверен — на экране остаётся «Подключение…»
+        if (s == "connected" && confirming) { if (status != "connecting") { status = "connecting"; publish() }; return }
         status = s
         when (s) {
             "connected" -> {
@@ -375,7 +389,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 error = null
                 viewModelScope.launch { delay(3000); measureNow() } // сразу живой пинг через ядро
-                verifyAfterConnect()
+                // связь только что проверена при подключении — второй раз не проверяем
+                if (System.currentTimeMillis() - confirmedAt > 10_000) verifyAfterConnect()
             }
             "stopped" -> { finishSession(); connectedAt = null }
         }
@@ -504,7 +519,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun refreshSub(silent: Boolean = false) {
         try {
-            act("Обновляем подписку…")
+            if (!silent) act("Обновляем подписку…")
+            val used = sub.nodes.filter { it.group == selected }.map(ConfigBuilder::fp).toSet()
             val changed = sub.refresh()
             // объявление панели (announce) → в колокольчик и системное уведомление, один раз
             sub.announce?.let { a ->
@@ -515,11 +531,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (selected !in groups) { pinned = false; selected = ""; autoSelect() }
-            if (changed && connected) { act("Серверы обновились — применяем"); restart() } // новые серверы применяются сразу
+            // Перезапуск только если изменились серверы ТЕКУЩЕЙ страны: новые страны и мелкие правки
+            // подписки не рвут загрузки (иначе приложения видят «VPN переподключился»).
+            val nowUsed = sub.nodes.filter { it.group == selected }.map(ConfigBuilder::fp).toSet()
+            if (changed && connected && !confirming && nowUsed != used) { act("Серверы обновились — применяем"); restart() }
         } catch (e: SubscriptionException) {
             if (!silent || sub.nodes.isEmpty()) error = e.message
         }
-        act(idleActivity())
+        if (!silent || status != "connecting") act(idleActivity())
         publish()
     }
 
@@ -556,7 +575,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             connectJob = viewModelScope.launch { connect() }
         } else {
             connectJob?.cancel(); netJob?.cancel(); routeJob?.cancel()
-            connectAfterPermission = false
+            connectAfterPermission = false; confirming = false
             // ручной выбор страны действует до отключения — следующее подключение снова выбирает лучшую
             if (pinned) { pinned = false; prefs.putBool("pinned", false) }
             disconnect()
@@ -569,12 +588,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (sub.nodes.isEmpty()) {
             refreshSub()
             if (sub.nodes.isEmpty()) return
-        } else {
-            // Свежая подписка перед каждым подключением: новые серверы, продление, отключённые ноды.
-            // Не успели за 2,5 с (плохая сеть) — подключаемся по сохранённой, подписка обновится в фоне.
-            status = "connecting"; error = null; publish()
-            if (withTimeoutOrNull(2_500) { refreshSub(silent = true) } == null)
-                viewModelScope.launch { refreshSub(silent = true) }
+        } else if (System.currentTimeMillis() - sub.updatedAt > 60_000) {
+            // Подписку обновляем в фоне — подключение её не ждёт (раньше это стоило до 2,5 с на каждом нажатии).
+            viewModelScope.launch { refreshSub(silent = true) }
         }
         val acc = account
         if (acc != null && !acc.active && statusText.containsKey(acc.status)) {
@@ -589,32 +605,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _vpnPermission.tryEmit(intent)
             return
         }
-        status = "connecting"; error = null; publish()
+        status = "connecting"; error = null; confirming = true; publish()
         try {
-            // Сторож: подключение не может «висеть» бесконечно — 30 с на всё, потом честная ошибка
+            // «Подключено» показываем только когда через туннель реально прошёл запрос.
+            // Протокол не пропускает трафик — сразу следующий (а все протоколы страны — другая страна),
+            // без минутного ожидания сторожа.
             val ok = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
-                connectInner()
-                if (status == "connecting") {
-                    var seen = false
-                    VpnStatusBus.status.first {
-                        if (it == "connecting") seen = true
-                        it == "connected" || (seen && it == "stopped")
+                for (attempt in 0 until 3) {
+                    connectInner()
+                    if (status == "stopped") return@withTimeoutOrNull false
+                    act(if (attempt == 0) "Проверяем связь…" else "Пробуем другой протокол…")
+                    if (waitTraffic(if (attempt == 0) 9_000 else 7_000)) return@withTimeoutOrNull true
+                    builder().members().firstOrNull()?.let {
+                        optimizer.merge(mapOf(ConfigBuilder.fp(it) to null), net.kind.value.name)
                     }
                 }
-                true
+                false
             }
-            // Сервис мог уже быть «connected» до нажатия: StateFlow не присылает то же значение повторно,
-            // и экран навсегда оставался в «Подключение». Берём фактическое состояние сервиса.
-            if (XrayVpnService.realStatus() == "connected") { onStatus("connected"); return }
-            if (ok == null) {
-                disconnect()
-                status = "stopped"; connectedAt = null
-                error = "Круг не ответил за ${CONNECT_TIMEOUT_MS / 1000} с. Выбери другой круг или попробуй ещё раз."
-                publish()
-            }
+            confirming = false
+            if (ok == true) { confirmedAt = System.currentTimeMillis(); onStatus("connected"); return }
+            if (status == "stopped" && error != null) return
+            disconnect()
+            status = "stopped"; connectedAt = null
+            error = "Сервер не пропускает трафик в этой сети. Нажмите ещё раз, выберите другую страну или включите «Белый список»."
+            publish()
+            probeTransports(force = true) // к следующему нажатию — свежая проверка всех протоколов
         } catch (e: kotlinx.coroutines.CancellationException) {
+            confirming = false
             throw e
         } catch (e: Exception) {
+            confirming = false
             android.util.Log.e("BlackDemon", "connect failed", e)
             status = "stopped"
             error = "Не удалось подключиться" + (e.message?.lineSequence()?.firstOrNull()?.take(140)?.let { ": $it" } ?: ". Попробуйте ещё раз.")
@@ -622,7 +642,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val CONNECT_TIMEOUT_MS = 30_000L
+    /** Ядро поднято и проверка трафика ещё идёт. */
+    @Volatile private var confirming = false
+    private var confirmedAt = 0L
+
+    /** Ждём, пока через туннель пройдёт настоящий запрос. */
+    private suspend fun waitTraffic(limitMs: Long): Boolean {
+        val end = System.currentTimeMillis() + limitMs
+        var started = false
+        while (System.currentTimeMillis() < end) {
+            when (XrayVpnService.realStatus()) {
+                "connected" -> { started = true; if (quickCheck()) return true }
+                "stopped" -> if (started || error != null) return false
+            }
+            delay(300)
+        }
+        return false
+    }
+
+    private suspend fun quickCheck(): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            online.blackdemon.app.core.LocalProxy.client(3_000)
+                .newCall(okhttp3.Request.Builder().url("http://cp.cloudflare.com/generate_204").build())
+                .execute().use { it.code in 200..399 }
+        }.getOrDefault(false)
+    }
+
+    private val CONNECT_TIMEOUT_MS = 35_000L
     private var wlCheckedAt = 0L
     private var wlCheckedNet = ""
 
@@ -638,10 +684,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (net.isMobile && sub.nodes.any { it.isWl } &&
             (System.currentTimeMillis() - wlCheckedAt > 5 * 60_000 || wlCheckedNet != netKey)
         ) {
-            whitelistMode = net.detectWhitelist(); wlCheckedAt = System.currentTimeMillis(); wlCheckedNet = netKey
+            whitelistMode = withTimeoutOrNull(2_000) { net.detectWhitelist() } ?: whitelistMode; wlCheckedAt = System.currentTimeMillis(); wlCheckedNet = netKey
         } else if (!net.isMobile) whitelistMode = false
         if (wlForce && sub.nodes.any { it.isWl }) whitelistMode = true
-        resolving.await()
+        withTimeoutOrNull(2_500) { resolving.await() }
+        syncRuApps()
         selected = when {
             whitelistMode && isAvailable("wl") -> "wl"
             // выбранная вручную страна подключается всегда (даже если TCP-пинг не прошёл — DPI может резать только замер);

@@ -110,23 +110,22 @@ fun ProtectScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: ()
             // ── настройки безопасности
             PHeader("Безопасность")
             PGroup {
-                PToggle(BDIcons.Sync, "Автоподключение", "При запуске приложения", s.autoConnect) { vm.setAutoConnect(it) }
-                PDiv()
                 PRow(BDIcons.Server, "Защита DNS", "Всегда включена: запросы идут в туннеле, российские — через Яндекс напрямую", null)
                 PDiv()
                 PToggle(BDIcons.Shield, "Белые списки", if (s.wlAvailable || s.wlForce) "Через сервер bs.blackdemon.online" else "Сервер белых списков недоступен",
                     s.wlForce, enabled = s.wlAvailable || s.wlForce) { vm.setWhitelistForce(it) }
             }
 
-            PHeader("Маршрутизация")
+            PHeader("Приложения")
             PGroup {
-                PRow(BDIcons.Route, "Умная маршрутизация", s.routing.mode.title.substringBefore(" —")) { open(Screen.ROUTING) }
+                PRow(BDIcons.Grid, "Приложения без VPN",
+                    if (s.routing.bypassApps.isEmpty()) "все приложения идут через VPN"
+                    else "мимо VPN: ${s.routing.bypassApps.size} · банки и Госуслуги не увидят VPN") { open(Screen.APPS) }
                 PDiv()
-                PRow(BDIcons.Grid, "Раздельное туннелирование",
-                    if (s.routing.bypassApps.isEmpty()) "все приложения через VPN" else "мимо VPN: ${s.routing.bypassApps.size}") { open(Screen.APPS) }
+                PRow(BDIcons.Route, "Умная маршрутизация", s.routing.mode.title.substringBefore(" —")) { open(Screen.ROUTING) }
             }
 
-            PHeader("Производительность")
+            PHeader("Серверы")
             PGroup {
                 PRow(BDIcons.Pulse, "Монитор серверов", "проверка стран и протоколов в вашей сети") { open(Screen.DIAG) }
                 PDiv()

@@ -107,10 +107,6 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                     contentAlignment = Alignment.Center) { Text("Продлить подписку", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             }
 
-            // ── настройки приложения
-            CabHeader("Настройки приложения")
-            AppSettings(s, vm, open, onLogout = { back?.invoke() }, showLogout = false)
-
             // ── баланс
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(14.dp)) {
@@ -168,8 +164,9 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                 CabRow(BDIcons.Devices, "Управление устройствами", a?.let { "${it.devices.size} из ${it.deviceLimit}" } ?: "—",
                     onClick = { open(Screen.ACCOUNT) })
                 CabDivider()
-                CabRow(BDIcons.Donut, "Трафик",
-                    a?.let { if (it.limitBytes > 0) fmtBytes(it.usedBytes) + " из " + fmtBytes(it.limitBytes) else fmtBytes(it.usedBytes) + " · безлимит" } ?: "—")
+                CabRow(BDIcons.Donut, "Трафик и статистика",
+                    a?.let { if (it.limitBytes > 0) fmtBytes(it.usedBytes) + " из " + fmtBytes(it.limitBytes) else fmtBytes(it.usedBytes) + " · безлимит" } ?: "—",
+                    onClick = { open(Screen.TRAFFIC) })
                 CabDivider()
                 CabRow(BDIcons.Link, "Ссылка подписки", "копировать",
                     trailing = {
@@ -179,13 +176,6 @@ fun SettingsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: (
                     onClick = { s.subUrl.takeIf { it.isNotEmpty() }?.let(copy) })
             }
 
-            // ── помощь
-            CabHeader("Помощь")
-            CabGroup {
-                CabRow(BDIcons.Headset, "Поддержка онлайн", null, onClick = { open(Screen.SUPPORT) })
-                CabDivider()
-                CabRow(BDIcons.Gauge, "Диагностика подключения", null, onClick = { open(Screen.DIAG) })
-            }
             LogoutButton(vm) { back?.invoke() }
 
         }
@@ -351,23 +341,35 @@ private fun StatTile(m: Modifier, icon: ImageVector, value: String, label: Strin
 }
 
 
-/** Настройки приложения — прямо в «Профиле» (отдельной шестерёнки больше нет). */
+/** Настройки приложения: подключение, уведомления, помощь, версия. */
 @Composable
 fun AppSettings(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, onLogout: () -> Unit = {}, showLogout: Boolean = true) {
     val uri = LocalUriHandler.current
     val a = s.account
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-            // ── настройки
-            Section("Уведомления и сеть") {
+            // ── подключение
+            Section("Подключение") {
+                ToggleRow("Автоподключение", "Включать VPN при запуске приложения", s.autoConnect) { vm.setAutoConnect(it) }
+                ToggleRow("Оптимизация под сеть", "Сейчас: ${s.netProfile.label} · авто-настройка Wi-Fi / 5G / LTE / 3G", s.mobileBoost) { vm.setMobileBoost(it) }
+                NavRow(BDIcons.Grid, "Приложения без VPN",
+                    if (s.routing.bypassApps.isEmpty()) "нет" else "${s.routing.bypassApps.size}") { open(Screen.APPS) }
+                NavRow(BDIcons.Route, "Умная маршрутизация", s.routing.mode.title.substringBefore(" —")) { open(Screen.ROUTING) }
+            }
+
+            // ── уведомления
+            Section("Уведомления") {
                 ToggleRow("Всплывающие уведомления", "Новости и обновления сразу, поверх экрана", s.popups) { vm.setPopups(it) }
                 ToggleRow("Уведомления о соединении", "Сбои и восстановление", s.notifyStatus) { vm.setNotifyStatus(it) }
-                ToggleRow("Оптимизация под сеть", "Сейчас: ${s.netProfile.label} · авто-настройка Wi-Fi / 5G / LTE / 3G", s.mobileBoost) { vm.setMobileBoost(it) }
-                NavRow(BDIcons.Shield, "Защита и маршрутизация", null) { open(Screen.PROTECT) }
+            }
+
+            // ── помощь
+            Section("Помощь") {
+                NavRow(BDIcons.Headset, "Поддержка онлайн", null) { open(Screen.SUPPORT) }
+                NavRow(BDIcons.Gauge, "Диагностика подключения", null) { open(Screen.DIAG) }
             }
 
             // ── помощь и версия
-            // поддержка и диагностика — в разделе «Помощь» профиля, здесь не дублируем
             Section("О приложении") {
                 NavRow(BDIcons.Globe, "Telegram-бот", "@" + BD.BOT_URL.substringAfterLast('/')) { uri.openUri(a?.miniAppUrl ?: BD.miniApp("me")) }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -416,7 +418,7 @@ fun PrefsScreen(s: UiState, vm: AppViewModel, open: (Screen) -> Unit, back: () -
     Column(Modifier.fillMaxSize()) {
         TopBar("Настройки", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 20.dp)) {
-            AppSettings(s, vm, open, onLogout = back)
+            AppSettings(s, vm, open, onLogout = back, showLogout = false)
         }
     }
 }

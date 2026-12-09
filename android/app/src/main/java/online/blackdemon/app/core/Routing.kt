@@ -101,4 +101,5 @@ val RU_APPS = linkedMapOf(
     "ru.sberbank.sbbol" to "СберБизнес",
     "ru.nalog.www" to "Мой налог",
     "ru.aeroflot" to "Аэрофлот",
+    "ru.tinkoff.investing" to "Т-Инвестиции",
 )

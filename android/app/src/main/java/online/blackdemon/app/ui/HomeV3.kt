@@ -157,9 +157,10 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
             )
 
-            // ── скорость и время
+            // ── скорость и время (нажатие — подробная статистика)
             val hist = s.downHistory
-            Row(Modifier.fillMaxWidth().demonPanel(22).drawBehind { speedLine(hist, clock.value) }.padding(top = 10.dp, bottom = 22.dp),
+            Row(Modifier.fillMaxWidth().demonPanel(22).clickable { open(Screen.TRAFFIC) }.drawBehind { speedLine(hist, clock.value) }
+                .padding(top = 10.dp, bottom = 22.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Metric(BDIcons.Down, "%.2f".format(s.speedDown * 8 / 1_000_000.0), "Мбит/с", Modifier.weight(1f))
                 VLine()
@@ -169,70 +170,23 @@ fun HomeScreen3(s: UiState, vm: AppViewModel, open: (Screen) -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
 
-            // ── защита
-            Row(
-                Modifier.fillMaxWidth().demonPanel(20, hot = true).clickable { open(Screen.PROTECT) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) { drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.5f), Color.Transparent))) }
-                    Icon(if (s.connected) BDIcons.ShieldOk else BDIcons.Shield, null, Modifier.size(30.dp), tint = BDColors.Red)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Ваша интернет-защита", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (s.connected) "Активна · трафик зашифрован" else "Подключение неактивно", color = if (s.connected) Ok else Soft, fontSize = 12.sp)
-                        if (!s.connected) {
-                            Spacer(Modifier.width(6.dp))
-                            Canvas(Modifier.size(15.dp)) {
-                                drawCircle(BDColors.Red)
-                                val w = size.width
-                                drawLine(Color.White, Offset(w / 2, w * 0.24f), Offset(w / 2, w * 0.56f), w * 0.13f, StrokeCap.Round)
-                                drawCircle(Color.White, w * 0.075f, Offset(w / 2, w * 0.76f))
-                            }
-                        }
-                    }
-                }
-                ArrowBtn()
-            }
-            Spacer(Modifier.height(10.dp))
-
-            // ── две плитки
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight().demonPanel(22).clickable(onClick = openCountries)) {
-                    GlowMap(s, clock, Modifier.fillMaxWidth().height(54.dp))
-                    Row(Modifier.padding(start = 12.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Сменить страну", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text("Выбрать сервер", color = Soft, fontSize = 11.sp, maxLines = 1)
-                        }
-                        ArrowBtn()
-                    }
-                }
+            // ── быстрые действия: всё, что нужно каждый день, — одним касанием
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickTile(BDIcons.Globe, "Страна", if (s.selected.isEmpty()) "Авто" else groupTitle(s.selected), Modifier.weight(1f),
+                    onClick = openCountries)
                 val wlOn = s.wlForce
-                Column(Modifier.weight(1f).fillMaxHeight().demonPanel(22, hot = wlOn).clickable {
+                QuickTile(BDIcons.Rocket, "Белый список",
+                    when { s.wlForce -> "Включён"; s.whitelistMode -> "Авто"; !s.wlAvailable -> "Недоступен"; else -> "Выключен" },
+                    Modifier.weight(1f), hot = wlOn,
+                    trailing = { WlSwitch(wlOn, s.wlAvailable || wlOn) }) {
                     if (wlOn) vm.setWhitelistForce(false) else if (s.wlAvailable) showWlRoute = true else vm.setWhitelistForce(true)
-                }.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(BDIcons.Rocket, null, Modifier.size(30.dp), tint = BDColors.Red)
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Белый список", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(when { s.wlForce -> if (s.wlRoute == "blocked") "Вкл · заблокир." else "Включено"; s.whitelistMode -> "Авто"
-                                !s.wlAvailable -> "Сервер недоступен"; else -> "Готов" }, color = Soft, fontSize = 11.sp, maxLines = 1)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f).height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        WlSwitch(wlOn, s.wlAvailable || wlOn)
-                        Spacer(Modifier.weight(1f))
-                        ArrowBtn()
-                    }
                 }
+                QuickTile(BDIcons.Grid, "Без VPN",
+                    if (s.routing.bypassApps.isEmpty()) "Все через VPN" else "Приложений: ${s.routing.bypassApps.size}",
+                    Modifier.weight(1f)) { open(Screen.APPS) }
             }
             Spacer(Modifier.height(10.dp))
-            DemonBar(onProtect = { open(Screen.PROTECT) }, onTraffic = { open(Screen.TRAFFIC) }, onProfile = { open(Screen.SETTINGS) })
+            DemonBar(onProtect = { open(Screen.PROTECT) }, onProfile = { open(Screen.SETTINGS) }, onPrefs = { open(Screen.PREFS) })
         }
     }
 
@@ -426,13 +380,39 @@ private fun WlSwitch(on: Boolean, enabled: Boolean) {
 }
 
 @Composable
-private fun DemonBar(onProtect: () -> Unit, onTraffic: () -> Unit, onProfile: () -> Unit) {
-    // компактная «капсула»: уже экрана, низкая, подписи мелкие
+private fun DemonBar(onProtect: () -> Unit, onProfile: () -> Unit, onPrefs: () -> Unit) {
+    // компактная «капсула»: Главная · Защита · Профиль (подписка и аккаунт) · Настройки
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 6.dp).demonPanel(24).padding(3.dp)) {
         Tab(BDIcons.Home, "Главная", true) {}
         Tab(BDIcons.Shield, "Защита", false, onProtect)
-        Tab(BDIcons.Chart, "Трафик", false, onTraffic)
         Tab(BDIcons.Demon, "Профиль", false, onProfile)
+        Tab(BDIcons.Gear, "Настройки", false, onPrefs)
+    }
+}
+
+/** Плитка быстрого действия: значок, название, состояние. */
+@Composable
+private fun QuickTile(
+    icon: ImageVector, title: String, value: String, m: Modifier, hot: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    Column(
+        m.fillMaxHeight().demonPanel(20, hot = hot)
+            .clickable(onClickLabel = title) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) { drawCircle(Brush.radialGradient(listOf(BDColors.Red.copy(alpha = 0.4f), Color.Transparent))) }
+                Icon(icon, null, Modifier.size(20.dp), tint = BDColors.Red)
+            }
+            Spacer(Modifier.weight(1f))
+            trailing?.invoke()
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = if (hot) Ok else Soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
