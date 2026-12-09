@@ -9,9 +9,9 @@ import androidx.compose.ui.graphics.Color
 object BDColors {
     val Bg = Color(0xFF000000)
     // стекло: нейтральное, с лёгким фиолетовым отливом ночи
-    val Card = Color(0xFF0E0B0D)       // карточки 2.0: плоский почти-чёрный
-    val CardHi = Color(0xFF161214)
-    val Sheet = Color(0xFF070506)
+    val Card = Color(0xFF111013)       // карточки 2.0: плоский почти-чёрный
+    val CardHi = Color(0xFF18161A)
+    val Sheet = Color(0xFF0B0A0C)
     // BlackDemon «Затмение»: чёрный + алая корона + фиолет ночи. Имена Red/Gold/Neon сохранены для экранов.
     val Red = Color(0xFFFF2B4A)       // корона — главный акцент
     val Neon = Color(0xFFFF5470)

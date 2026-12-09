@@ -41,24 +41,15 @@ private val GlassEdge = Brush.linearGradient(
  *  • снизу — мягкое янтарное преломление, как свет, прошедший через стекло.
  */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = false): Modifier =
-    // Дизайн 2.0: плоская почти-чёрная карточка с тонкой кромкой — как на главном экране
-    // BlackDemon 2.0: почти-чёрная панель с тёплым низом и алой кромкой
+    // минимализм: плоская графитовая карточка с тонкой светлой кромкой
     this.clip(shape)
-        .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(Color(0xFF120A0C), if (strong) Color(0xFF181013) else Color(0xFF0C0809), Color(0xFF130809))), shape)
-        .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(Color(0x40FF2B4A), Color(0x14FF2B4A), Color(0x40FF2B4A))), shape)
+        .background(if (strong) Color(0xFF18161A) else Color(0xFF111013), shape)
+        .border(1.dp, Color(0x14FFFFFF), shape)
 
 /** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
 fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
-    // BlackDemon 2.0: главная кнопка как «Подключиться» — тёмно-алое тело, яркая алая кромка, мягкий блик сверху
-    this.clip(shape)
-        .background(Brush.verticalGradient(listOf(Color(0xFF4A0C18), Color(0xFF240810), Color(0xFF14070A))), shape)
-        .drawWithContent {
-            drawContent()
-            drawRect(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color.Transparent), endY = size.height * 0.5f))
-        }
-        .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFF5470), Color(0xFFFF2B4A), Color(0xFFD1102E))), shape)
+    // минимализм: главная кнопка — ровная алая заливка бренда
+    this.clip(shape).background(Color(0xFFFF2B4A), shape)
 
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
 /** Алая дымка для всплывающих окон — как фон главного экрана, но тише. */
