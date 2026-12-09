@@ -196,7 +196,6 @@ CLIENT_DEFAULTS = {
     "ru_direct": True,          # российские сайты/IP — напрямую (не видят VPN, не тратят трафик ноды)
     "block_ads": True,
     "block_quic": True,         # QUIC (UDP/443) к зарубежным сайтам режем — браузер уйдёт на TCP через туннель
-    "youtube_frag": False,      # YouTube напрямую с фрагментацией TLS (экономит трафик ноды, работает не у всех ISP)
     "fingerprint": "chrome",
     "probe_interval": "30s",
 }
@@ -251,9 +250,6 @@ def client_config(pairs: list[tuple[dict, list[dict]]], user_uuid: str, mode: st
 
     outbounds += [
         {"tag": "direct", "protocol": "freedom", "streamSettings": so()},
-        {"tag": "direct-frag", "protocol": "freedom",
-         "settings": {"fragment": {"packets": "tlshello", "length": "100-200", "interval": "10-20"}},
-         "streamSettings": so()},
         {"tag": "block", "protocol": "blackhole", "settings": {"response": {"type": "http"}}},
         {"tag": "dns-out", "protocol": "dns", "streamSettings": {"sockopt": {"mark": 255}} if mode == "router" else {}},
     ]
@@ -277,8 +273,6 @@ def client_config(pairs: list[tuple[dict, list[dict]]], user_uuid: str, mode: st
     if o["ru_direct"]:
         rules.append({"type": "field", "domain": RU_DOMAINS, "outboundTag": "direct"})
         rules.append({"type": "field", "ip": ["geoip:ru"], "outboundTag": "direct"})
-    if o["youtube_frag"]:
-        rules.append({"type": "field", "domain": ["geosite:youtube"], "outboundTag": "direct-frag"})
     if o["block_quic"]:
         rules.append({"type": "field", "network": "udp", "port": "443", "outboundTag": "block"})
     rules.append({"type": "field", "network": "tcp,udp", "balancerTag": "auto"})

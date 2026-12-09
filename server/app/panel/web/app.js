@@ -373,7 +373,6 @@ VIEWS.clients = async () => {
     <label class="chk"><input type="checkbox" name="ru_direct" ${o.ru_direct ? 'checked' : ''}> РФ-сервисы напрямую</label>
     <label class="chk"><input type="checkbox" name="block_ads" ${o.block_ads ? 'checked' : ''}> Резать рекламу</label>
     <label class="chk"><input type="checkbox" name="block_quic" ${o.block_quic ? 'checked' : ''}> Без QUIC к зарубежным сайтам</label>
-    <label class="chk"><input type="checkbox" name="youtube_frag" ${o.youtube_frag ? 'checked' : ''}> YouTube напрямую с фрагментацией TLS</label>
     <button class="btn primary">Собрать</button></form>
     <div class="card" id="cres"><h2>Как это работает</h2><ul class="mut">
       <li>Каждая нода × транспорт — отдельный выход, балансировщик <b>leastPing</b> сам выбирает лучший живой.</li>
@@ -383,7 +382,7 @@ VIEWS.clients = async () => {
   $('#cf').onsubmit = e => { e.preventDefault(); run(async () => {
     const f = form(e.target);
     const r = await api('POST', 'clients/build', {user: f.user, mode: f.mode,
-      opts: {ru_direct: !!f.ru_direct, block_ads: !!f.block_ads, block_quic: !!f.block_quic, youtube_frag: !!f.youtube_frag}});
+      opts: {ru_direct: !!f.ru_direct, block_ads: !!f.block_ads, block_quic: !!f.block_quic}});
     window._client = r;
     $('#cres').innerHTML = `<h2>${esc(r.user.username)} · ${f.mode === 'router' ? 'роутер' : 'мобильный'}</h2>
      <div class="row"><button class="btn primary" data-a="cdl" data-m="${f.mode}">Скачать config.json</button>
@@ -403,7 +402,6 @@ VIEWS.settings = async () => {
     <label class="chk"><input type="checkbox" name="ru_direct" ${o.ru_direct ? 'checked' : ''}> РФ напрямую</label>
     <label class="chk"><input type="checkbox" name="block_ads" ${o.block_ads ? 'checked' : ''}> Резать рекламу</label>
     <label class="chk"><input type="checkbox" name="block_quic" ${o.block_quic ? 'checked' : ''}> Без QUIC</label>
-    <label class="chk"><input type="checkbox" name="youtube_frag" ${o.youtube_frag ? 'checked' : ''}> YouTube с фрагментацией напрямую</label>
     <h2 style="margin-top:14px">Уведомления</h2>
     <label class="chk"><input type="checkbox" name="alerts_enabled" ${s.alerts_enabled ? 'checked' : ''}> Алерты админам в Telegram (ноды, установка, перебор паролей)</label>
     <label class="chk"><input type="checkbox" name="reminders_enabled" ${s.reminders_enabled ? 'checked' : ''}> Напоминания клиентам от бота: за 3 дня, за сутки, истекла, кончился трафик</label>
@@ -414,7 +412,7 @@ VIEWS.settings = async () => {
   $('#sf').onsubmit = e => { e.preventDefault(); run(async () => {
     const f = form(e.target);
     await api('POST', 'settings', {alerts_enabled: !!f.alerts_enabled, reminders_enabled: !!f.reminders_enabled,
-      client_opts: {ru_direct: !!f.ru_direct, block_ads: !!f.block_ads, block_quic: !!f.block_quic, youtube_frag: !!f.youtube_frag}});
+      client_opts: {ru_direct: !!f.ru_direct, block_ads: !!f.block_ads, block_quic: !!f.block_quic}});
     toast('Сохранено');
   }); };
 };

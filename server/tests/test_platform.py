@@ -189,7 +189,7 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
                            env={**os.environ, "XRAY_LOCATION_ASSET": ASSETS})
         out = t.stdout + t.stderr
         check(f"конфиг «{name}» без устаревших полей Xray", t.returncode == 0 and "deprecated" not in out.lower(),
-              out.strip().splitlines()[-1][:200] if out.strip() else "")
+              " | ".join(l[l.find("]") + 1:][:160] for l in out.splitlines() if "deprecat" in l.lower()) or "ok")
     # лимит устройств (DEVICE_LIMIT=2)
     cl.get(f"/sub/{u['short_uuid']}", headers={**sub_h, "x-hwid": "dev-2", "x-device-os": "BlackDemon Router",
                                                 "x-ver-os": "24.10.1.57", "user-agent": "v2rayN/7.10 BlackDemonRouter"})
