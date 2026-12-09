@@ -49,7 +49,7 @@ scp BlackDemon-platform.zip root@IP_VDS:/root/
 ssh root@IP_VDS
 ```
 ```bash
-apt-get install -y unzip && unzip BlackDemon-platform.zip -d /root/bd && cd /root/bd
+apt-get install -y unzip && unzip -o BlackDemon-platform.zip -d /root && cd /root/BlackDemon
 sudo bash install.sh
 ```
 
