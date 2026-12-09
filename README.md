@@ -1,22 +1,32 @@
-# BlackDemon — Android-клиент на ядре Xray
+# BlackDemon — единая платформа
 
-Kotlin + Jetpack Compose, ядро **Xray-core** (AndroidLibXrayLite) + tun2socks (hev-socks5-tunnel).
-Подписка — только с `sub.layersync.online`; автовыбор страны по пингу и доступности, живой пинг,
-онлайн на нодах, синхронизация с панелью Remnawave, уведомления, автообновление, плитка в шторке.
+Один бренд и один сервис: **своя панель управления**, Telegram-бот, Mini App, сайт, личный кабинет,
+сервер обновлений приложения и прошивки, приложение для Android и прошивка роутера. **Без Remnawave.**
 
-## Готовый APK
-**Actions → Build APK → последний запуск → Artifacts → BlackDemon-apk.**
-Сборка запускается сама при каждом push и вручную (Run workflow).
+```
+                          ┌──────────────────────── один VDS (docker compose) ────────────────────────┐
+  blackdemon.online ─────▶│ сайт · личный кабинет · Mini App · /<PANEL_PATH> — панель BlackDemon Control│
+  api.layersync.online ──▶│ API приложения /v1/* · оплата ЮMoney                                        │
+  sub.layersync.online ──▶│ подписки (приложение, роутер, Happ/v2rayNG…) · учёт устройств               │
+  app.blackdemon.online ─▶│ скачать приложение · автообновления APK                                     │
+  router.blackdemon.online│ обновления прошивки роутеров · пакеты OpenWrt                               │
+  @BlackDemonkvn_bot ────▶│ бот (отдельный процесс, та же база) · прокси для Telegram (MTProto)         │
+                          └───────────────┬────────────────────────────────────────────────────────────┘
+                                          │ mTLS: конфиги, клиенты, трафик · SSH: установка, обновления
+                   ┌──────────────────────┼───────────────────────┐
+             s1 Польша               s2 Германия              s3 Канада …
+             агент + Xray            агент + Xray             агент + Xray
+```
 
-Настройки: Settings → Secrets and variables → Actions
-- Variables: `BOT_USERNAME` (без @), `SUPPORT_URL`, `SUB_PATH_PREFIX` (если ссылки подписки с префиксом)
-- Secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` — ключ подписи. Без них APK подписан временным ключом:
-  подходит для проверки, но обновления поверх такой сборки не установятся.
+| Папка | Что это |
+|---|---|
+| `server/` | весь серверный сервис: бот, сайт, кабинет, Mini App, API, оплата, обновления, **панель** (`server/app/panel`) |
+| `server/app/panel/node/` | агент ноды и скрипт установки сервера (Xray, фаервол, BBR, защита SSH) |
+| `android/` | приложение BlackDemon (Kotlin, Xray) |
+| `openwrt/wbr3000uax/` | прошивка BlackDemon OS для Cudy WBR3000UAX (своя служба VPN на Xray) |
 
-## Android Studio
-1. Ядро: `bash scripts/build_xray_libs.sh` (нужен `ANDROID_NDK_HOME`) — или положите свой `libv2ray.aar`
-   в `android/app/libs/` и запустите скрипт (соберёт только tun2socks).
-2. File → Open → папка `android` → ▶ Run.
+**Одна логика синхронизации.** Клиент, срок, трафик, устройства и ноды живут в одной базе.
+Бот продлил подписку → через ~3 секунды клиент добавлен на всех нодах без перезапуска Xray. Приложение,
+роутер и кабинет видят то же самое: срок, трафик, устройства, объявление.
 
-## Docker
-`bash scripts/build_apk_docker.sh <username_бота>` → `BlackDemon-<версия>.apk`.
+Установка, переезд с Remnawave и все разделы панели — в [server/README.md](server/README.md).

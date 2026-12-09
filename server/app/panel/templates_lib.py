@@ -151,7 +151,7 @@ def node_profile(template: str, params: dict | None = None) -> dict:
         "log": {"loglevel": "warning"},
         "inbounds": inbounds,
         "outbounds": [
-            {"tag": "DIRECT", "protocol": "freedom", "settings": {"domainStrategy": "UseIPv4"}},
+            {"tag": "DIRECT", "protocol": "freedom", "streamSettings": {"sockopt": {"domainStrategy": "UseIPv4"}}},
             {"tag": "BLOCK", "protocol": "blackhole"},
         ],
         "routing": {"domainStrategy": "IPIfNonMatch", "rules": rules},
@@ -243,15 +243,19 @@ def client_config(pairs: list[tuple[dict, list[dict]]], user_uuid: str, mode: st
             tags.append(tag)
     if not tags:
         raise ValueError("Нет нод или Reality-инбаундов для сборки конфига")
-    mark = {"sockopt": {"mark": 255}} if mode == "router" else {}
+    def so(**kw):
+        o = {"domainStrategy": "UseIPv4", **kw}
+        if mode == "router":
+            o["mark"] = 255
+        return {"sockopt": o}
+
     outbounds += [
-        {"tag": "direct", "protocol": "freedom", "settings": {"domainStrategy": "UseIPv4"}, "streamSettings": mark},
+        {"tag": "direct", "protocol": "freedom", "streamSettings": so()},
         {"tag": "direct-frag", "protocol": "freedom",
-         "settings": {"domainStrategy": "UseIPv4",
-                      "fragment": {"packets": "tlshello", "length": "100-200", "interval": "10-20"}},
-         "streamSettings": mark},
+         "settings": {"fragment": {"packets": "tlshello", "length": "100-200", "interval": "10-20"}},
+         "streamSettings": so()},
         {"tag": "block", "protocol": "blackhole", "settings": {"response": {"type": "http"}}},
-        {"tag": "dns-out", "protocol": "dns", "streamSettings": mark},
+        {"tag": "dns-out", "protocol": "dns", "streamSettings": {"sockopt": {"mark": 255}} if mode == "router" else {}},
     ]
 
     rules = []
