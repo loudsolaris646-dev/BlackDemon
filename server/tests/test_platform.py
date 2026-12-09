@@ -385,8 +385,8 @@ with TestClient(asgi.app, base_url="https://srv-data-sync.pro") as cl:
     r = cl.get(RA + "xray/64", headers=T)
     check("сборка прошивки берёт Xray с VDS", r.status_code == 200 and r.headers.get("x-xray-version") == xv and
           _h.sha256(r.content).hexdigest() == _h.sha256(xzip.read_bytes()).hexdigest())
-    u = cl.get(P + "updates").json()
-    check("раздел «Релизы»: всё на месте", u["xray"]["current"] == xv and u["app"]["stable"] == 100 and u["router"]["stable"] == 70)
+    up = cl.get(P + "updates").json()
+    check("раздел «Релизы»: всё на месте", up["xray"]["current"] == xv and up["app"]["stable"] == 100 and up["router"]["stable"] == 70)
     cl.post(P + "updates/server", headers=H, json={"action": "now"})
     check("запрос «обновить сервер» передан автообновлению", (TMP / "data" / "update-request").read_text() == "now")
 
