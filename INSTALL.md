@@ -49,7 +49,8 @@ scp BlackDemon-platform.zip root@IP_VDS:/root/
 ssh root@IP_VDS
 ```
 ```bash
-apt-get install -y unzip && unzip -o BlackDemon-platform.zip -d /root && cd /root/BlackDemon
+apt-get update && apt-get install -y unzip && unzip -o BlackDemon-platform.zip -d /root && cd /root/BlackDemon
+# нет unzip? то же встроенным Python: python3 -m zipfile -e BlackDemon-platform.zip /root && chmod +x /root/BlackDemon/install.sh /root/BlackDemon/server/*.sh
 sudo bash install.sh
 ```
 
