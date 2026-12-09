@@ -5,7 +5,7 @@
 'require ui';
 'require uci';
 
-// BlackDemon → Прошивка: версия, автообновление и обновление с router.blackdemon.online
+// BlackDemon → Прошивка: версия, автообновление и обновление с router.layersync.online
 
 var CSS = '' +
 	'.bdf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:0 0 16px}' +
@@ -65,7 +65,7 @@ return view.extend({
 		]);
 
 		var m = new form.Map('blackdemon', '',
-			'Обновления приходят только с нашего сервера router.blackdemon.online. Перед установкой роутер проверяет ' +
+			'Обновления приходят только с нашего сервера router.layersync.online. Перед установкой роутер проверяет ' +
 			'контрольную сумму и совместимость образа; настройки, Wi-Fi, пароль и подписка сохраняются.');
 		var s = m.section(form.NamedSection, 'main', 'blackdemon');
 		var o = s.option(form.Flag, 'fw_auto', 'Автообновление прошивки',

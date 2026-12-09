@@ -13,7 +13,7 @@ PROFILE=${PROFILES%% *}
 XRAY_ARCH=${XRAY_ARCH:-arm64-v8a}
 XRAY_VER=${XRAY_VER:-latest}
 NAME=${NAME:-WBR3000UAX}
-# Номер сборки: по нему роутер понимает, что на router.blackdemon.online есть прошивка новее
+# Номер сборки: по нему роутер понимает, что на router.layersync.online есть прошивка новее
 BUILD=${BUILD_ID:-$(date -u +%Y%m%d%H)}
 mkdir -p "$OUT" work && cd work
 
@@ -52,7 +52,7 @@ mkdir -p files/usr/share/xray
 cp "$HERE/../../android/app/src/main/assets/geo/geoip.dat" "$HERE/../../android/app/src/main/assets/geo/geosite.dat" files/usr/share/xray/
 XRAY_VERSION=$(xray-dl/xray version 2>/dev/null | awk 'NR==1{print "v"$2}'); XRAY_VERSION=${XRAY_VERSION:-$XRAY_VER}
 
-# Обновления — только с router.blackdemon.online: «Attended Sysupgrade» и owut (сервер sysupgrade.openwrt.org) убираем
+# Обновления — только с router.layersync.online: «Attended Sysupgrade» и owut (сервер sysupgrade.openwrt.org) убираем
 PKGS="luci luci-ssl luci-theme-bootstrap luci-i18n-base-ru luci-i18n-firewall-ru luci-i18n-package-manager-ru \
  curl jq ucode kmod-nft-tproxy kmod-nft-socket ip-full coreutils-base64 bind-dig ca-bundle \
  -luci-app-attendedsysupgrade -luci-i18n-attendedsysupgrade-ru -attendedsysupgrade-common -owut"
@@ -79,7 +79,7 @@ for P in $PROFILES; do
 	done
 	ls "$OUT"/BlackDemon-Router-$NAME-$VAR-* >/dev/null || { echo "::error::нет sysupgrade для $P"; ls bin/targets/$TARGET; exit 1; }
 done
-# манифест для сервера обновлений router.blackdemon.online
+# манифест для сервера обновлений router.layersync.online
 jq --argjson b "$BUILD" --arg o "$V" --arg x "$XRAY_VERSION" '{build: $b, openwrt: $o, xray: $x, variants: .}' \
 	"$OUT/variants.json" > "$OUT/router.json" && rm -f "$OUT/variants.json"
 cat "$OUT/router.json"

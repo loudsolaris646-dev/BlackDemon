@@ -39,7 +39,7 @@ class SubLink private constructor(
          *  https://sub.layersync.online/<id>, …/<префикс>/<id>, со «/» в конце, с ?параметрами и #меткой;
          *  ссылку без https://; сообщение целиком (ссылка ищется в тексте);
          *  ссылки-обёртки других клиентов (happ://add/…, v2raytun://import/…, в т.ч. закодированные);
-         *  https://app.blackdemon.online/import/<id>, blackdemon://import/<id>;
+         *  https://app.layersync.online/import/<id> (и прежний app.blackdemon.online), blackdemon://import/<id>;
          *  просто ID или сохранённый путь «<префикс>/<id>».
          * Любые другие домены — null.
          */
@@ -70,7 +70,7 @@ class SubLink private constructor(
                     if (segs.isEmpty() || segs.size > 5 || !segs.all { SEG.matches(it) }) null
                     else segs.joinToString("/").takeIf { PATH.matches(it) }?.let(::SubLink)
                 }
-                scheme == "https" && host == BD.APP_HOST && segs.size == 2 && segs[0] == "import" ->
+                scheme == "https" && (host == BD.APP_HOST || host == BD.APP_HOST_OLD) && segs.size == 2 && segs[0] == "import" ->
                     segs[1].takeIf { ID.matches(it) }?.let(::SubLink)
                 scheme == "blackdemon" && host == "import" && segs.isNotEmpty() ->
                     segs[0].takeIf { ID.matches(it) }?.let(::SubLink)

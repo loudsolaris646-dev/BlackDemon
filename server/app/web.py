@@ -2,7 +2,9 @@
 Веб-сервис для трёх доменов (по заголовку Host):
   • api.layersync.online  — API приложения (/v1/...), приём оплаты ЮMoney, ссылки оплаты;
   • blackdemon.online     — сайт и личный кабинет (/cabinet);
-  • app.blackdemon.online — скачать приложение, манифест обновлений, зеркало APK, /import/<id>.
+  • app.layersync.online (и прежний app.blackdemon.online) — скачать приложение, обновления, /import/<id>;
+  • router.layersync.online (и прежний router.blackdemon.online) — обновления прошивки роутеров.
+Панель (srv-data-sync.pro), подписки и публикация релизов обслуживает app/panel (см. app/asgi.py).
 """
 import asyncio
 import hashlib
@@ -375,14 +377,19 @@ def latest_manifest() -> dict | None:
     return releases.app_manifest("stable")
 
 
+def app_base(req: Request) -> str | None:
+    h = host(req)
+    return f"https://{h}" if h in config.APP_HOSTS else None
+
+
 async def update_json(req: Request):
-    m = latest_manifest()
+    m = releases.app_manifest("stable", app_base(req))
     return JSONResponse(m, headers={"Cache-Control": "no-cache"}) if m else JSONResponse({"error": "no build yet"}, status_code=404)
 
 
 async def update_beta_json(req: Request):
     """Тестовый канал: сборка, которую ты сначала проверяешь сам (выпуск всем — в панели, «Релизы»)."""
-    m = releases.app_manifest("beta")
+    m = releases.app_manifest("beta", app_base(req))
     return JSONResponse(m, headers={"Cache-Control": "no-cache"}) if m else JSONResponse({"error": "no build yet"}, status_code=404)
 
 
@@ -391,6 +398,16 @@ async def download(req: Request):
     if not f:
         return PlainTextResponse("not found", status_code=404)
     return FileResponse(f, media_type="application/vnd.android.package-archive", filename=f.name)
+
+
+async def assetlinks(req: Request):
+    """App Links: ссылки app.layersync.online/import/… открываются сразу в приложении (подпись — release-ключ)."""
+    m = releases.app_manifest("stable") or {}
+    cert = (m.get("cert") or "").upper()
+    fp = ":".join(cert[i:i + 2] for i in range(0, len(cert), 2)) if cert else ""
+    return JSONResponse([{"relation": ["delegate_permission/common.handle_all_urls"],
+                          "target": {"namespace": "android_app", "package_name": "online.blackdemon.app",
+                                     "sha256_cert_fingerprints": [fp] if fp else []}}])
 
 
 async def import_page(req: Request):
@@ -455,6 +472,7 @@ routes = [
     Route("/update/beta.json", update_beta_json),
     Route("/downloads/{name}", download),
     Route("/import/{sid}", import_page),
+    Route("/.well-known/assetlinks.json", assetlinks),
     # Telegram Mini App
     Route("/miniapp", miniapp_page),
     *miniapp.routes,

@@ -51,7 +51,7 @@ def _headers(u: dict, note: str = "") -> dict:
     h = {
         "profile-title": f"base64:{title}",
         "subscription-userinfo": core.sub_userinfo(u),
-        "profile-update-interval": str(config.SUB_UPDATE_HOURS),
+        "profile-update-interval": str(db.get_setting("sub_update_hours", config.SUB_UPDATE_HOURS)),
         "support-url": config.SUPPORT_URL,
         "profile-web-page-url": config.WEBSITE_URL,
         "content-disposition": f'attachment; filename="{config.BRAND_TITLE}"',

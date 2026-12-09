@@ -336,7 +336,7 @@ async def admin(chat: int, text: str) -> bool:
     rest = args[0] if args else ""
     if cmd == "/panel":
         from .panel import config as pc
-        await service.tg_send(chat, f"🛡 <b>BlackDemon Control</b>\n{config.SITE_URL}{pc.PANEL_PATH}/\n"
+        await service.tg_send(chat, f"🛡 <b>BlackDemon Control</b>\n{pc.PANEL_URL}/\n"
                                     "Клиенты, ноды, протоколы, оплаты, релизы приложения и прошивки — всё там.")
         return True
     if cmd == "/nodes":

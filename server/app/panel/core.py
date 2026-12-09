@@ -78,7 +78,8 @@ def user_view(u: dict) -> dict:
 
 def device_limit(u: dict) -> int:
     v = u.get("device_limit")
-    return int(v) if v is not None else config.DEVICE_LIMIT
+    from .. import config as sc
+    return int(v) if v is not None else sc.DEVICE_LIMIT
 
 
 def get_user(key) -> dict | None:
@@ -242,6 +243,10 @@ def _bg(coro):
     t.add_done_callback(_bg_tasks.discard)
 
 
+def sync_interval() -> int:
+    return max(5, int(db.get_setting("sync_interval", config.SYNC_INTERVAL) or config.SYNC_INTERVAL))
+
+
 def mark_dirty():
     """Изменились клиенты/ноды/профили. Метка в базе видна и процессу сайта (там цикл синхронизации),
     и боту — изменения из бота применяются на нодах за ~3 секунды."""
@@ -401,7 +406,7 @@ async def loop():
             await sync_all()
         except Exception as e:  # noqa: BLE001
             log.exception("sync: %s", e)
-        while time.time() - started < config.SYNC_INTERVAL:
+        while time.time() - started < sync_interval():
             await asyncio.sleep(3)
             if float(db.get_setting("dirty_at", 0) or 0) > started:
                 break

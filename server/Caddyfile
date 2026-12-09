@@ -1,48 +1,41 @@
-# HTTPS-сертификаты Let's Encrypt выпускаются автоматически.
+# BlackDemon — все домены сервиса на одном VDS. Адреса берутся из .env (PANEL_URL, SITE_URL, API_URL, SUB_URL,
+# APP_URL, ROUTER_URL, …). HTTPS-сертификаты Let's Encrypt выпускаются автоматически, как только A-записи
+# доменов указывают на IP этого сервера.
 {
 	email {$ACME_EMAIL}
 }
 
-blackdemon.online, www.blackdemon.online {
+(proxy) {
 	encode zstd gzip
 	reverse_proxy web:8000 {
 		header_up X-Real-IP {remote_host}
 	}
 }
 
-api.layersync.online {
-	encode zstd gzip
-	reverse_proxy web:8000 {
-		header_up X-Real-IP {remote_host}
+# Панель управления BlackDemon Control
+{$PANEL_URL} {
+	log {
+		output discard
 	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	import proxy
 }
 
-app.blackdemon.online {
-	encode zstd gzip
-	reverse_proxy web:8000 {
-		header_up X-Real-IP {remote_host}
-	}
+# Сайт, личный кабинет, Mini App
+{$SITE_URL}, {$SITE_WWW} {
+	import proxy
 }
 
-# Обновления прошивки роутеров BlackDemon: образы, latest.json и пакеты OpenWrt через наш домен.
-# DNS: A-запись router.blackdemon.online → IP этого VDS.
-router.blackdemon.online {
-	encode zstd gzip
-	# пакеты OpenWrt (apk) — роутеры не ходят на downloads.openwrt.org напрямую
-	handle_path /openwrt/* {
-		reverse_proxy https://downloads.openwrt.org {
-			header_up Host downloads.openwrt.org
-		}
-	}
-	reverse_proxy web:8000 {
-		header_up X-Real-IP {remote_host}
-	}
+# Все операции: API приложения (/v1/…), оплата ЮMoney, публикация релизов (/v1/releases/…)
+{$API_URL} {
+	import proxy
 }
 
-# Подписки клиентов — своя панель BlackDemon Control на этом же VDS.
-# Ссылки прежние: https://sub.layersync.online/<id> (панель получает их как /sub/<id>).
-# DNS: A-запись sub.layersync.online → IP этого VDS (переключать после переезда, см. README).
-sub.layersync.online {
+# Подписки клиентов: https://sub.layersync.online/<id> (панель получает их как /sub/<id>)
+{$SUB_URL} {
 	encode zstd gzip
 	log {
 		output discard
@@ -50,6 +43,25 @@ sub.layersync.online {
 	@root path /
 	respond @root 404
 	rewrite * /sub{uri}
+	reverse_proxy web:8000 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# Обновления приложения (app.blackdemon.online — прежний адрес: на нём остаются уже установленные версии)
+{$APP_URL}, {$APP_HOSTS_OLD} {
+	import proxy
+}
+
+# Обновления прошивки роутеров и пакеты OpenWrt через наш домен
+# (router.blackdemon.online — прежний адрес: с него обновляются роутеры на старых сборках)
+{$ROUTER_URL}, {$ROUTER_HOSTS_OLD} {
+	encode zstd gzip
+	handle_path /openwrt/* {
+		reverse_proxy https://downloads.openwrt.org {
+			header_up Host downloads.openwrt.org
+		}
+	}
 	reverse_proxy web:8000 {
 		header_up X-Real-IP {remote_host}
 	}

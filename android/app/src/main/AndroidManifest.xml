@@ -44,6 +44,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.layersync.online" android:pathPrefix="/import/" />
                 <data android:scheme="https" android:host="app.blackdemon.online" android:pathPrefix="/import/" />
             </intent-filter>
         </activity>

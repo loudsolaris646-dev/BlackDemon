@@ -27,7 +27,7 @@ log = logging.getLogger("blackdemon.releases")
 ROOT = config.DATA_DIR / "releases"
 APP, ROUTER, XRAY = ROOT / "app", ROOT / "router", ROOT / "xray"
 STATE = ROOT / "channels.json"
-ROUTER_URL = config.env("ROUTER_URL", "https://router.blackdemon.online").rstrip("/")
+ROUTER_URL = config.ROUTER_URL
 KEEP = 6                     # сколько старых версий хранить (откат)
 XRAY_ARCHES = ("64", "arm64-v8a")
 SAFE = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
@@ -178,12 +178,14 @@ def publish_app(src: Path, version_name: str, version_code: int, changelog: str 
     return meta
 
 
-def app_manifest(channel: str = "stable") -> dict | None:
+def app_manifest(channel: str = "stable", base: str | None = None) -> dict | None:
+    """base — адрес, с которого спрашивают (app.layersync.online или прежний app.blackdemon.online):
+    ссылки на APK отдаются на тот же домен — старые версии приложения качают только со своего."""
     st = state()
     m = app_meta(st["app"].get(channel)) or (app_meta(st["app"].get("stable")) if channel == "beta" else None)
     if not m:
         return None
-    base = config.APP_URL
+    base = (base or config.APP_URL).rstrip("/")
     urls = [f"{base}/downloads/{m['file']}"]
     if channel == "stable":
         urls.append(f"{base}/downloads/blackdemon-latest.apk")
@@ -267,9 +269,15 @@ def publish_router(manifest: dict, files: dict[str, Path], channel: str = "beta"
     return meta
 
 
-def router_manifest(channel: str = "stable") -> dict | None:
+def router_manifest(channel: str = "stable", base: str | None = None) -> dict | None:
+    """base — домен, с которого спрашивает роутер (router.layersync.online или прежний router.blackdemon.online)."""
     st = state()
-    return router_meta(st["router"].get(channel)) or (router_meta(st["router"].get("stable")) if channel == "beta" else None)
+    m = router_meta(st["router"].get(channel)) or (router_meta(st["router"].get("stable")) if channel == "beta" else None)
+    if m:
+        b = (base or ROUTER_URL).rstrip("/")
+        for v in m["variants"].values():
+            v["url"] = f"{b}/fw/{m['build']}/{v['file']}"
+    return m
 
 
 def find_router_file(build: str | None, name: str) -> Path | None:
@@ -429,9 +437,13 @@ def server_status() -> dict:
         return {}
 
 
-def request_server_update(action: str, commit: str = "") -> None:
-    if action not in ("now", "rollback"):
-        raise ReleaseError("now или rollback")
-    if action == "rollback" and not re.fullmatch(r"[0-9a-f]{7,40}", commit or ""):
+def request_server_update(action: str, arg: str = "") -> None:
+    """Команда автообновлению (контейнер updater, выполнит за ~10 с):
+    now — проверить и обновить; rollback <коммит>; restart <web|bot|mtproxy|caddy>; prune — очистить Docker."""
+    if action == "rollback" and not re.fullmatch(r"[0-9a-f]{7,40}", arg or ""):
         raise ReleaseError("нужен коммит для отката")
-    (config.DATA_DIR / "update-request").write_text(f"{action} {commit}".strip())
+    if action == "restart" and arg not in ("web", "bot", "mtproxy", "caddy"):
+        raise ReleaseError("служба: web, bot, mtproxy или caddy")
+    if action not in ("now", "rollback", "restart", "prune"):
+        raise ReleaseError("неизвестная команда")
+    (config.DATA_DIR / "update-request").write_text(f"{action} {arg}".strip())

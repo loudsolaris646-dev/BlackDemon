@@ -49,7 +49,8 @@ const PAGES = [
   ['dash', '◉', 'Обзор', 'support'], ['users', '◎', 'Клиенты', 'support'], ['nodes', '⬢', 'Ноды', 'support'],
   ['payments', '₽', 'Оплаты', 'admin'], ['releases', '⇡', 'Релизы', 'support'], ['notices', '✉', 'Уведомления', 'admin'],
   ['profiles', '⌘', 'Протоколы', 'admin'], ['clients', '⇅', 'Роутер/моб.', 'support'],
-  ['settings', '⚙', 'Настройки', 'admin'], ['import', '⇪', 'Переезд', 'owner'], ['admins', '♛', 'Админы', 'owner'],
+  ['vds', '▣', 'Сервер VDS', 'admin'], ['settings', '⚙', 'Настройки', 'admin'], ['import', '⇪', 'Переезд', 'owner'],
+  ['admins', '♛', 'Админы', 'owner'],
   ['audit', '☰', 'Журнал', 'admin'], ['account', '⚿', 'Аккаунт', 'support'],
 ];
 const RANK = {support: 1, admin: 2, owner: 3};
@@ -237,7 +238,14 @@ ACTIONS.ua = async d => {
 
 /* ---------------- ноды ---------------- */
 VIEWS.nodes = async () => {
-  if (can('admin')) $('#topActions').innerHTML = '<button class="btn primary" data-a="nodeEdit">+ Нода</button>';
+  if (can('admin')) $('#topActions').innerHTML = `<select class="btn" id="bulk" style="width:auto"><option value="">Все ноды…</option>
+    <option value="sync">Отправить конфиги сейчас</option><option value="status">Состояние серверов</option><option value="restart">Перезапустить агент и Xray</option>
+    <option value="xray-update">Обновить Xray + geo</option><option value="agent-update">Обновить агент</option></select>
+    <button class="btn primary" data-a="nodeEdit">+ Нода</button>`;
+  const bk = $('#bulk'); if (bk) bk.onchange = () => { const x = bk.value; bk.value = ''; if (!x || !confirm('Выполнить на всех установленных нодах?')) return;
+    run(async () => { if (x === 'sync') { await api('POST', 'sync'); toast('Конфиги отправлены на ноды'); return VIEWS.nodes(); }
+      const r = await api('POST', 'nodes/bulk', {action: x});
+      modal(`<h2>Задания на нодах</h2><table>${r.jobs.map(j => `<tr><td>${esc(j.node)}</td><td><a href="#" data-a="job" data-id="${j.id || j.job}" data-title="${esc(x + ' · ' + j.node)}">лог</a></td></tr>`).join('') || '<tr><td class="mut">нет установленных нод</td></tr>'}</table>`); }); };
   const nodes = await api('GET', 'nodes');
   window._nodes = nodes;
   $('#view').innerHTML = `<div class="grid g2">${nodes.map(n => `<div class="card node">${nodeCard(n).replace(/^<div class="card node">|<\/div>$/g, '')}
@@ -266,7 +274,8 @@ document.addEventListener('change', e => {
 });
 ACTIONS.nAct = async d => { await api('POST', `nodes/${d.id}/action`, {action: d.x}); VIEWS.nodes(); };
 ACTIONS.nodeEdit = async d => {
-  const n = d.id ? window._nodes.find(x => x.id == d.id) : {name: '', country: '', address: '', host: '', agent_port: 2222, ssh_port: 22, ssh_user: 'root', profile_id: null, inbound_tags: [], traffic_limit: 0, reset_day: 0, sort: 100, enabled: 1};
+  const nd = d.id ? {} : ((await api('GET', 'settings').catch(() => ({}))).node_defaults || {});
+  const n = d.id ? window._nodes.find(x => x.id == d.id) : {name: '', country: '', address: '', host: '', agent_port: nd.agent_port || 2222, ssh_port: nd.ssh_port || 22, ssh_user: nd.ssh_user || 'root', profile_id: null, inbound_tags: [], traffic_limit: 0, reset_day: 0, sort: 100, enabled: 1};
   const profiles = await api('GET', 'profiles');
   modal(`<h2>${d.id ? 'Нода ' + esc(n.name) : 'Новая нода'}</h2><form id="nf">
     <div class="row"><label style="flex:2">Название<input name="name" value="${esc(n.name)}" required></label>
@@ -298,15 +307,16 @@ ACTIONS.nodeEdit = async d => {
 ACTIONS.nodeDel = async d => { if (!confirm('Удалить ноду из панели? Сервер не трогается.')) return; await api('DELETE', 'nodes/' + d.id); closeModal(); VIEWS.nodes(); };
 ACTIONS.install = async d => {
   const k = await api('GET', 'sshkey');
+  const nd = (await api('GET', 'settings').catch(() => ({}))).node_defaults || {};
   modal(`<h2>Установка агента BlackDemon</h2>
    <p class="mut">Поставит Xray + агент, закроет сервер фаерволом, остановит remnanode (если был). Ключи Reality и клиенты придут из панели.</p>
    ${k.panel_ip ? '' : '<p class="err">BD_PANEL_PUBLIC_IP не задан — порт агента будет открыт всем (защита только mTLS).</p>'}
    <form id="inf"><label>Пароль root (один раз, не сохраняется). Пусто — если ключ панели уже на сервере<input name="password" type="password" autocomplete="off"></label>
    <label>…или приватный ключ<textarea name="private_key" style="min-height:60px"></textarea></label>
-   <label>Открыть порты (пусто = порты профиля)<input name="open_ports" placeholder="443,8443,2053"></label>
+   <label>Открыть порты (пусто = порты профиля)<input name="open_ports" placeholder="443,8443,2053" value="${esc(nd.open_ports || '')}"></label>
    <label>Новый SSH-порт (необязательно)<input name="new_ssh_port" type="number"></label>
-   <label class="chk"><input type="checkbox" name="disable_password" checked> Вход по SSH только по ключу</label>
-   <label class="chk"><input type="checkbox" name="icmp_off"> Не отвечать на ping</label>
+   <label class="chk"><input type="checkbox" name="disable_password" ${nd.disable_password !== false ? 'checked' : ''}> Вход по SSH только по ключу</label>
+   <label class="chk"><input type="checkbox" name="icmp_off" ${nd.icmp_off ? 'checked' : ''}> Не отвечать на ping</label>
    <button class="btn primary">Установить</button></form>
    <p class="mut" style="margin-top:12px">Ключ панели (можно заранее положить в ~/.ssh/authorized_keys):</p><pre class="log">${esc(k.pubkey)}</pre>`);
   $('#inf').onsubmit = e => { e.preventDefault(); run(async () => {
@@ -397,25 +407,94 @@ ACTIONS.cdl = d => download(`blackdemon-${d.m}-${window._client.user.username}.j
 
 /* ---------------- настройки ---------------- */
 VIEWS.settings = async () => {
-  const s = await api('GET', 'settings'); const o = s.client_opts;
-  $('#view').innerHTML = `<div class="grid g2"><form class="card" id="sf"><h2>Клиентские JSON-конфиги (/json, /router)</h2>
-    <label class="chk"><input type="checkbox" name="ru_direct" ${o.ru_direct ? 'checked' : ''}> РФ напрямую</label>
-    <label class="chk"><input type="checkbox" name="block_ads" ${o.block_ads ? 'checked' : ''}> Резать рекламу</label>
-    <label class="chk"><input type="checkbox" name="block_quic" ${o.block_quic ? 'checked' : ''}> Без QUIC</label>
-    <h2 style="margin-top:14px">Уведомления</h2>
-    <label class="chk"><input type="checkbox" name="alerts_enabled" ${s.alerts_enabled ? 'checked' : ''}> Алерты админам в Telegram (ноды, установка, перебор паролей)</label>
-    <label class="chk"><input type="checkbox" name="reminders_enabled" ${s.reminders_enabled ? 'checked' : ''}> Напоминания клиентам от бота: за 3 дня, за сутки, истекла, кончился трафик</label>
-    <div class="row"><button class="btn primary">Сохранить</button><button class="btn" data-a="testAlert">Тест алерта</button>
-    <button class="btn" data-a="syncNow">Синхронизировать ноды</button></div></form>
+  const s = await api('GET', 'settings'); const o = s.client_opts, sv = s.service, nd = s.node_defaults, own = can('owner');
+  const chk = (n, v, t) => `<label class="chk"><input type="checkbox" name="${n}" ${v ? 'checked' : ''}> ${t}</label>`;
+  $('#view').innerHTML = `<div class="split">
+   <form class="card" id="sfSvc"><h2>Сервис</h2>
+    <div class="row"><label style="flex:1">Пробный период, дней<input name="trial_days" type="number" min="0" max="60" value="${sv.trial_days}"></label>
+    <label style="flex:1">Устройств на подписку<input name="device_limit" type="number" min="0" max="50" value="${sv.device_limit}"></label></div>
+    <div class="row"><label style="flex:1">Синхронизация нод, с<input name="sync_interval" type="number" min="5" max="600" value="${sv.sync_interval}"></label>
+    <label style="flex:1">Обновление подписки в приложениях, ч<input name="sub_update_hours" type="number" min="1" max="24" value="${sv.sub_update_hours}"></label></div>
+    ${chk('alerts_enabled', s.alerts_enabled, 'Алерты админам в Telegram (ноды, установка, перебор паролей)')}
+    ${chk('reminders_enabled', s.reminders_enabled, 'Напоминания клиентам: за 3 дня, за сутки, истекла, кончился трафик')}
+    <div class="row"><button class="btn primary">Сохранить</button><button class="btn" data-a="testAlert">Тест алерта</button></div>
+    <p class="mut" style="font-size:12px">Применяется сразу — бот, кабинет и приложение подхватывают без перезапуска.</p></form>
+   <form class="card" id="sfNode"><h2>Новые ноды — по умолчанию</h2>
+    <div class="row"><label style="flex:1">Порт агента<input name="agent_port" type="number" value="${nd.agent_port}"></label>
+    <label style="flex:1">SSH порт<input name="ssh_port" type="number" value="${nd.ssh_port}"></label>
+    <label style="flex:1">SSH user<input name="ssh_user" value="${esc(nd.ssh_user)}"></label></div>
+    <label>Открывать порты (пусто — порты профиля)<input name="open_ports" value="${esc(nd.open_ports || '')}" placeholder="443,8443,2053"></label>
+    ${chk('disable_password', nd.disable_password, 'SSH только по ключу')}${chk('icmp_off', nd.icmp_off, 'Не отвечать на ping')}
+    <h2 style="margin-top:14px">Конфиги /json и /router</h2>
+    ${chk('ru_direct', o.ru_direct, 'РФ-сервисы напрямую')}${chk('block_ads', o.block_ads, 'Резать рекламу')}${chk('block_quic', o.block_quic, 'Без QUIC к зарубежным сайтам')}
+    <button class="btn primary">Сохранить</button></form></div>
+   <div class="card" style="margin-top:12px"><div class="row"><h2 style="margin:0">Ранги (тарифы)</h2><span class="sp"></span>${own ? '<button class="btn sm" data-a="planAdd">+ Ранг</button>' : ''}</div>
+    <div class="tbl"><table id="plansT"><tr><th>Код</th><th>Название</th><th>Дней</th><th>⭐</th><th>₽</th><th></th></tr>
+    ${s.plans.map(planRow).join('')}</table></div>
+    ${own ? '<button class="btn primary" data-a="plansSave">Сохранить ранги</button>' : '<p class="mut">Менять ранги может владелец.</p>'}
+    <p class="mut" style="font-size:12px">Бот, Mini App, кабинет и приложение покажут новые цены сразу. Файл: ${esc(s.plansFile)}</p></div>
+   <div class="split" style="margin-top:12px"><div class="card"><h2>Домены</h2><table>
+    ${Object.entries({panel: 'Панель', site: 'Сайт и кабинет', api: 'API', sub: 'Подписки', app: 'Обновления приложения', router: 'Обновления роутеров'}).map(([k, t]) => `<tr><td class="mut">${t}</td><td class="mono">${esc(s.domains[k])}</td></tr>`).join('')}</table>
+    <p class="mut" style="font-size:12px">Меняются в .env (PANEL_URL, SITE_URL, API_URL, SUB_URL, APP_URL, ROUTER_URL) и Caddyfile.</p></div>
    <div class="card"><h2>Окружение (.env)</h2><table>
     ${Object.entries(s.env).map(([k, v]) => `<tr><td class="mut">${esc(k)}</td><td class="mono">${esc(Array.isArray(v) ? v.join(', ') || '—' : typeof v === 'boolean' ? (v ? '✔' : '✖ не настроено') : v || '—')}</td></tr>`).join('')}</table></div></div>`;
-  $('#sf').onsubmit = e => { e.preventDefault(); run(async () => {
-    const f = form(e.target);
-    await api('POST', 'settings', {alerts_enabled: !!f.alerts_enabled, reminders_enabled: !!f.reminders_enabled,
-      client_opts: {ru_direct: !!f.ru_direct, block_ads: !!f.block_ads, block_quic: !!f.block_quic}});
-    toast('Сохранено');
-  }); };
+  $('#sfSvc').onsubmit = e => { e.preventDefault(); run(async () => { const f = form(e.target);
+    await api('POST', 'settings', {service: {trial_days: +f.trial_days, device_limit: +f.device_limit, sync_interval: +f.sync_interval, sub_update_hours: +f.sub_update_hours},
+      alerts_enabled: !!f.alerts_enabled, reminders_enabled: !!f.reminders_enabled}); toast('Сохранено'); }); };
+  $('#sfNode').onsubmit = e => { e.preventDefault(); run(async () => { const f = form(e.target);
+    await api('POST', 'settings', {node_defaults: {agent_port: +f.agent_port, ssh_port: +f.ssh_port, ssh_user: f.ssh_user, open_ports: f.open_ports,
+      disable_password: !!f.disable_password, icmp_off: !!f.icmp_off}, client_opts: {ru_direct: !!f.ru_direct, block_ads: !!f.block_ads, block_quic: !!f.block_quic}});
+    toast('Сохранено'); }); };
 };
+const planRow = p => `<tr><td><input data-k="code" value="${esc(p.code)}" style="min-width:70px"></td><td><input data-k="title" value="${esc(p.title)}" style="min-width:140px"></td>
+  <td><input data-k="days" type="number" value="${p.days}" style="width:70px"></td><td><input data-k="stars" type="number" value="${p.stars}" style="width:80px"></td>
+  <td><input data-k="rub" type="number" value="${p.rub || 0}" style="width:80px"></td><td><button class="btn sm ghost" data-a="planDel">×</button></td></tr>`;
+ACTIONS.planAdd = () => $('#plansT').insertAdjacentHTML('beforeend', planRow({code: '', title: '', days: 30, stars: 100, rub: 0}));
+ACTIONS.planDel = (_d, el) => el.closest('tr').remove();
+ACTIONS.plansSave = async () => {
+  const plans = [...document.querySelectorAll('#plansT tr')].slice(1).map(tr => Object.fromEntries([...tr.querySelectorAll('input')].map(i => [i.dataset.k, i.type === 'number' ? +i.value : i.value.trim()])));
+  await api('POST', 'settings/plans', {plans}); toast('Ранги сохранены');
+};
+
+/* ---------------- сервер VDS ---------------- */
+VIEWS.vds = async () => {
+  const d = await api('GET', 'vds'); const y = d.system || {}, srv = d.server || {}, own = can('owner');
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  $('#view').innerHTML = `<div class="grid g4">
+    ${stat('Нагрузка', y.load ? y.load[0].toFixed(2) : '—', `${y.cpus || '?'} CPU`)}
+    ${stat('Память', y.memTotal ? pct(y.memTotal - y.memAvailable, y.memTotal) + '%' : '—', `из ${bytes(y.memTotal)}`)}
+    ${stat('Диск свободно', bytes(y.diskFree), `из ${bytes(y.diskTotal)}`)}
+    ${stat('Данные сервиса', bytes(y.dataBytes), `база ${bytes(y.dbBytes)} · аптайм ${y.uptime ? Math.floor(y.uptime / 86400) + ' дн.' : '—'}`)}</div>
+  <div class="split" style="margin-top:12px">
+  <div class="card"><div class="row"><h2 style="margin:0">Версия сервиса</h2><span class="sp"></span>
+    ${srv.result ? (srv.result === 'ok' ? '<span class="pill ok">работает</span>' : '<span class="pill bad">ошибка</span>') : '<span class="pill warn">автообновление не запущено</span>'}</div>
+    <div class="kv" style="margin-top:8px"><span>Коммит</span><span class="mono">${esc(srv.commit || '—')} · ${esc(srv.message || '')}</span>
+      <span>Ветка</span><span>${esc(srv.branch || '—')} · <span class="mono">${esc(srv.remote || '—')}</span></span>
+      <span>Последнее</span><span>${esc(srv.note || '—')} · ${dt(srv.at)}</span></div>
+    ${own ? `<div class="row" style="margin-top:10px"><button class="btn sm primary" data-a="vdsAct" data-x="now">Проверить и обновить</button>
+      ${srv.previous ? `<button class="btn sm danger" data-a="vdsAct" data-x="rollback" data-t="${esc(srv.previous)}">Откатить на ${esc(srv.previous.slice(0, 7))}</button>` : ''}</div>` : ''}
+    <table style="margin-top:8px">${(srv.history || []).map(h => `<tr><td class="mono">${esc(h.commit)}</td><td class="mut" style="font-size:12px">${esc((h.date || '').slice(0, 16))}</td>
+      <td style="font-size:13px">${esc(h.message)}</td><td>${own && h.commit !== srv.commit ? `<button class="btn sm ghost" data-a="vdsAct" data-x="rollback" data-t="${esc(h.commit)}">сюда</button>` : ''}</td></tr>`).join('')}</table>
+    <p class="mut" style="font-size:12px">Новая версия: <span class="mono">git push vds platform</span> со своего компьютера — сервер обновится сам за ~10 секунд.</p></div>
+  <div class="card"><h2>Службы</h2><table>${(srv.services || []).map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${c.state === 'running' ? '<span class="pill ok">работает</span>' : `<span class="pill bad">${esc(c.state)}</span>`}</td>
+      <td class="mut" style="font-size:12px">${esc(c.status)}</td><td>${own && ['web', 'bot', 'mtproxy', 'caddy'].includes(c.name) ? `<button class="btn sm" data-a="vdsAct" data-x="restart" data-t="${esc(c.name)}">⟳</button>` : ''}</td></tr>`).join('') || '<tr><td class="mut">нет данных — запусти контейнер updater</td></tr>'}</table>
+    <p class="mut" style="font-size:12px">web — сайт, кабинет, API, подписки и панель; bot — Telegram-бот; mtproxy — прокси для Telegram; caddy — HTTPS.</p>
+    ${own ? '<button class="btn sm" data-a="vdsAct" data-x="prune">Очистить старые образы Docker</button>' : ''}</div></div>
+  <div class="card" style="margin-top:12px"><div class="row"><h2 style="margin:0">Резервные копии</h2><span class="sp"></span>
+    ${own ? `<label class="chk" style="margin:0"><input type="checkbox" id="autoBk" ${d.auto_backup ? 'checked' : ''}> каждый день в 04:00</label><button class="btn sm primary" data-a="bkNew">Сделать сейчас</button>` : ''}</div>
+    <table style="margin-top:8px">${d.backups.map(b => `<tr><td class="mono">${esc(b.name)}</td><td>${bytes(b.size)}</td><td class="mut">${dt(b.at)}</td>
+      <td>${own ? `<a class="btn sm" href="api/vds/backup/${encodeURIComponent(b.name)}">Скачать</a> <button class="btn sm ghost" data-a="bkDel" data-n="${esc(b.name)}">×</button>` : ''}</td></tr>`).join('') || '<tr><td class="mut">копий пока нет</td></tr>'}</table>
+    <p class="mut" style="font-size:12px">В копии: база (клиенты, ноды, оплаты, кабинеты), ключи панели (CA и SSH для нод), ранги, прокси. Храни её вне VDS — с ней сервис переезжает на новый сервер за 10 минут (INSTALL.md → «Восстановление»).</p></div>`;
+  const ab = $('#autoBk'); if (ab) ab.onchange = () => run(() => api('POST', 'vds/auto-backup', {enabled: ab.checked}));
+};
+ACTIONS.vdsAct = async d => {
+  const q = {rollback: `Откатить сервис на ${(d.t || '').slice(0, 7)}?`, restart: `Перезапустить ${d.t}?`, prune: 'Удалить старые образы Docker?'}[d.x];
+  if (q && !confirm(q)) return;
+  await api('POST', 'vds/action', {action: d.x, target: d.t || ''}); toast('Команда отправлена — выполнится в течение 10 секунд');
+  setTimeout(() => VIEWS.vds().catch(() => {}), 12000);
+};
+ACTIONS.bkNew = async () => { const r = await api('POST', 'vds/backup'); toast('Готово: ' + r.name); VIEWS.vds(); };
+ACTIONS.bkDel = async d => { if (!confirm('Удалить копию?')) return; await api('DELETE', 'vds/backup/' + encodeURIComponent(d.n)); VIEWS.vds(); };
 ACTIONS.testAlert = async () => { const r = await api('POST', 'settings/test-alert'); toast(r.ok ? 'Отправлено' : 'Не отправилось — проверь BOT_TOKEN и ADMIN_IDS', !r.ok); };
 ACTIONS.syncNow = async () => { await api('POST', 'sync'); toast('Конфиги отправлены на ноды'); };
 
@@ -448,17 +527,7 @@ VIEWS.releases = async () => {
   const srv = d.server || {}, A = d.app, R = d.router, X = d.xray;
   const own = can('owner'), adm = can('admin');
   $('#view').innerHTML = `
-  <div class="card" style="margin-bottom:12px"><div class="row"><h2 style="margin:0">🖥 Сервер</h2><span class="sp"></span>
-    ${srv.result ? (srv.result === 'ok' ? '<span class="pill ok">работает</span>' : '<span class="pill bad">ошибка обновления</span>') : '<span class="pill">нет данных</span>'}</div>
-    <div class="kv" style="margin-top:8px"><span>Версия</span><span class="mono">${esc(srv.commit || '—')} · ${esc(srv.message || '')}</span>
-      <span>Ветка</span><span>${esc(srv.branch || '—')} из <span class="mono">${esc(srv.remote || '—')}</span></span>
-      <span>Последнее</span><span>${esc(srv.note || '—')} · ${dt(srv.at)}</span></div>
-    ${own ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-a="srvUpd" data-x="now">Проверить и обновить сейчас</button>
-      ${srv.previous ? `<button class="btn sm danger" data-a="srvUpd" data-x="rollback" data-c="${esc(srv.previous)}">Откатить на ${esc(srv.previous.slice(0, 7))}</button>` : ''}</div>` : ''}
-    ${(srv.history || []).length ? `<table style="margin-top:8px">${srv.history.map(h => `<tr><td class="mono">${esc(h.commit)}</td><td class="mut" style="font-size:12px">${esc((h.date || '').slice(0, 16))}</td><td style="font-size:13px">${esc(h.message)}</td>
-      ${own && h.commit !== srv.commit ? `<td><button class="btn sm ghost" data-a="srvUpd" data-x="rollback" data-c="${esc(h.commit)}">сюда</button></td>` : '<td></td>'}</tr>`).join('')}</table>` : ''}
-    <p class="mut" style="font-size:12px">Код приходит в свой git на VDS: <span class="mono">git push vds platform</span> — сервер пересоберётся сам (настройка — server/selfhost-git.sh).</p></div>
-
+  <p class="mut" style="margin:0 0 12px">Сервис обновлений на этом VDS: приложение — <b>${esc(d.urls.app)}</b>, прошивка — <b>${esc(d.urls.router)}</b>. Версия самого сервера — в разделе «Сервер VDS».</p>
   <div class="split">
   <div class="card"><h2>📱 Приложение</h2>
     <div class="kv"><span>У всех</span><span><b>${esc((A.versions.find(v => v.versionCode == A.stable) || {}).versionName || '—')}</b></span>
@@ -504,7 +573,9 @@ VIEWS.releases = async () => {
 Linux:    bash scripts/publish_app.sh app.apk 0.7.120b 120 "Что нового"
 Роутер:   bash scripts/publish_router.sh out/
 Сборка APK на VDS: BD_VERSION_CODE=120 BD_VERSION_NAME=0.7.120b \\
-          bash scripts/build_apk_docker.sh BlackDemonkvn_bot</pre>
+          bash scripts/build_apk_docker.sh BlackDemonkvn_bot
+Переменные: BD_RELEASE_URL=${esc(d.publish.url)}
+            BD_RELEASE_TOKEN=&lt;RELEASE_TOKEN из .env&gt;</pre>
     <h3>Android у клиентов (30 дней)</h3><table>${d.androidVersions.map(([v, n]) => `<tr><td>Android ${esc(v)}</td><td>${n}</td></tr>`).join('') || '<tr><td class="mut">нет данных</td></tr>'}</table></div></div>`;
   const fApp = $('#upApp'); if (fApp) fApp.onsubmit = e => { e.preventDefault(); run(async () => {
     $('#upAppSt').textContent = 'Загрузка…'; const fd = new FormData(e.target); if (!fd.get('mandatory')) fd.set('mandatory', 'false');
@@ -559,7 +630,7 @@ VIEWS.import = async () => {
    <div class="card"><h2>План переезда без простоя</h2><ol class="mut">
     <li>Перенести данные (кнопка слева). Профили — с теми же ключами Reality, клиенты — с теми же id, UUID и ссылками: баланс, логины кабинета, оплаты и прокси в боте остаются привязанными.</li>
     <li>Ноды → у каждой «Изменить»: проверь домен для клиентов и IP. Затем «Установить агент» — remnanode остановится, вместо него встанет Xray под управлением панели. Простой ноды — меньше минуты.</li>
-    <li>Перевести DNS <b>sub.layersync.online</b> на этот VDS (Caddy уже настроен). Ссылки клиентов остаются прежними.</li>
+    <li>Перевести DNS <b>sub.layersync.online</b> и <b>srv-data-sync.pro</b> на этот VDS (Caddy уже настроен). Ссылки клиентов остаются прежними.</li>
     <li>Бот, кабинет, Mini App и приложение уже работают с панелью — настраивать их не нужно.</li>
     <li>Проверить пару клиентов и выключить Remnawave.</li></ol></div></div>`;
   $('#imf').onsubmit = e => { e.preventDefault(); run(async () => {

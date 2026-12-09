@@ -27,7 +27,15 @@ jobs:
           curl -fsSL --retry 3 -o /tmp/x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
           mkdir -p /tmp/xray && unzip -oq /tmp/x.zip -d /tmp/xray && /tmp/xray/xray version | head -1
       - name: Синтаксис
-        run: python -m compileall -q server/app && bash -n server/app/panel/node/node_bootstrap.sh
+        run: |
+          python -m compileall -q server/app
+          bash -n server/app/panel/node/node_bootstrap.sh server/install.sh
+          sh -n server/updater.sh server/selfhost-git.sh
+      - name: Caddyfile (все домены из .env.example)
+        run: |
+          grep -E '^[A-Z_]+=' server/.env.example > /tmp/caddy.env
+          docker run --rm --env-file /tmp/caddy.env -v "$PWD/server/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Сквозной тест
         working-directory: server
         env:

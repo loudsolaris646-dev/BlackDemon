@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
         vm.onResume()
     }
 
-    /** blackdemon://import/<id> и https://app.blackdemon.online/import/<id> */
+    /** blackdemon://import/<id> и https://app.layersync.online/import/<id> (и прежний app.blackdemon.online) */
     private fun handleIntent(i: Intent?) {
         i?.getStringExtra("open")?.let { vm.openRequest.tryEmit(it); i.removeExtra("open") }
         val uri = i?.data ?: return

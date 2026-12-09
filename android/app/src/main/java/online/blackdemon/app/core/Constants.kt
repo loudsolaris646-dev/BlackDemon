@@ -8,11 +8,13 @@ object BD {
     const val SUB_PATH_PREFIX = ""
 
     const val API_BASE = "https://api.layersync.online"
-    const val APP_HOST = "app.blackdemon.online"
-    const val APP_SITE = "https://app.blackdemon.online"
+    const val APP_HOST = "app.layersync.online"
+    const val APP_SITE = "https://app.layersync.online"
+    /** Прежний адрес сайта приложения — ссылки импорта с него тоже принимаются. */
+    const val APP_HOST_OLD = "app.blackdemon.online"
     const val SITE = "https://blackdemon.online"
     const val WL_HOST = "bs.blackdemon.online"
-    /** Обновления — только свой сервис на VDS (app.blackdemon.online), без GitHub. */
+    /** Обновления — только свой сервис на VDS (app.layersync.online), без GitHub. */
     const val UPDATE_MANIFEST = "$APP_SITE/update/latest.json"
     const val BOT_URL = "https://t.me/BlackDemonkvn_bot"
     /** Mini App бота сразу, минуя чат: ?startapp=ranks | app | me. */

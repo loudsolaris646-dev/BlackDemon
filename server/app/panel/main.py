@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import config as sc, db as sdb, releases
-from . import config, core, db, importer, installer, pki, security, sub, telegram
+from . import backups, config, core, db, importer, installer, pki, security, sub, telegram
 from . import templates_lib as tl
 
 log = logging.getLogger("bd.panel")
@@ -35,7 +35,7 @@ def bootstrap_owner():
           (config.ADMIN_USERNAME, security.hash_password(pw), "owner", int(time.time())))
     if not config.ADMIN_PASSWORD:
         (config.DATA_DIR / "FIRST_LOGIN.txt").write_text(
-            f"Панель: {sc.SITE_URL}{config.PANEL_PATH}/\nЛогин: {config.ADMIN_USERNAME}\nПароль: {pw}\n")
+            f"Панель: {config.PANEL_URL}/\nЛогин: {config.ADMIN_USERNAME}\nПароль: {pw}\n")
         log.warning("Панель: создан владелец %s, пароль в data/panel/FIRST_LOGIN.txt (удали файл после входа)",
                     config.ADMIN_USERNAME)
 
@@ -47,9 +47,11 @@ async def lifespan(_app):
     installer.panel_key()
     db.ex("UPDATE jobs SET status='error' WHERE status='running'")
     task = asyncio.create_task(core.loop())
-    log.info("Панель: %s/ · подписки: %s/<id>", config.PANEL_PATH, config.SUB_BASE_URL)
+    btask = asyncio.create_task(backups.loop())
+    log.info("Панель: %s/ · подписки: %s/<id>", config.PANEL_URL, config.SUB_BASE_URL)
     yield
     task.cancel()
+    btask.cancel()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -61,7 +63,7 @@ async def harden(request: Request, call_next):
     h = resp.headers
     h["X-Content-Type-Options"] = "nosniff"
     h["Referrer-Policy"] = "no-referrer"
-    if request.url.path.startswith(config.PANEL_PATH):
+    if _is_panel(request.scope):
         h["X-Frame-Options"] = "DENY"
         h["Cache-Control"] = "no-store"
         h["X-Robots-Tag"] = "noindex, nofollow"
@@ -163,14 +165,14 @@ async def login(body: LoginIn, request: Request, response: Response):
     db.ex("DELETE FROM sessions WHERE expires<?", (t,))
     db.audit(adm["username"], "login", "", "", ip)
     response.set_cookie(COOKIE, security.cookie_for(sid), httponly=True, secure=config.COOKIE_SECURE,
-                        samesite="strict", path=config.PANEL_PATH, max_age=config.SESSION_HOURS * 3600)
+                        samesite="strict", path=config.COOKIE_PATH, max_age=config.SESSION_HOURS * 3600)
     return {"ok": True}
 
 
 @api.post("/auth/logout")
 async def logout(response: Response, a: dict = Depends(current_admin)):
     db.ex("DELETE FROM sessions WHERE id=?", (a["sid"],))
-    response.delete_cookie(COOKIE, path=config.PANEL_PATH)
+    response.delete_cookie(COOKIE, path=config.COOKIE_PATH)
     return {"ok": True}
 
 
@@ -233,7 +235,7 @@ def node_view(n: dict) -> dict:
     n = dict(n)
     n["inbound_tags"] = core.jload(n["inbound_tags"], [])
     n["sys"] = core.jload(n["sys"], {})
-    n["alive"] = bool(n["online"]) and (n["last_seen"] or 0) > time.time() - 3 * config.SYNC_INTERVAL - 10
+    n["alive"] = bool(n["online"]) and (n["last_seen"] or 0) > time.time() - 3 * core.sync_interval() - 10
     n["wl"] = bool(config.WL_NODE_TAG) and config.WL_NODE_TAG.lower() in (n["name"] or "").lower()
     n.pop("host_key", None)
     return n
@@ -271,7 +273,7 @@ async def dashboard(_a=Depends(need("support"))):
     am, rm = releases.app_manifest("stable") or {}, releases.router_manifest("stable") or {}
     return {
         "users": {"total": len(users), **counts,
-                  "online": sum(1 for u in users if (u["online_at"] or 0) > t - 2 * config.SYNC_INTERVAL - 10),
+                  "online": sum(1 for u in users if (u["online_at"] or 0) > t - 2 * core.sync_interval() - 10),
                   "new24": sum(1 for u in users if (u["created_at"] or 0) > t - 86400)},
         "money": {"d1": _money(t - 86400), "d30": _money(t - 30 * 86400)},
         "balances": (sdb.one("SELECT COALESCE(SUM(balance),0) s FROM accounts") or {"s": 0})["s"],
@@ -616,8 +618,8 @@ async def updates(_a=Depends(need("support"))):
                 {"version": v, "arches": [a for a in releases.XRAY_ARCHES if releases.xray_zip(a, v)]}
                 for v in releases.xray_versions()]},
             "server": releases.server_status(),
-            "publish": {"token": bool(config.RELEASE_TOKEN), "url": f"{sc.SITE_URL}{config.PANEL_PATH}/release-api"},
-            "urls": {"app": sc.APP_URL, "router": releases.ROUTER_URL},
+            "publish": {"token": bool(config.RELEASE_TOKEN), "url": f"{sc.API_URL}/v1/releases"},
+            "urls": {"app": sc.APP_URL, "router": sc.ROUTER_URL},
             **_device_stats()}
 
 
@@ -753,20 +755,21 @@ async def up_server(b: ServerUpd, a=Depends(need("owner"))):
     return {"ok": True}
 
 
-# --- публикация скриптом (scripts/publish_app.sh / publish_router.sh / publish.ps1) по ключу RELEASE_TOKEN
+# --- публикация скриптом по ключу RELEASE_TOKEN: https://api.layersync.online/v1/releases/…
+#     (scripts/publish_app.sh / publish_router.sh / publish.ps1, сборка APK на VDS, CI)
 def release_token(request: Request):
     tok = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
     if not config.RELEASE_TOKEN or not secrets.compare_digest(tok, config.RELEASE_TOKEN):
         raise HTTPException(404)
 
 
-@app.post(config.PANEL_PATH + "/release-api/app", dependencies=[Depends(release_token)])
+@app.post("/v1/releases/app", dependencies=[Depends(release_token)])
 async def rapi_app(file: UploadFile = File(...), version_name: str = Form(...), version_code: int = Form(...),
                    changelog: str = Form(""), channel: str = Form("beta"), mandatory: bool = Form(False)):
     return await _publish_app(file, version_name, version_code, changelog, channel, mandatory, "release-api")
 
 
-@app.get(config.PANEL_PATH + "/release-api/xray/{arch}", dependencies=[Depends(release_token)])
+@app.get("/v1/releases/xray/{arch}", dependencies=[Depends(release_token)])
 async def rapi_xray(arch: str):
     """Ядро Xray с VDS для сборки прошивки (openwrt/wbr3000uax/build.sh) — то же, что получают ноды."""
     z = releases.xray_zip(arch)
@@ -775,7 +778,7 @@ async def rapi_xray(arch: str):
     return FileResponse(z, filename=z.name, headers={"X-Xray-Version": releases.state()["xray"] or ""})
 
 
-@app.post(config.PANEL_PATH + "/release-api/router", dependencies=[Depends(release_token)])
+@app.post("/v1/releases/router", dependencies=[Depends(release_token)])
 async def rapi_router(manifest: UploadFile = File(...), files: list[UploadFile] = File(...), channel: str = Form("beta")):
     return await _publish_router(manifest, files, channel, "release-api")
 
@@ -951,38 +954,207 @@ async def import_rw(b: ImportIn, a=Depends(need("owner"))):
     return {"job": jid}
 
 
-# ======================================================================= настройки
+# ======================================================================= настройки (меняются без перезапуска)
+NODE_DEFAULTS = {"agent_port": config.AGENT_PORT, "ssh_port": 22, "ssh_user": "root", "open_ports": "",
+                 "disable_password": True, "icmp_off": False}
+
+
 @api.get("/settings")
 async def get_settings(_a=Depends(need("admin"))):
     return {
+        "service": {"trial_days": sc.TRIAL_DAYS, "device_limit": sc.DEVICE_LIMIT, "sync_interval": core.sync_interval(),
+                    "sub_update_hours": int(db.get_setting("sub_update_hours", config.SUB_UPDATE_HOURS))},
         "client_opts": {**tl.CLIENT_DEFAULTS, **(db.get_setting("client_opts", {}) or {})},
+        "node_defaults": {**NODE_DEFAULTS, **(db.get_setting("node_defaults", {}) or {})},
         "alerts_enabled": db.get_setting("alerts_enabled", True),
         "reminders_enabled": db.get_setting("reminders_enabled", True),
-        "env": {"sub_base": config.SUB_BASE_URL, "panel_ip": config.PANEL_PUBLIC_IP,
-                "admins_tg": ", ".join(map(str, sc.ADMIN_IDS)), "device_limit": config.DEVICE_LIMIT,
-                "trial_days": sc.TRIAL_DAYS, "ip_allowlist": config.ADMIN_IP_ALLOWLIST,
-                "sync_interval": config.SYNC_INTERVAL, "yoomoney": bool(sc.YOOMONEY_WALLET)},
+        "plans": json.loads(sc.plans_file().read_text(encoding="utf-8")),
+        "plansFile": str(sc.plans_file()),
+        "domains": {"panel": config.PANEL_URL, "site": sc.SITE_URL, "api": sc.API_URL, "sub": config.SUB_BASE_URL,
+                    "app": sc.APP_URL, "router": sc.ROUTER_URL},
+        "env": {"panel_ip": config.PANEL_PUBLIC_IP, "admins_tg": ", ".join(map(str, sc.ADMIN_IDS)),
+                "ip_allowlist": config.ADMIN_IP_ALLOWLIST, "yoomoney": bool(sc.YOOMONEY_WALLET),
+                "release_token": bool(config.RELEASE_TOKEN)},
     }
 
 
+class ServiceIn(BaseModel):
+    trial_days: int = Field(ge=0, le=60)
+    device_limit: int = Field(ge=0, le=50)
+    sync_interval: int = Field(ge=5, le=600)
+    sub_update_hours: int = Field(ge=1, le=24)
+
+
 class SettingsIn(BaseModel):
-    client_opts: dict = {}
-    alerts_enabled: bool = True
-    reminders_enabled: bool = True
+    service: ServiceIn | None = None
+    client_opts: dict | None = None
+    node_defaults: dict | None = None
+    alerts_enabled: bool | None = None
+    reminders_enabled: bool | None = None
 
 
 @api.post("/settings")
 async def save_settings(b: SettingsIn, a=Depends(need("admin"))):
-    db.set_setting("client_opts", b.client_opts)
-    db.set_setting("alerts_enabled", b.alerts_enabled)
-    db.set_setting("reminders_enabled", b.reminders_enabled)
-    act(a, "settings_save")
+    if b.service:
+        for k, v in b.service.model_dump().items():
+            db.set_setting(k, v)
+    if b.client_opts is not None:
+        db.set_setting("client_opts", {k: bool(b.client_opts.get(k)) for k in tl.CLIENT_DEFAULTS if k in b.client_opts})
+    if b.node_defaults is not None:
+        nd = {k: b.node_defaults[k] for k in NODE_DEFAULTS if k in b.node_defaults}
+        db.set_setting("node_defaults", nd)
+    for k in ("alerts_enabled", "reminders_enabled"):
+        if getattr(b, k) is not None:
+            db.set_setting(k, getattr(b, k))
+    core.mark_dirty()
+    act(a, "settings_save", "", json.dumps(b.model_dump(exclude_none=True))[:500])
+    return {"ok": True}
+
+
+class PlansIn(BaseModel):
+    plans: list[dict]
+
+
+@api.post("/settings/plans")
+async def save_plans(b: PlansIn, a=Depends(need("owner"))):
+    """Тарифы (ранги): code, title, days, stars, rub — бот, Mini App, кабинет и приложение подхватят сразу."""
+    seen = set()
+    clean = []
+    for p in b.plans:
+        try:
+            item = {"code": str(p["code"]).strip(), "title": str(p["title"]).strip(), "days": int(p["days"]),
+                    "stars": int(p["stars"]), "rub": int(p.get("rub") or 0)}
+        except (KeyError, TypeError, ValueError) as e:
+            raise HTTPException(400, "У каждого тарифа: code, title, days, stars, rub") from e
+        if not item["code"] or item["code"] in seen or item["days"] < 1 or item["stars"] < 1:
+            raise HTTPException(400, f"Тариф «{item['code']}»: уникальный code, дней ≥ 1, звёзд ≥ 1")
+        seen.add(item["code"])
+        clean.append(item)
+    if not clean:
+        raise HTTPException(400, "Нужен хотя бы один тариф")
+    sc.compute_plans(clean)                       # проверка, что считается
+    f = sc.DATA_DIR / "plans.json"
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(clean, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(f)
+    act(a, "plans_save", "", ", ".join(p["code"] for p in clean))
     return {"ok": True}
 
 
 @api.post("/settings/test-alert")
 async def test_alert(a=Depends(need("admin"))):
     return {"ok": await telegram.alert(f"Тестовое уведомление от {a['username']}")}
+
+
+# ======================================================================= массовые действия с нодами
+class BulkIn(BaseModel):
+    action: str
+
+
+@api.post("/nodes/bulk")
+async def nodes_bulk(b: BulkIn, a=Depends(need("admin"))):
+    """Одно действие на всех установленных нодах: обновить Xray, обновить агент, перезапустить Xray, состояние."""
+    if b.action not in ("xray-update", "agent-update", "restart", "status"):
+        raise HTTPException(400, "Действие: xray-update / agent-update / restart / status")
+    jobs = []
+    for n in db.q("SELECT id, name, host FROM nodes WHERE installed=1"):
+        jid = installer.new_job(b.action, n["host"], a["username"])
+        installer.spawn(installer.node_action(jid, n["id"], b.action))
+        jobs.append({"job": jid, "node": n["name"]})
+    act(a, f"nodes_bulk_{b.action}", "", str(len(jobs)))
+    return {"jobs": jobs}
+
+
+# ======================================================================= сервер VDS
+def _vds_info() -> dict:
+    import os as _os
+    info = {}
+    try:
+        info["uptime"] = int(float(open("/proc/uptime").read().split()[0]))
+        info["load"] = list(_os.getloadavg())
+        info["cpus"] = _os.cpu_count()
+        mem = {}
+        for line in open("/proc/meminfo"):
+            k, v = line.split(":", 1)
+            mem[k] = int(v.split()[0]) * 1024
+        info["memTotal"], info["memAvailable"] = mem.get("MemTotal", 0), mem.get("MemAvailable", 0)
+        st = _os.statvfs(str(sc.DATA_DIR))
+        info["diskTotal"], info["diskFree"] = st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize
+    except OSError:
+        pass
+    total = 0
+    for p in sc.DATA_DIR.rglob("*"):
+        try:
+            total += p.stat().st_size if p.is_file() else 0
+        except OSError:
+            pass
+    info["dataBytes"] = total
+    info["dbBytes"] = (sc.DATA_DIR / "blackdemon.db").stat().st_size if (sc.DATA_DIR / "blackdemon.db").exists() else 0
+    return info
+
+
+@api.get("/vds")
+async def vds(_a=Depends(need("admin"))):
+    return {"system": await asyncio.to_thread(_vds_info), "server": releases.server_status(),
+            "backups": backups.list_backups(), "auto_backup": db.get_setting("auto_backup", True)}
+
+
+class VdsAct(BaseModel):
+    action: str
+    target: str = ""
+
+
+@api.post("/vds/action")
+async def vds_action(b: VdsAct, a=Depends(need("owner"))):
+    """Команды автообновлению (контейнер updater): обновить, откатить, перезапустить службу, очистить Docker."""
+    try:
+        if b.action in ("now", "rollback"):
+            releases.request_server_update(b.action, b.target)
+        elif b.action == "restart" and b.target in ("web", "bot", "mtproxy", "caddy"):
+            releases.request_server_update("restart", b.target)
+        elif b.action == "prune":
+            releases.request_server_update("prune")
+        else:
+            raise HTTPException(400, "Неизвестное действие")
+    except releases.ReleaseError as e:
+        raise HTTPException(400, str(e)) from e
+    act(a, f"vds_{b.action}", b.target)
+    return {"ok": True}
+
+
+@api.post("/vds/backup")
+async def vds_backup(a=Depends(need("owner"))):
+    name = await asyncio.to_thread(backups.create, "manual")
+    act(a, "backup_create", name)
+    return {"name": name}
+
+
+@api.get("/vds/backup/{name}")
+async def vds_backup_get(name: str, _a=Depends(need("owner"))):
+    f = backups.path(name)
+    if not f:
+        raise HTTPException(404)
+    return FileResponse(f, filename=f.name, media_type="application/gzip")
+
+
+@api.delete("/vds/backup/{name}")
+async def vds_backup_del(name: str, a=Depends(need("owner"))):
+    f = backups.path(name)
+    if f:
+        f.unlink()
+    act(a, "backup_delete", name)
+    return {"ok": True}
+
+
+class AutoBackupIn(BaseModel):
+    enabled: bool
+
+
+@api.post("/vds/auto-backup")
+async def vds_auto_backup(b: AutoBackupIn, a=Depends(need("owner"))):
+    db.set_setting("auto_backup", b.enabled)
+    act(a, "backup_auto", str(b.enabled))
+    return {"ok": True}
 
 
 # ======================================================================= админы и журнал
@@ -1040,16 +1212,17 @@ async def sessions(a=Depends(need("support"))):
 app.include_router(api)
 
 
-@app.get(config.PANEL_PATH)
-async def panel_redirect(request: Request):
-    if not ip_allowed(client_ip(request)):
-        raise HTTPException(404)
-    return RedirectResponse(config.PANEL_PATH + "/", status_code=302)
+if config.PANEL_PATH:
+    @app.get(config.PANEL_PATH)
+    async def panel_redirect(request: Request):
+        if not ip_allowed(client_ip(request)):
+            raise HTTPException(404)
+        return RedirectResponse(config.PANEL_PATH + "/", status_code=302)
 
 
 @app.get(config.PANEL_PATH + "/")
 async def panel_index(request: Request):
-    if not ip_allowed(client_ip(request)):
+    if not ip_allowed(client_ip(request)) or not _is_panel(request.scope):
         raise HTTPException(404)
     return FileResponse(config.WEB_DIR / "index.html")
 
@@ -1059,6 +1232,29 @@ app.mount("/sub/_assets", StaticFiles(directory=config.WEB_DIR / "sub"), name="s
 app.include_router(sub.router)
 
 
-def handles(path: str) -> bool:
-    """Какие запросы обслуживает панель (остальное — сайт, кабинет, API приложения)."""
-    return path == config.PANEL_PATH or path.startswith(config.PANEL_PATH + "/") or path.startswith("/sub/")
+def _host(scope) -> str:
+    for k, v in scope.get("headers") or []:
+        if k == b"host":
+            return v.decode("latin-1").split(":")[0].lower()
+    return ""
+
+
+def _is_panel(scope) -> bool:
+    """Запрос к самой панели: её домен (srv-data-sync.pro) или — без своего домена — секретный путь на сайте."""
+    path = scope.get("path", "")
+    if config.PANEL_HOST:
+        return _host(scope) == config.PANEL_HOST and (
+            not config.PANEL_PATH or path == config.PANEL_PATH or path.startswith(config.PANEL_PATH + "/"))
+    return path == config.PANEL_PATH or path.startswith(config.PANEL_PATH + "/")
+
+
+def handles(scope) -> bool:
+    """Что обслуживает этот модуль: панель на её домене, подписки /sub/…, публикация релизов на api.layersync.online."""
+    path = scope.get("path", "")
+    if path.startswith("/sub/"):
+        return True
+    if path.startswith("/v1/releases/"):
+        return _host(scope) in (sc.API_URL.split("//")[-1], config.PANEL_HOST)
+    if config.PANEL_HOST and _host(scope) == config.PANEL_HOST:
+        return True                      # весь домен панели — только панель (остальное — пустой 404)
+    return _is_panel(scope)

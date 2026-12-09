@@ -1,5 +1,5 @@
 # Публикация APK на свой сервис обновлений BlackDemon из Windows PowerShell (без GitHub и gh).
-#   $env:BD_RELEASE_URL   = "https://blackdemon.online/<PANEL_PATH>/release-api"
+#   $env:BD_RELEASE_URL   = "https://api.layersync.online/v1/releases"
 #   $env:BD_RELEASE_TOKEN = "<RELEASE_TOKEN из .env сервера>"
 #   .\scripts\publish.ps1 -Apk .\BlackDemon-0.7.120b.apk -Name 0.7.120b -Code 120 -Notes "Что нового"
 #   (по умолчанию канал beta; -Channel stable — сразу всем; -Mandatory — обязательное обновление)

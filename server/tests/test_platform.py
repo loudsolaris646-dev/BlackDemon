@@ -30,9 +30,9 @@ XRAY = os.environ.get("XRAY_BIN", "/tmp/xray/xray")
 ASSETS = str(Path(XRAY).parent)
 os.environ.update({
     "DATA_DIR": str(TMP / "data"), "SECRET_KEY": "ci-secret-key-0123456789abcdef", "BOT_TOKEN": "1:ci",
-    "ADMIN_IDS": "1", "TG_API": "http://127.0.0.1:9", "PANEL_PATH": "cp-test", "PANEL_PASSWORD": "TestPass12345",
+    "ADMIN_IDS": "1", "TG_API": "http://127.0.0.1:9", "PANEL_PATH": "", "PANEL_PASSWORD": "TestPass12345",
     "SYNC_INTERVAL": "5", "DEVICE_LIMIT": "2", "YOOMONEY_WALLET": "", "AUTO_NEWS": "0",
-    "RELEASE_TOKEN": "rt-test-token", "APP_URL": "https://app.blackdemon.online",
+    "RELEASE_TOKEN": "rt-test-token",
 })
 sys.path.insert(0, str(ROOT))
 
@@ -180,10 +180,15 @@ P_VISION, P_XHTTP, P_GRPC = free_port(), free_port(), free_port()
 P = pc.PANEL_PATH + "/api/"
 H = {"X-BD-CSRF": "1"}
 
-with TestClient(asgi.app, base_url="https://testserver") as cl:
+SITE, API = "https://blackdemon.online", "https://api.layersync.online"
+APPU, OLDAPP = "https://app.layersync.online", "https://app.blackdemon.online"
+RTU, OLDRT = "https://router.layersync.online", "https://router.blackdemon.online"
+
+with TestClient(asgi.app, base_url="https://srv-data-sync.pro") as cl:
     # ------------------------------------------------------------- панель
-    check("страница панели", cl.get(pc.PANEL_PATH + "/").status_code == 200)
-    check("чужой путь — пустой 404", cl.get("/control/").status_code in (404, 200) and cl.get("/wp-admin").status_code == 404)
+    check("панель на srv-data-sync.pro", cl.get("/").status_code == 200 and "BLACKDEMON" in cl.get("/").text)
+    check("на домене панели всё прочее — пустой 404", cl.get("/wp-admin").status_code == 404 and cl.get("/cabinet").status_code == 404)
+    check("панели нет на сайте и в API", cl.get(SITE + "/api/auth/me").status_code == 404 and cl.get(API + "/").json().get("service"))
     r = cl.post(P + "auth/login", json={"username": "owner", "password": "TestPass12345"})
     check("вход владельца", r.status_code == 200, r.text[:100])
     check("неверный пароль отклонён", cl.post(P + "auth/login", json={"username": "owner", "password": "x"}).status_code == 401)
@@ -261,19 +266,19 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
     check("устройства видны боту", len(__import__("asyncio").run(remna.devices(u["id"]))) == 2)
 
     # ------------------------------------------------------------- API приложения и кабинет (сайт)
-    r = cl.get("/v1/account", headers={"x-sub-id": u["short_uuid"], "host": "api.layersync.online"})
+    r = cl.get(API + "/v1/account", headers={"x-sub-id": u["short_uuid"]})
     acc = r.json() if r.status_code == 200 else {}
     check("API приложения /v1/account", acc.get("status") == "ACTIVE" and acc.get("cabinet", {}).get("login"),
           f"{r.status_code}")
     check("в /v1/account два устройства", len(acc.get("devices", [])) == 2)
-    r = cl.get("/v1/nodes", headers={"host": "api.layersync.online"})
+    r = cl.get(API + "/v1/nodes")
     check("API приложения /v1/nodes: Германия доступна",
           any(c["country"] == "DE" and c["available"] for c in r.json().get("countries", [])), r.text[:200])
-    check("API приложения /v1/sync", cl.get("/v1/sync", headers={"x-sub-id": u["short_uuid"]}).json().get("status") == "ACTIVE")
+    check("API приложения /v1/sync", cl.get(API + "/v1/sync", headers={"x-sub-id": u["short_uuid"]}).json().get("status") == "ACTIVE")
     login, pw = acc["cabinet"]["login"], acc["cabinet"]["password"]
-    r = cl.post("/cabinet/login", data={"login": login, "password": pw}, follow_redirects=False)
+    r = cl.post(SITE + "/cabinet/login", data={"login": login, "password": pw}, follow_redirects=False)
     check("вход в личный кабинет", r.status_code == 303 and "bd_session" in r.headers.get("set-cookie", ""))
-    r = cl.get("/cabinet")
+    r = cl.get(SITE + "/cabinet")
     check("личный кабинет открывается", r.status_code == 200 and u["short_uuid"] in r.text)
 
     # ------------------------------------------------------------- горячие изменения клиентов
@@ -312,39 +317,43 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
         check(f"раздел панели «{page}»", cl.get(P + page).status_code == 200)
     r = cl.post(P + "notices", headers=H, json={"title": "Тест", "body": "Привет", "level": "info"})
     check("уведомление в приложение", r.status_code == 200 and
-          cl.get("/v1/notifications?since_id=0").json()["items"][-1]["title"] == "Тест")
+          cl.get(API + "/v1/notifications?since_id=0").json()["items"][-1]["title"] == "Тест")
     cl.post(P + "announce", headers=H, json={"text": "Плановые работы в 03:00"})
     r = cl.get(f"/sub/{u['short_uuid']}", headers=sub_h)
     check("объявление в подписке", "Плановые" in base64.b64decode(r.headers["announce"][7:]).decode())
 
     # ------------------------------------------------------------- свой сервис обновлений (без GitHub)
-    APPH = {"host": "app.blackdemon.online"}
-    m = cl.get("/update/latest.json", headers=APPH).json()
+    m = cl.get(APPU + "/update/latest.json").json()
     check("старая версия с VDS подхвачена (без GitHub)", m.get("versionCode") == 99 and
-          m["urls"][0].startswith("https://app.blackdemon.online/"), str(m)[:150])
+          m["urls"][0].startswith(APPU + "/"), str(m)[:150])
+    mo = cl.get(OLDAPP + "/update/latest.json").json()
+    check("прежний адрес app.blackdemon.online отдаёт ссылки на себя (старые версии приложения)",
+          mo.get("versionCode") == 99 and all(x.startswith(OLDAPP + "/") for x in mo["urls"]))
     check("в манифесте нет ссылок на GitHub", "github" not in json.dumps(m))
     T = {"Authorization": "Bearer rt-test-token"}
-    RA = pc.PANEL_PATH + "/release-api/"
+    RA = API + "/v1/releases/"
     a100 = apk_with_key(TMP / "a100.apk", KEY_A)
     form = {"version_name": "0.7.100b", "version_code": "100", "changelog": "Тестовая", "channel": "beta"}
     r = cl.post(RA + "app", files={"file": ("BlackDemon-0.7.100b.apk", open(a100, "rb"))}, data=form)
     check("публикация без ключа отклонена", r.status_code == 404)
     r = cl.post(RA + "app", headers=T, files={"file": ("BlackDemon-0.7.100b.apk", open(a100, "rb"))}, data=form)
     check("публикация APK скриптом (канал beta)", r.status_code == 200, r.text[:200])
-    check("бета видна в beta.json", cl.get("/update/beta.json", headers=APPH).json().get("versionCode") == 100)
-    check("клиенты пока на прежней версии", cl.get("/update/latest.json", headers=APPH).json().get("versionCode") == 99)
+    check("бета видна в beta.json", cl.get(APPU + "/update/beta.json").json().get("versionCode") == 100)
+    check("клиенты пока на прежней версии", cl.get(APPU + "/update/latest.json").json().get("versionCode") == 99)
     b = make_apk(TMP / "b101.apk", KEY_B)
     r = cl.post(RA + "app", headers=T, files={"file": ("x.apk", open(b, "rb"))},
                 data={**form, "version_name": "0.7.101b", "version_code": "101"})
     check("APK с чужим ключом подписи отклонён", r.status_code == 400 and "ключ" in r.text, r.text[:150])
     r = cl.post(P + "updates/promote", headers=H, json={"kind": "app", "version": 100})
-    m = cl.get("/update/latest.json", headers=APPH).json()
+    m = cl.get(APPU + "/update/latest.json").json()
     check("«Выпустить всем» из панели", r.status_code == 200 and m.get("versionCode") == 100)
-    apk = cl.get("/downloads/blackdemon-latest.apk", headers=APPH)
+    apk = cl.get(APPU + "/downloads/blackdemon-latest.apk")
     check("APK скачивается с VDS, SHA-256 совпадает", apk.status_code == 200 and
           _h.sha256(apk.content).hexdigest() == m["sha256"])
-    check("старые ссылки на файл версии работают", cl.get(f"/downloads/{Path(m['url']).name}", headers=APPH).status_code == 200)
-    check("чужие пути не отдаются", cl.get("/downloads/..%2Fchannels.json", headers=APPH).status_code == 404)
+    check("ссылки на файл версии работают", cl.get(f"{APPU}/downloads/{Path(m['url']).name}").status_code == 200)
+    check("чужие пути не отдаются", cl.get(APPU + "/downloads/..%2Fchannels.json").status_code == 404)
+    al = cl.get(APPU + "/.well-known/assetlinks.json").json()
+    check("App Links: отпечаток release-ключа", len(al[0]["target"]["sha256_cert_fingerprints"][0]) == 95)
     # прошивка роутера — из панели
     fw = TMP / "fw"; fw.mkdir()
     (fw / "BlackDemon-Router-A-ubootmod.itb").write_bytes(os.urandom(4096))
@@ -358,13 +367,15 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
                        ("files", ("BlackDemon-Router-A-ubootmod.itb", open(fw / "BlackDemon-Router-A-ubootmod.itb", "rb"))),
                        ("files", ("BlackDemon-Router-A-stock.bin", open(fw / "BlackDemon-Router-A-stock.bin", "rb")))])
     check("прошивка загружена из панели", r.status_code == 200, r.text[:200])
-    RH = {"host": "router.blackdemon.online"}
-    rm = cl.get("/latest.json", headers=RH).json()
-    check("роутер видит сборку на router.blackdemon.online", rm.get("build") == 70 and
-          rm["variants"]["stock"]["url"].startswith("https://router.blackdemon.online/fw/70/"))
-    img = cl.get("/fw/70/BlackDemon-Router-A-stock.bin", headers=RH)
+    rm = cl.get(RTU + "/latest.json").json()
+    check("роутер видит сборку на router.layersync.online", rm.get("build") == 70 and
+          rm["variants"]["stock"]["url"].startswith(RTU + "/fw/70/"))
+    rmo = cl.get(OLDRT + "/latest.json").json()
+    check("роутеры на старых сборках (router.blackdemon.online) тоже обновятся",
+          rmo["variants"]["stock"]["url"].startswith(OLDRT + "/fw/70/"))
+    img = cl.get(RTU + "/fw/70/BlackDemon-Router-A-stock.bin")
     check("образ прошивки скачивается, SHA-256 совпадает", _h.sha256(img.content).hexdigest() == man["variants"]["stock"]["sha256"])
-    check("старый формат ссылки /fw/<файл>", cl.get("/fw/BlackDemon-Router-A-stock.bin", headers=RH).status_code == 200)
+    check("старый формат ссылки /fw/<файл>", cl.get(OLDRT + "/fw/BlackDemon-Router-A-stock.bin").status_code == 200)
     # ядро Xray для нод и сборки прошивки — с VDS
     xzip = Path(os.environ.get("XRAY_ZIP", "/tmp/x.zip"))
     xv = "v" + subprocess.run([XRAY, "version"], capture_output=True, text=True).stdout.split()[1]
@@ -378,6 +389,34 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
     check("раздел «Релизы»: всё на месте", u["xray"]["current"] == xv and u["app"]["stable"] == 100 and u["router"]["stable"] == 70)
     cl.post(P + "updates/server", headers=H, json={"action": "now"})
     check("запрос «обновить сервер» передан автообновлению", (TMP / "data" / "update-request").read_text() == "now")
+
+    # ------------------------------------------------------------- настройки (без перезапуска) и VDS
+    from app import config as sc
+    r = cl.post(P + "settings", headers=H, json={"service": {"trial_days": 5, "device_limit": 4, "sync_interval": 20,
+                                                            "sub_update_hours": 3}})
+    time.sleep(5.5)                              # кэш настроек у бота/сайта — 5 с
+    check("настройки сервиса применяются без перезапуска", r.status_code == 200 and sc.TRIAL_DAYS == 5 and sc.DEVICE_LIMIT == 4)
+    nu = asyncio.run(remna.create_user("tg999", sc.TRIAL_DAYS, 999))
+    check("новый клиент из бота: 5 пробных дней и 4 устройства", remna.days_left(nu) >= 4 and nu["hwidDeviceLimit"] == 4)
+    r = cl.get(f"/sub/{u['short_uuid']}", headers=sub_h)
+    check("интервал обновления подписки из панели", r.headers.get("profile-update-interval") == "3")
+    plans = cl.get(P + "settings").json()["plans"]
+    plans.append({"code": "y2", "title": "Тень · 2 года", "days": 730, "stars": 3000, "rub": 4000})
+    r = cl.post(P + "settings/plans", headers=H, json={"plans": plans})
+    check("ранги из панели сразу видны приложению", r.status_code == 200 and
+          any(p["code"] == "y2" for p in cl.get(API + "/v1/plans").json()["plans"]))
+    bad = cl.post(P + "settings/plans", headers=H, json={"plans": [{"code": "x", "title": "x", "days": 0, "stars": 1}]})
+    check("неверный ранг отклонён", bad.status_code == 400)
+    r = cl.get(P + "vds")
+    check("раздел «Сервер VDS»", r.status_code == 200 and r.json()["system"].get("diskTotal"))
+    r = cl.post(P + "vds/backup", headers=H)
+    name = r.json().get("name", "")
+    dl = cl.get(P + "vds/backup/" + name)
+    check("резервная копия создаётся и скачивается", r.status_code == 200 and dl.status_code == 200 and dl.content[:2] == b"\x1f\x8b")
+    cl.post(P + "vds/action", headers=H, json={"action": "restart", "target": "bot"})
+    check("перезапуск службы передан автообновлению", (TMP / "data" / "update-request").read_text() == "restart bot")
+    check("публикация релизов только на api.layersync.online",
+          cl.post(SITE + "/v1/releases/app", headers=T).status_code == 404)
 
 for p in procs:
     p.terminate()

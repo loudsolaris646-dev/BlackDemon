@@ -1,8 +1,9 @@
 #!/bin/sh
-# BlackDemon: обновления только со своего сервера router.blackdemon.online.
+# BlackDemon: обновления только со своего сервера router.layersync.online.
 # Пакеты OpenWrt — через наш домен (прокси), сервер «Attended Sysupgrade» OpenWrt не используется.
 for f in /etc/apk/repositories.d/distfeeds.list /etc/apk/repositories /etc/opkg/distfeeds.conf; do
-	[ -f "$f" ] && sed -i 's|https\?://downloads\.openwrt\.org|https://router.blackdemon.online/openwrt|g' "$f"
+	[ -f "$f" ] && sed -i -e 's|https\?://downloads\.openwrt\.org|https://router.layersync.online/openwrt|g' \
+		-e 's|https://router\.blackdemon\.online/openwrt|https://router.layersync.online/openwrt|g' "$f"
 done
 rm -f /etc/config/attendedsysupgrade
 # автообновление прошивки включено по умолчанию (один раз — и для роутеров, обновлённых со старых сборок)

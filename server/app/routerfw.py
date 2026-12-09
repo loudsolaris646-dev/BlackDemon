@@ -1,4 +1,4 @@
-"""Сервер обновлений прошивки BlackDemon Router: router.blackdemon.online.
+"""Сервер обновлений прошивки BlackDemon Router: router.layersync.online (и прежний router.blackdemon.online).
 
 Роутеры не ходят ни на GitHub, ни на sysupgrade.openwrt.org — только на наш VDS.
 Сборки хранит сервис обновлений (app/releases.py): загружаются из панели («Релизы») или скриптом
@@ -13,23 +13,28 @@ import logging
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
-from . import releases
+from . import config, releases
 
 log = logging.getLogger("blackdemon.routerfw")
 URL = releases.ROUTER_URL
 
 
-def manifest() -> dict | None:
-    return releases.router_manifest("stable")
+def _base(req: Request) -> str | None:
+    h = (req.headers.get("host") or "").split(":")[0].lower()
+    return f"https://{h}" if h in config.ROUTER_HOSTS else None
+
+
+def manifest(req: Request | None = None) -> dict | None:
+    return releases.router_manifest("stable", _base(req) if req else None)
 
 
 async def latest(req: Request):
-    m = manifest()
+    m = manifest(req)
     return JSONResponse(m, headers={"Cache-Control": "no-cache"}) if m else JSONResponse({"error": "no build yet"}, status_code=404)
 
 
 async def latest_beta(req: Request):
-    m = releases.router_manifest("beta")
+    m = releases.router_manifest("beta", _base(req))
     return JSONResponse(m, headers={"Cache-Control": "no-cache"}) if m else JSONResponse({"error": "no build yet"}, status_code=404)
 
 
@@ -41,7 +46,7 @@ async def firmware(req: Request):
 
 
 async def page(req: Request) -> HTMLResponse:
-    m = manifest() or {}
+    m = manifest(req) or {}
     rows = "".join(
         f'<div class="row"><span class="k">{k}</span><span class="v"><a href="{v.get("url") or URL + "/fw/" + v["file"]}">{v["file"]}</a>'
         f'<br><small style="color:var(--mut)">SHA-256 {v["sha256"]}</small></span></div>'

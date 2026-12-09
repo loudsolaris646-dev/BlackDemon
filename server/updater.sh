@@ -4,7 +4,7 @@
 #     (настраивается один раз: server/selfhost-git.sh);
 #   • хук репозитория сразу просит обновиться (файл data/update-request), иначе — проверка раз в UPDATE_INTERVAL;
 #   • сборка не удалась — продолжает работать прежняя версия, админу приходит предупреждение;
-#   • из панели («Релизы» → «Сервер»): «обновить сейчас» и «откатить» на прошлую версию;
+#   • из панели («Сервер VDS»): обновить сейчас, откатить, перезапустить службу, очистить Docker;
 #   • состояние — в data/updater.json (панель его показывает).
 set -u
 BR="${UPDATE_BRANCH:-platform}"
@@ -27,12 +27,17 @@ notify() {
     "${TG_API:-https://api.telegram.org}/bot${TOK}/sendMessage" >/dev/null 2>&1 || true
 }
 
+LAST_RES=ok; LAST_NOTE=""
 status() {  # $1 ok|error, $2 текст
+  LAST_RES="$1"; LAST_NOTE="$2"
   H=$(git rev-parse --short HEAD 2>/dev/null); M=$(git log -1 --format=%s 2>/dev/null | tr -d '"\\')
   P=$(cat "$REPO/server/data/updater.prev" 2>/dev/null)
   LOG=$(git log -8 --format='%h|%ci|%s' 2>/dev/null | tr -d '"\\' | awk 'BEGIN{printf "["} NR>1{printf ","} {split($0,a,"|"); printf "{\"commit\":\"%s\",\"date\":\"%s\",\"message\":\"%s\"}", a[1], a[2], a[3]} END{printf "]"}')
-  printf '{"branch":"%s","commit":"%s","message":"%s","previous":"%s","result":"%s","note":"%s","at":%s,"remote":"%s","history":%s}\n' \
-    "$BR" "$H" "$M" "$P" "$1" "$(printf '%s' "$2" | tr -d '"\\')" "$(date +%s)" "$(git remote get-url origin 2>/dev/null)" "$LOG" > "$STATUS.tmp" \
+  SVC=$(docker ps -a --filter "label=com.docker.compose.project=${COMPOSE_PROJECT:-blackdemon}" \
+        --format '{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}' 2>/dev/null | tr -d '"\\' \
+        | awk 'BEGIN{printf "["} NR>1{printf ","} {split($0,a,"|"); printf "{\"name\":\"%s\",\"state\":\"%s\",\"status\":\"%s\"}", a[1], a[2], a[3]} END{printf "]"}')
+  printf '{"branch":"%s","commit":"%s","message":"%s","previous":"%s","result":"%s","note":"%s","at":%s,"remote":"%s","history":%s,"services":%s}\n' \
+    "$BR" "$H" "$M" "$P" "$1" "$(printf '%s' "$2" | tr -d '"\\')" "$(date +%s)" "$(git remote get-url origin 2>/dev/null)" "$LOG" "${SVC:-[]}" > "$STATUS.tmp" \
     && mv "$STATUS.tmp" "$STATUS"
 }
 
@@ -67,6 +72,11 @@ while true; do
                   deploy "$2" "откат на $2"
                 fi ;;
       now) last=0 ;;
+      restart) case "${2:-}" in web|bot|mtproxy|caddy)
+                 (cd server && docker compose restart "$2" >/dev/null 2>&1) && status ok "перезапущено: $2" || status error "не удалось перезапустить $2" ;;
+               esac ;;
+      prune) docker image prune -af --filter "until=72h" >/dev/null 2>&1; docker builder prune -af >/dev/null 2>&1
+             status ok "Docker очищен: $(df -h "$REPO" | awk 'NR==2{print $4}') свободно" ;;
     esac
   fi
   if [ $((now - last)) -ge "$INT" ]; then
@@ -80,5 +90,7 @@ while true; do
       status error "не удалось получить ветку $BR из $(git remote get-url origin 2>/dev/null)"
     fi
   fi
+  # раз в минуту — свежее состояние служб для панели
+  [ $((now % 60)) -lt 10 ] && status "$LAST_RES" "$LAST_NOTE"
   sleep 10
 done
