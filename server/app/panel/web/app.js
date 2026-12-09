@@ -136,7 +136,7 @@ function nodeCard(n) {
   const up = s.uptime ? Math.floor(s.uptime / 86400) + ' дн.' : '';
   const sp = (n.traffic14 || []).length ? `<div class="spark" title="трафик за 14 дней">${(() => { const mx = Math.max(1, ...n.traffic14); return n.traffic14.map(b => `<i style="height:${Math.max(4, b / mx * 100)}%"></i>`).join(''); })()}</div>` : '';
   return `<div class="card node"><div class="hd"><h3>${flag(n.country)} ${esc(n.name)} ${n.wl ? '<span class="pill">WL</span>' : ''}</h3>${st}</div>
-   <div class="row mut"><span class="mono">${esc(n.address)}</span><span class="sp"></span><span>${n.ping_ms != null ? n.ping_ms + ' мс' : '—'}</span>·<span>👤 ${n.users_online}</span></div>
+   <div class="row mut"><span class="mono">${esc(n.address)}</span>${n.camouflage ? ` <span class="pill ${n.camo_status === 'ok' ? 'ok' : 'warn'}" title="маскировка: ${esc(n.camo_status || '')}">🎭 свой сайт</span>` : ''}<span class="sp"></span><span>${n.ping_ms != null ? n.ping_ms + ' мс' : '—'}</span>·<span>👤 ${n.users_online}</span></div>
    <div class="row mut" style="font-size:12px"><span>Трафик ${bytes(n.used_bytes)}${n.traffic_limit ? ' / ' + bytes(n.traffic_limit) : ''}</span><span class="sp"></span>
    <span>${s.load ? 'LA ' + s.load[0].toFixed(2) : ''} ${s.memTotal ? '· RAM ' + Math.round((1 - s.memAvailable / s.memTotal) * 100) + '%' : ''} · Xray ${esc(n.xray_version || '—')}</span></div>
    ${n.traffic_limit ? `<div class="bar"><i style="width:${lim}%"></i></div>` : ''}
@@ -257,7 +257,7 @@ VIEWS.nodes = async () => {
       ${n.installed ? `<select class="btn sm" data-node="${n.id}" style="width:auto"><option value="">Действия…</option>
         <option value="xray-restart">Перезапуск Xray</option><option value="xraylog">Логи Xray</option><option value="status">Состояние сервера</option>
         <option value="logs">Логи агента</option><option value="xray-update">Обновить Xray + geo</option><option value="agent-update">Обновить агент</option>
-        <option value="speedtest">Тест скорости</option><option value="reinstall">Переустановить</option><option value="reboot">Перезагрузить сервер</option></select>` : ''}
+        <option value="camo">🎭 Маскировка под свой сайт</option><option value="speedtest">Тест скорости</option><option value="reinstall">Переустановить</option><option value="reboot">Перезагрузить сервер</option></select>` : ''}
     </div>` : ''}</div>`).join('') || '<p class="mut">Нод нет. Добавь новую или перенеси из Remnawave (раздел «Переезд»).</p>'}</div>`;
 };
 document.addEventListener('change', e => {
@@ -267,11 +267,37 @@ document.addEventListener('change', e => {
   run(async () => {
     if (x === 'xraylog') { const r = await api('GET', `nodes/${id}/xray-logs`); return modal(`<h2>Логи Xray</h2><pre class="log">${esc(r.lines.join('\n'))}</pre>`); }
     if (x === 'reinstall') return ACTIONS.install({id});
+    if (x === 'camo') return ACTIONS.camo({id});
     if (x === 'reboot' && !confirm('Перезагрузить сервер?')) return;
     const r = await api('POST', `nodes/${id}/action`, {action: x});
     if (r.job) watchJob(r.job, x); else toast('Готово');
   });
 });
+ACTIONS.camo = async d => {
+  const c = await api('GET', `nodes/${d.id}/camouflage`);
+  const frame = h => `<iframe sandbox="" style="width:100%;height:320px;border:1px solid var(--line,#333);border-radius:10px;background:#fff" srcdoc="${esc(h)}"></iframe>`;
+  modal(`<h2>🎭 Маскировка под свой сайт</h2>
+    <p class="mut" style="font-size:13px">Посторонний, открывший ноду (сканер, ТСПУ, браузер), увидит настоящий сайт <b class="mono">https://${esc(c.domain)}</b>
+    с сертификатом Let's Encrypt, а не чужой сайт-донор. Reality отдаёт этот сайт всем, кто не клиент; SNI клиентов = домен ноды.
+    Нужно: A-запись <span class="mono">${esc(c.domain)}</span> → IP ноды (без прокси Cloudflare) и открытый порт 80.</p>
+    ${c.domain_ok ? '' : '<p class="err">Адрес ноды — IP. Укажите домен в «Изменить» → «Адрес для клиентов».</p>'}
+    <p>Сейчас: ${c.enabled ? `<span class="pill ${c.status === 'ok' ? 'ok' : 'warn'}">включена</span> ${esc(c.status || '')} · с ${dt(c.since)}` : '<span class="pill">выключена</span>'}</p>
+    <form id="cf"><label>Сайт<select name="template">${Object.entries(c.templates).map(([k, v]) => `<option value="${k}" ${k === c.template ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    <label id="chtml" style="display:none">Свой HTML (index.html)<textarea name="html" rows="8" class="mono">${esc(c.html)}</textarea></label>
+    <label>E-mail для Let's Encrypt (пусто — из настроек сервера)<input name="email" type="email"></label>
+    <div id="cprev">${frame(c.preview)}</div>
+    <div class="row" style="margin-top:10px"><button class="btn primary">${c.enabled ? 'Обновить сайт' : 'Включить маскировку'}</button>
+    ${c.enabled ? '<button type="button" class="btn danger" id="coff">Выключить</button>' : ''}</div></form>`);
+  const f = $('#cf'), tpl = f.template, ht = f.html;
+  const prev = () => run(async () => { $('#chtml').style.display = tpl.value === 'custom' ? '' : 'none';
+    const r = await api('POST', `nodes/${d.id}/camouflage/preview`, {template: tpl.value, html: ht.value}); $('#cprev').innerHTML = frame(r.html); });
+  tpl.onchange = prev; ht.onchange = prev; $('#chtml').style.display = tpl.value === 'custom' ? '' : 'none';
+  f.onsubmit = e => { e.preventDefault(); run(async () => {
+    const r = await api('POST', `nodes/${d.id}/camouflage`, {enabled: true, template: tpl.value, html: ht.value, email: f.email.value});
+    closeModal(); watchJob(r.job, 'маскировка'); }); };
+  const off = $('#coff'); if (off) off.onclick = () => confirm('Выключить маскировку? Reality вернётся к сайту-донору из профиля.') && run(async () => {
+    await api('POST', `nodes/${d.id}/camouflage`, {enabled: false}); closeModal(); toast('Маскировка выключена'); VIEWS.nodes(); });
+};
 ACTIONS.nAct = async d => { await api('POST', `nodes/${d.id}/action`, {action: d.x}); VIEWS.nodes(); };
 ACTIONS.nodeEdit = async d => {
   const nd = d.id ? {} : ((await api('GET', 'settings').catch(() => ({}))).node_defaults || {});

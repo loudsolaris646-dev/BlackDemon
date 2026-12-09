@@ -36,6 +36,11 @@ jobs:
           grep -E '^[A-Z_]+=' server/.env.example > /tmp/caddy.env
           docker run --rm --env-file /tmp/caddy.env -v "$PWD/server/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: nginx и домен ноды для проверки маскировки
+        run: |
+          command -v nginx >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq nginx; }
+          sudo systemctl stop nginx 2>/dev/null || true
+          echo "127.0.0.1 node.test" | sudo tee -a /etc/hosts
       - name: Сквозной тест
         working-directory: server
         env:

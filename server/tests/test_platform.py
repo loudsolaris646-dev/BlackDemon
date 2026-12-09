@@ -10,6 +10,7 @@
   7. Сайт: API приложения (/v1/account, /v1/nodes, /v1/sync), личный кабинет, адаптер для бота.
   8. Свой сервис обновлений (без GitHub): APK (подпись, бета → всем, чужой ключ отклоняется), прошивка роутера,
      ядро Xray для нод и сборки прошивки, перенос старой версии, запрос обновления сервера.
+  9. Маскировка ноды под свой сайт: nginx + Reality → свой сайт, SNI = домен ноды, посторонние видят сайт.
 """
 import base64
 import http.client
@@ -410,6 +411,100 @@ with TestClient(asgi.app, base_url="https://srv-data-sync.pro") as cl:
     check("перезапуск службы передан автообновлению", (TMP / "data" / "update-request").read_text() == "restart bot")
     check("публикация релизов только на api.layersync.online",
           cl.post(SITE + "/v1/releases/app", headers=T).status_code == 404)
+
+
+    # ------------------------------------------------------------- маскировка ноды под свой сайт (self-steal)
+    from app.panel import camo
+    NGINX = shutil.which("nginx") or "/usr/sbin/nginx"
+    try:
+        resolves = socket.gethostbyname("node.test") == "127.0.0.1"
+    except OSError:
+        resolves = False
+    if not (os.path.exists(NGINX) and resolves):
+        check("маскировка: в CI есть nginx и node.test → 127.0.0.1", not os.environ.get("CI"), f"{NGINX} {resolves}")
+    else:
+        nd = db.one("SELECT * FROM nodes")
+        nid = nd["id"]
+        db.ex("UPDATE nodes SET address='node.test' WHERE id=?", (nid,))
+        site = TMP / "site"; site.mkdir()
+        for name, data in camo.site_files({**nd, "address": "node.test"}, "cloud").items():
+            (site / name).write_bytes(data)
+        crt, key = TMP / "site.crt", TMP / "site.key"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                        "-days", "2", "-subj", "/CN=node.test", "-addext", "subjectAltName=DNS:node.test",
+                        "-keyout", str(key), "-out", str(crt)], check=True, capture_output=True)
+        for d in ("ngtmp", "nglogs"):
+            (TMP / d).mkdir()
+        conf = camo.nginx_conf("node.test", True, str(crt), str(key), webroot=str(site), http_port=free_port())
+        conf = conf.replace("    listen [::]:", "    # listen [::]:")           # в контейнере CI IPv6 может не быть
+        main_conf = TMP / "nginx.conf"
+        main_conf.write_text(f"""pid {TMP}/nginx.pid; error_log {TMP}/nglogs/error.log;
+events {{}}
+http {{ include /etc/nginx/mime.types; access_log off; client_body_temp_path {TMP}/ngtmp/b; proxy_temp_path {TMP}/ngtmp/p;
+fastcgi_temp_path {TMP}/ngtmp/f; uwsgi_temp_path {TMP}/ngtmp/u; scgi_temp_path {TMP}/ngtmp/s;
+{conf} }}
+""")
+        t = subprocess.run([NGINX, "-t", "-p", str(TMP), "-e", f"{TMP}/nglogs/error.log", "-c", str(main_conf)],
+                           capture_output=True, text=True)
+        check("конфиг nginx сайта ноды принят (nginx -t)", t.returncode == 0, t.stderr[-300:])
+        ng = subprocess.Popen([NGINX, "-p", str(TMP), "-e", f"{TMP}/nglogs/error.log", "-c", str(main_conf),
+                               "-g", "daemon off;"])
+        procs.append(ng)
+        time.sleep(1)
+
+        def probe(port: int, sni: str = "node.test") -> str:
+            r = subprocess.run(["curl", "-sk", "--max-time", "8", "--resolve", f"{sni}:{port}:127.0.0.1",
+                                f"https://{sni}:{port}/"], capture_output=True, text=True)
+            return r.stdout
+
+        check("сайт ноды работает на 127.0.0.1:9443", "Ваши файлы" in probe(camo.CAMO_PORT))
+        r = cl.get(P + f"nodes/{nid}/camouflage")
+        check("панель: предпросмотр сайта ноды", r.status_code == 200 and r.json()["domain_ok"] and "<html" in r.json()["preview"])
+        r = cl.post(P + f"nodes/{nid}/camouflage/preview", headers=H, json={"template": "status"})
+        check("панель: другой шаблон сайта", "edge node node.test" in r.json().get("html", ""))
+        r = cl.post(P + f"nodes/{nid}/camouflage", headers=H, json={"template": "nope"})
+        check("неизвестный шаблон отклонён", r.status_code == 400)
+        # установка nginx/certbot идёт по SSH — в CI сайт уже поднят выше, включаем как после успешного задания
+        db.ex("UPDATE nodes SET camouflage=1, camo_since=?, camo_template='cloud', camo_status='ok' WHERE id=?",
+              (int(time.time()), nid))
+        cl.post(P + "sync", headers=H)
+        time.sleep(2)
+        nd = db.one("SELECT * FROM nodes WHERE id=?", (nid,))
+        rs = [ib["streamSettings"]["realitySettings"] for ib in core.build_node_config(nd, core.active_users())["inbounds"]
+              if (ib.get("streamSettings") or {}).get("security") == "reality"]
+        check("Reality ведёт на свой сайт 127.0.0.1:9443",
+              rs and all((x.get("target") or x.get("dest")) == "127.0.0.1:9443" for x in rs), json.dumps(rs)[:300])
+        check("SNI ноды = её домен (+ старый на переходный период)",
+              all(x["serverNames"] == ["node.test", "dl.google.com"] for x in rs), str([x["serverNames"] for x in rs]))
+        eps_c = core.sub_endpoints(nd)
+        check("подписка отдаёт SNI = домен ноды", eps_c and all(e["sni"] == "node.test" for e in eps_c))
+        ub = db.one("SELECT * FROM users WHERE username='bob'")
+        nc = {"name": "DE", "address": "node.test"}
+        for ep in eps_c:
+            check(f"маскировка: VLESS {ep['label']} с SNI домена работает",
+                  curl_via(tl.client_config([(nc, [ep])], ub["vless_uuid"], "mobile", {"block_ads": False}), "camo-" + ep["label"]))
+        old = [dict(ep, sni="dl.google.com") for ep in eps_c[:1]]
+        check("старые настройки клиента (SNI донора) пока работают",
+              curl_via(tl.client_config([(nc, old)], ub["vless_uuid"], "mobile", {"block_ads": False}), "camo-old"))
+        check("посторонний на :Vision видит сайт ноды", "Ваши файлы" in probe(P_VISION))
+        check("посторонний на :XHTTP видит сайт ноды", "Ваши файлы" in probe(P_XHTTP))
+        r = subprocess.run(["sh", "-c", f"echo | openssl s_client -connect 127.0.0.1:{P_VISION} -servername node.test 2>/dev/null"
+                                         " | openssl x509 -noout -subject"], capture_output=True, text=True)
+        check("сертификат на порту ноды — её собственный (CN=node.test)", "node.test" in r.stdout, r.stdout.strip())
+        db.ex("UPDATE nodes SET camo_since=? WHERE id=?", (int(time.time()) - 4 * 86400, nid))
+        nd = db.one("SELECT * FROM nodes WHERE id=?", (nid,))
+        check("после переходного периода — только домен ноды",
+              all(e["sni"] == "node.test" for e in core.sub_endpoints(nd)) and
+              all(ib["streamSettings"]["realitySettings"]["serverNames"] == ["node.test"]
+                  for ib in core.node_inbounds(nd) if (ib.get("streamSettings") or {}).get("security") == "reality"))
+        r = cl.post(P + f"nodes/{nid}/camouflage", headers=H, json={"enabled": False})
+        nd = db.one("SELECT * FROM nodes WHERE id=?", (nid,))
+        check("маскировку можно выключить", r.status_code == 200 and not nd["camouflage"] and
+              all(e["sni"] == "dl.google.com" for e in core.sub_endpoints(nd)))
+        r = cl.put(P + f"nodes/{nid}", headers=H, json={"name": "Германия", "country": "DE", "address": "127.0.0.1",
+                                                       "host": "127.0.0.1", "agent_port": AGENT_PORT, "profile_id": pid})
+        check("нода с IP-адресом: маскировка недоступна (нужен домен)",
+              cl.post(P + f"nodes/{nid}/camouflage", headers=H, json={}).status_code == 400)
 
 for p in procs:
     p.terminate()

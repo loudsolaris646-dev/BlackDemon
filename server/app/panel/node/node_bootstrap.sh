@@ -39,6 +39,52 @@ if [ "$MODE" = xray-update ]; then
   log "OK: Xray обновлён"; exit 0
 fi
 
+if [ "$MODE" = camouflage ]; then
+  # Сайт ноды на её домене + сертификат Let's Encrypt. nginx: :80 (сайт, ACME) и 127.0.0.1:9443 (TLS — цель Reality)
+  : "${DOMAIN:?нужен DOMAIN}"
+  : "${ACME_EMAIL:=}"
+  : "${CAMO_SELFSIGNED:=0}"      # только для тестов: самоподписанный сертификат вместо Let's Encrypt
+  C="$D/camo"; W=/var/www/bd-site
+  [ -s "$C/index.html" ] && [ -s "$C/nginx-http.conf" ] || { echo "[bd] нет файлов сайта в $C"; exit 1; }
+  log "1/4 nginx и certbot"
+  apt-get update -y -qq
+  apt-get install -y -qq nginx certbot openssl >/dev/null
+  log "2/4 сайт $DOMAIN"
+  mkdir -p "$W/.well-known/acme-challenge"
+  find "$W" -maxdepth 1 -type f -delete
+  for f in index.html 404.html favicon.svg robots.txt; do [ -f "$C/$f" ] && install -m 644 "$C/$f" "$W/$f"; done
+  rm -f /etc/nginx/sites-enabled/default
+  install -m 644 "$C/nginx-http.conf" /etc/nginx/conf.d/bd-site.conf
+  nginx -t -q && systemctl enable nginx >/dev/null 2>&1 && systemctl restart nginx
+  command -v ufw >/dev/null && ufw allow 80/tcp >/dev/null 2>&1 || true
+  log "3/4 сертификат"
+  if [ "$CAMO_SELFSIGNED" = 1 ]; then
+    L="/etc/letsencrypt/live/$DOMAIN"; mkdir -p "$L"
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=$DOMAIN" \
+      -addext "subjectAltName=DNS:$DOMAIN" -keyout "$L/privkey.pem" -out "$L/fullchain.pem" 2>/dev/null
+  else
+    if [ -n "$ACME_EMAIL" ]; then M=(-m "$ACME_EMAIL"); else M=(--register-unsafely-without-email); fi
+    if ! certbot certonly --webroot -w "$W" -d "$DOMAIN" --non-interactive --agree-tos "${M[@]}" \
+         --keep-until-expiring --key-type ecdsa -q; then
+      echo "[bd] Let's Encrypt не выдал сертификат для $DOMAIN."
+      echo "[bd] Проверьте: A-запись $DOMAIN → IP этой ноды (без прокси Cloudflare), порт 80 открыт у хостера."
+      exit 3
+    fi
+    mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+    printf '#!/bin/sh\nsystemctl reload nginx\n' > /etc/letsencrypt/renewal-hooks/deploy/bd-nginx.sh
+    chmod 755 /etc/letsencrypt/renewal-hooks/deploy/bd-nginx.sh
+    systemctl enable --now certbot.timer >/dev/null 2>&1 || true
+  fi
+  log "4/4 TLS-сайт для Reality (127.0.0.1:9443)"
+  install -m 644 "$C/nginx-tls.conf" /etc/nginx/conf.d/bd-site.conf
+  nginx -t -q && systemctl reload nginx
+  sleep 1
+  if curl -sk --max-time 5 --resolve "$DOMAIN:9443:127.0.0.1" "https://$DOMAIN:9443/" | grep -qi '<html'; then
+    log "OK: сайт $DOMAIN отвечает по TLS"; exit 0
+  fi
+  echo "[bd] сайт не отвечает на 127.0.0.1:9443"; exit 4
+fi
+
 . /etc/os-release 2>/dev/null || true
 log "ОС: ${PRETTY_NAME:-unknown}"
 

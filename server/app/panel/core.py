@@ -161,7 +161,8 @@ def profile_cfg(profile_id: int | None) -> dict | None:
 def node_inbounds(node: dict, cfg: dict | None = None) -> list[dict]:
     cfg = cfg or profile_cfg(node["profile_id"]) or {}
     tags = jload(node["inbound_tags"], [])
-    return [ib for ib in cfg.get("inbounds", []) if not tags or ib.get("tag") in tags]
+    from . import camo
+    return [camo.apply_reality(node, ib) for ib in cfg.get("inbounds", []) if not tags or ib.get("tag") in tags]
 
 
 def active_users() -> list[dict]:

@@ -71,8 +71,19 @@ CREATE TABLE IF NOT EXISTS traffic_daily(
   PRIMARY KEY(day, node_id));
 """
 
+# новые колонки для уже работающих баз (обновление без пересоздания)
+MIGRATIONS = {
+    "nodes": {"camouflage": "INTEGER NOT NULL DEFAULT 0", "camo_template": "TEXT", "camo_html": "TEXT",
+              "camo_since": "INTEGER", "camo_status": "TEXT"},
+}
+
 with _lock:
     _conn.executescript(SCHEMA)
+    for _t, _cols in MIGRATIONS.items():
+        _have = {r[1] for r in _conn.execute(f"PRAGMA table_info({_t})")}
+        for _c, _decl in _cols.items():
+            if _c not in _have:
+                _conn.execute(f"ALTER TABLE {_t} ADD COLUMN {_c} {_decl}")
 
 
 def q(sql: str, args: tuple = ()) -> list[dict]:

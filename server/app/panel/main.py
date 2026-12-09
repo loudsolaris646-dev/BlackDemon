@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import config as sc, db as sdb, releases
-from . import backups, config, core, db, importer, installer, pki, security, sub, telegram
+from . import backups, camo, config, core, db, importer, installer, pki, security, sub, telegram
 from . import templates_lib as tl
 
 log = logging.getLogger("bd.panel")
@@ -238,6 +238,7 @@ def node_view(n: dict) -> dict:
     n["alive"] = bool(n["online"]) and (n["last_seen"] or 0) > time.time() - 3 * core.sync_interval() - 10
     n["wl"] = bool(config.WL_NODE_TAG) and config.WL_NODE_TAG.lower() in (n["name"] or "").lower()
     n.pop("host_key", None)
+    n["camo_custom"] = bool(n.pop("camo_html", None))
     return n
 
 
@@ -345,6 +346,9 @@ async def add_node(b: NodeIn, a=Depends(need("admin"))):
 @api.put("/nodes/{nid}")
 async def edit_node(nid: int, b: NodeIn, a=Depends(need("admin"))):
     f = _node_fields(b)
+    old = db.one("SELECT address, camouflage FROM nodes WHERE id=?", (nid,))
+    if old and old["camouflage"] and old["address"] != f["address"]:
+        f.update(camouflage=0, camo_status="домен изменён — включите маскировку заново")  # сертификат был на старый домен
     db.ex(f"UPDATE nodes SET {','.join(k + '=?' for k in f)}, config_hash=NULL WHERE id=?", (*f.values(), nid))
     core.mark_dirty()
     act(a, "node_edit", b.name)
@@ -407,6 +411,58 @@ async def node_action(nid: int, b: ActIn, a=Depends(need("admin"))):
     jid = installer.new_job(b.action, n["host"], a["username"])
     installer.spawn(installer.node_action(jid, nid, b.action))
     act(a, f"node_{b.action}", n["name"])
+    return {"job": jid}
+
+
+class CamoIn(BaseModel):
+    enabled: bool = True
+    template: str = "cloud"
+    html: str = Field("", max_length=200_000)
+    email: str = ""
+
+
+@api.get("/nodes/{nid}/camouflage")
+async def camo_get(nid: int, _a=Depends(need("admin"))):
+    n = db.one("SELECT * FROM nodes WHERE id=?", (nid,))
+    if not n:
+        raise HTTPException(404)
+    tpl = n["camo_template"] or "cloud"
+    return {"enabled": bool(n["camouflage"]), "template": tpl, "html": n["camo_html"] or "",
+            "status": n["camo_status"], "since": n["camo_since"], "domain": n["address"],
+            "templates": camo.TEMPLATES, "domain_ok": camo.is_domain(n["address"]),
+            "preview": camo.site_files(dict(n), tpl, n["camo_html"] or "")["index.html"].decode()}
+
+
+@api.post("/nodes/{nid}/camouflage/preview")
+async def camo_preview(nid: int, b: CamoIn, _a=Depends(need("admin"))):
+    n = db.one("SELECT * FROM nodes WHERE id=?", (nid,))
+    if not n:
+        raise HTTPException(404)
+    return {"html": camo.site_files(dict(n), b.template, b.html)["index.html"].decode()}
+
+
+@api.post("/nodes/{nid}/camouflage")
+async def camo_set(nid: int, b: CamoIn, a=Depends(need("admin"))):
+    n = db.one("SELECT * FROM nodes WHERE id=?", (nid,))
+    if not n:
+        raise HTTPException(404)
+    if b.template not in camo.TEMPLATES:
+        raise HTTPException(400, "Неизвестный шаблон")
+    if not b.enabled:
+        db.ex("UPDATE nodes SET camouflage=0, camo_status='выключена', config_hash=NULL WHERE id=?", (nid,))
+        core.mark_dirty()
+        act(a, "node_camo_off", n["name"])
+        return {"ok": True}
+    if not camo.is_domain(n["address"]):
+        raise HTTPException(400, "Адрес ноды — IP. Для маскировки нужен домен (A-запись на IP ноды): "
+                                 "укажите его в поле «Адрес для клиентов».")
+    if not n["installed"]:
+        raise HTTPException(400, "Сначала установите ноду")
+    db.ex("UPDATE nodes SET camo_template=?, camo_html=? WHERE id=?",
+          (b.template, b.html if b.template == "custom" else None, nid))
+    jid = installer.new_job("camouflage", n["address"], a["username"])
+    installer.spawn(installer.camouflage(jid, nid, b.email))
+    act(a, "node_camo_on", n["name"])
     return {"job": jid}
 
 

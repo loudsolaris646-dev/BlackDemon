@@ -206,6 +206,8 @@ async def install_node(jid: str, node_id: int, p: dict):
 
 def open_ports(node: dict) -> str:
     ports = {str(ib.get("port")) for ib in core.node_inbounds(node) if ib.get("port")}
+    if node.get("camouflage"):
+        ports.add("80")                      # сайт ноды и продление сертификата Let's Encrypt
     return ",".join(sorted(ports)) or "443"
 
 
@@ -255,6 +257,96 @@ async def node_action(jid: str, node_id: int, action: str):
             core.mark_dirty()
         jlog(jid, "✔ Готово" if ok else f"✖ код {rc}")
     except Exception as e:  # noqa: BLE001
+        jlog(jid, f"✖ Ошибка: {e}")
+    finally:
+        finish(jid, ok)
+
+
+# ---------------------------------------------------------------- маскировка под свой сайт
+async def camouflage(jid: str, node_id: int, email: str = ""):
+    """Сайт ноды + сертификат Let's Encrypt на её домен → Reality ведёт посторонних на этот сайт."""
+    import socket
+    import ssl as _ssl
+    from . import camo
+    node = db.one("SELECT * FROM nodes WHERE id=?", (node_id,))
+    domain = node["address"]
+    ok = False
+    try:
+        jlog(jid, f"▶ Маскировка ноды «{node['name']}» под сайт https://{domain}")
+        try:
+            ips = sorted({a[4][0] for a in await asyncio.to_thread(socket.getaddrinfo, domain, 443, 0, socket.SOCK_STREAM)})
+        except OSError:
+            ips = []
+        host_ips = {node["host"]}
+        try:
+            host_ips |= {a[4][0] for a in await asyncio.to_thread(socket.getaddrinfo, node["host"], 22)}
+        except OSError:
+            pass
+        jlog(jid, f"DNS {domain} → {', '.join(ips) or 'нет записи'}")
+        if not ips:
+            raise RuntimeError(f"у домена {domain} нет A-записи. Создайте её на IP ноды ({node['host']}) и повторите.")
+        if not set(ips) & host_ips:
+            jlog(jid, f"⚠ {domain} указывает не на {node['host']} — Let's Encrypt не выдаст сертификат, "
+                      "если домен ведёт на другой сервер (за прокси Cloudflare — отключите «облако»)")
+        files = camo.site_files(dict(node), node["camo_template"] or "cloud", node["camo_html"] or "")
+        files["nginx-http.conf"] = camo.nginx_conf(domain, tls=False).encode()
+        files["nginx-tls.conf"] = camo.nginx_conf(domain, tls=True).encode()
+        conn, _ = await _connect(node)
+        async with conn:
+            stage = f"/tmp/bd-{secrets.token_hex(6)}"
+            async with conn.start_sftp_client() as sftp:
+                await sftp.mkdir(stage)
+                for name, data in {**files, "node_bootstrap.sh": BOOTSTRAP.read_bytes()}.items():
+                    async with sftp.open(f"{stage}/{name}", "wb") as f:
+                        await f.write(data)
+            mail = email or os.environ.get("ACME_EMAIL", "")
+            cmd = (f"rm -rf /opt/bd-node/camo && mkdir -p /opt/bd-node/camo && cp -f {stage}/* /opt/bd-node/camo/ && "
+                   f"mv -f /opt/bd-node/camo/node_bootstrap.sh /opt/bd-node/ && rm -rf {stage} && "
+                   f"MODE=camouflage DOMAIN={shlex.quote(domain)} ACME_EMAIL={shlex.quote(mail)} "
+                   "bash /opt/bd-node/node_bootstrap.sh")
+            cmd, _ = _sudo(node["ssh_user"], cmd)
+            if node["ssh_user"] != "root":
+                cmd = cmd.replace("sudo -S -p ''", "sudo -n")
+            jlog(jid, "Ставлю nginx, сайт и сертификат Let's Encrypt (1–2 минуты)…")
+            rc = await _stream(conn, cmd, jid)
+            if rc != 0:
+                raise RuntimeError(f"скрипт завершился с кодом {rc}")
+        db.ex("UPDATE nodes SET camouflage=1, camo_since=?, camo_status=?, config_hash=NULL WHERE id=?",
+              (int(time.time()), "настраивается", node_id))
+        core.mark_dirty()
+        jlog(jid, "Сайт работает. Переключаю Reality на свой сайт (SNI = домен ноды)…")
+        await core.sync_all()
+        # проверка снаружи: обычный HTTPS на домен:443 должен отдать сайт с настоящим сертификатом
+        port = next((ib.get("port") for ib in core.node_inbounds(db.one("SELECT * FROM nodes WHERE id=?", (node_id,)))
+                     if (ib.get("streamSettings") or {}).get("security") == "reality"), 443)
+        seen = ""
+        for _ in range(8):
+            try:
+                ctx = _ssl.create_default_context()
+                r, w = await asyncio.wait_for(asyncio.open_connection(node["host"], port, ssl=ctx, server_hostname=domain), 10)
+                w.write(f"GET / HTTP/1.1\r\nHost: {domain}\r\nConnection: close\r\n\r\n".encode())
+                await w.drain()
+                body = (await asyncio.wait_for(r.read(65536), 10)).decode("utf-8", "replace")
+                w.close()
+                if " 200 " in body.split("\r\n", 1)[0]:
+                    seen = body
+                    break
+            except Exception as e:  # noqa: BLE001
+                seen = f"ошибка: {e}"
+            await asyncio.sleep(3)
+        if seen.startswith("HTTP"):
+            jlog(jid, f"Проверка: https://{domain}:{port} отдаёт сайт с действительным сертификатом ✔")
+            status = "ok"
+        else:
+            jlog(jid, f"⚠ Проверка снаружи не прошла ({seen[:160]}). Нода работает; повторите через минуту.")
+            status = "проверка не прошла"
+        db.ex("UPDATE nodes SET camo_status=? WHERE id=?", (status, node_id))
+        jlog(jid, f"✔ Маскировка включена. Клиенты получат SNI {domain} при обновлении подписки; "
+                  f"старые настройки принимаются ещё {camo.COMPAT_DAYS} дн.")
+        ok = True
+        await telegram.alert(f"🎭 Нода <b>{node['name']}</b> замаскирована под сайт {domain}")
+    except Exception as e:  # noqa: BLE001
+        db.ex("UPDATE nodes SET camo_status=? WHERE id=?", (f"ошибка: {str(e)[:150]}", node_id))
         jlog(jid, f"✖ Ошибка: {e}")
     finally:
         finish(jid, ok)
