@@ -7,7 +7,7 @@
 - Wi-Fi: **BlackDemon** (2,4 ГГц) и **BlackDemon-5G**, пароль `blackdemon` — смените в «Сеть → Беспроводная сеть».
 - Веб-интерфейс: http://192.168.1.1 → при первом входе задайте пароль администратора.
 - Раздел **BlackDemon VPN**: вставьте ссылку подписки из бота [@BlackDemonkvn_bot](https://t.me/BlackDemonkvn_bot) → «Обновить и включить VPN». Роутер скачает серверы, выберет лучший и пустит через VPN заблокированные ресурсы; российские сайты — напрямую. Подписка обновляется автоматически.
-- Ссылки: бот, кабинет https://app.layersync.online, сайт https://blackdemon.online, сообщество https://blackdemon.online/tg/chat, новости https://blackdemon.online/tg/news, поддержка https://t.me/blackdemon_support2.
+- Ссылки: бот, кабинет https://app.blackdemon.online, сайт https://blackdemon.online, сообщество https://blackdemon.online/tg/chat, новости https://blackdemon.online/tg/news, поддержка https://t.me/blackdemon_support2.
 
 ## Файлы — выберите вариант под свой роутер
 - `BlackDemon-Router-WBR3000UAX-ubootmod-<версия>-sysupgrade.itb` — если на роутере OpenWrt с загрузчиком ubootmod
@@ -35,10 +35,10 @@
 
 ## Обновления прошивки
 Роутер не связан с серверами обновлений OpenWrt: «Attended Sysupgrade» и owut убраны.
-- Прошивка обновляется только с **router.layersync.online** (наш VDS): «BlackDemon VPN → Прошивка» → «Обновить прошивку»,
+- Прошивка обновляется только с **router.blackdemon.online** (наш VDS): «BlackDemon VPN → Прошивка» → «Обновить прошивку»,
   или галочка «Автообновление прошивки» (проверка раз в сутки ночью). По SSH: `blackdemon fw-check`, `blackdemon fw-update`.
 - Перед установкой роутер проверяет SHA-256 и совместимость образа (`sysupgrade -T`); настройки, Wi-Fi и подписка сохраняются.
-- Пакеты OpenWrt («Система → Программное обеспечение») тоже идут через наш домен: `https://router.layersync.online/openwrt/…`.
+- Пакеты OpenWrt («Система → Программное обеспечение») тоже идут через наш домен: `https://router.blackdemon.online/openwrt/…`.
 
 ## Первоначальная настройка
 При первом входе на http://192.168.1.1 открывается **мастер настройки**: пароль администратора → подключение к интернету

@@ -8,8 +8,8 @@
   srv-data-sync.pro ─────▶│ панель BlackDemon Control: клиенты, ноды, протоколы, релизы, VDS, настройки │
   api.layersync.online ──▶│ все операции: API приложения /v1/*, оплата ЮMoney, публикация релизов       │
   sub.layersync.online ──▶│ подписки (приложение, роутер, Happ/v2rayNG…) · учёт устройств               │
-  app.layersync.online ──▶│ обновления приложения (бета → всем)                                         │
-  router.layersync.online▶│ обновления прошивки роутеров · пакеты OpenWrt                               │
+  app.blackdemon.online ─▶│ обновления приложения (бета → всем)                                         │
+  router.blackdemon.online│ обновления прошивки роутеров · пакеты OpenWrt                               │
   blackdemon.online ─────▶│ сайт · личный кабинет · Mini App                                            │
   @BlackDemonkvn_bot ────▶│ бот (отдельный процесс, та же база) · прокси для Telegram (MTProto)         │
                           └───────────────┬────────────────────────────────────────────────────────────┘

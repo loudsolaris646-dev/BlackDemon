@@ -27,12 +27,12 @@ WL_NODE_TAG = env("WL_NODE_TAG", "WL")              # ноды, в имени к
 # Домены
 SITE_URL = env("SITE_URL", "https://blackdemon.online").rstrip("/")
 API_URL = env("API_URL", "https://api.layersync.online").rstrip("/")
-APP_URL = env("APP_URL", "https://app.layersync.online").rstrip("/")
-ROUTER_URL = env("ROUTER_URL", "https://router.layersync.online").rstrip("/")
+APP_URL = env("APP_URL", "https://app.blackdemon.online").rstrip("/")
+ROUTER_URL = env("ROUTER_URL", "https://router.blackdemon.online").rstrip("/")
 PANEL_URL = env("PANEL_URL", "https://srv-data-sync.pro").rstrip("/")
-# прежние адреса: уже установленные приложения и роутеры обновляются с них — сервис отвечает и там
-APP_HOSTS = {h for h in [APP_URL.split("//")[-1], *env("APP_HOSTS_OLD", "app.blackdemon.online").split(",")] if h}
-ROUTER_HOSTS = {h for h in [ROUTER_URL.split("//")[-1], *env("ROUTER_HOSTS_OLD", "router.blackdemon.online").split(",")] if h}
+# дополнительные адреса тех же сервисов (через запятую, необязательно) — ссылки отдаются на тот домен, с которого спросили
+APP_HOSTS = {h for h in [APP_URL.split("//")[-1], *env("APP_HOSTS_EXTRA").split(",")] if h}
+ROUTER_HOSTS = {h for h in [ROUTER_URL.split("//")[-1], *env("ROUTER_HOSTS_EXTRA").split(",")] if h}
 SUB_URL = env("SUB_URL", "https://sub.layersync.online").rstrip("/")
 SUPPORT_URL = env("SUPPORT_URL", "https://t.me/blackdemon_support2")
 # Онлайн-поддержка из приложения: сообщения идут в Telegram этому аккаунту (он должен один раз нажать /start в боте)

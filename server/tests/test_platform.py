@@ -181,8 +181,7 @@ P = pc.PANEL_PATH + "/api/"
 H = {"X-BD-CSRF": "1"}
 
 SITE, API = "https://blackdemon.online", "https://api.layersync.online"
-APPU, OLDAPP = "https://app.layersync.online", "https://app.blackdemon.online"
-RTU, OLDRT = "https://router.layersync.online", "https://router.blackdemon.online"
+APPU, RTU = "https://app.blackdemon.online", "https://router.blackdemon.online"
 
 with TestClient(asgi.app, base_url="https://srv-data-sync.pro") as cl:
     # ------------------------------------------------------------- панель
@@ -326,9 +325,6 @@ with TestClient(asgi.app, base_url="https://srv-data-sync.pro") as cl:
     m = cl.get(APPU + "/update/latest.json").json()
     check("старая версия с VDS подхвачена (без GitHub)", m.get("versionCode") == 99 and
           m["urls"][0].startswith(APPU + "/"), str(m)[:150])
-    mo = cl.get(OLDAPP + "/update/latest.json").json()
-    check("прежний адрес app.blackdemon.online отдаёт ссылки на себя (старые версии приложения)",
-          mo.get("versionCode") == 99 and all(x.startswith(OLDAPP + "/") for x in mo["urls"]))
     check("в манифесте нет ссылок на GitHub", "github" not in json.dumps(m))
     T = {"Authorization": "Bearer rt-test-token"}
     RA = API + "/v1/releases/"
@@ -368,14 +364,11 @@ with TestClient(asgi.app, base_url="https://srv-data-sync.pro") as cl:
                        ("files", ("BlackDemon-Router-A-stock.bin", open(fw / "BlackDemon-Router-A-stock.bin", "rb")))])
     check("прошивка загружена из панели", r.status_code == 200, r.text[:200])
     rm = cl.get(RTU + "/latest.json").json()
-    check("роутер видит сборку на router.layersync.online", rm.get("build") == 70 and
+    check("роутер видит сборку на router.blackdemon.online", rm.get("build") == 70 and
           rm["variants"]["stock"]["url"].startswith(RTU + "/fw/70/"))
-    rmo = cl.get(OLDRT + "/latest.json").json()
-    check("роутеры на старых сборках (router.blackdemon.online) тоже обновятся",
-          rmo["variants"]["stock"]["url"].startswith(OLDRT + "/fw/70/"))
     img = cl.get(RTU + "/fw/70/BlackDemon-Router-A-stock.bin")
     check("образ прошивки скачивается, SHA-256 совпадает", _h.sha256(img.content).hexdigest() == man["variants"]["stock"]["sha256"])
-    check("старый формат ссылки /fw/<файл>", cl.get(OLDRT + "/fw/BlackDemon-Router-A-stock.bin").status_code == 200)
+    check("старый формат ссылки /fw/<файл>", cl.get(RTU + "/fw/BlackDemon-Router-A-stock.bin").status_code == 200)
     # ядро Xray для нод и сборки прошивки — с VDS
     xzip = Path(os.environ.get("XRAY_ZIP", "/tmp/x.zip"))
     xv = "v" + subprocess.run([XRAY, "version"], capture_output=True, text=True).stdout.split()[1]

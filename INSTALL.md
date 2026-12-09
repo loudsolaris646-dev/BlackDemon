@@ -8,10 +8,9 @@
 | **srv-data-sync.pro** | панель управления BlackDemon Control |
 | **api.layersync.online** | все операции: API приложения, оплата ЮMoney, публикация релизов |
 | **sub.layersync.online** | подписки клиентов |
-| **app.layersync.online** | скачивание и обновление приложения |
-| **router.layersync.online** | обновление прошивки роутеров и пакеты OpenWrt |
+| **app.blackdemon.online** | скачивание и обновление приложения |
+| **router.blackdemon.online** | обновление прошивки роутеров и пакеты OpenWrt |
 | **blackdemon.online** | сайт, личный кабинет, Mini App |
-| app.blackdemon.online, router.blackdemon.online | прежние адреса — с них обновляются уже установленные приложения и роутеры, держи их на этом же VDS |
 
 ---
 
@@ -30,11 +29,9 @@ A-записи на **IP нового VDS** (TTL 300):
 
 ```
 api.layersync.online      → IP_VDS
-app.layersync.online      → IP_VDS
-router.layersync.online   → IP_VDS
 blackdemon.online         → IP_VDS      (+ www.blackdemon.online)
-app.blackdemon.online     → IP_VDS      (прежний адрес обновлений приложения)
-router.blackdemon.online  → IP_VDS      (прежний адрес обновлений роутеров)
+app.blackdemon.online     → IP_VDS      (обновления приложения)
+router.blackdemon.online  → IP_VDS      (обновления роутеров)
 ```
 
 **Пока не трогай** `srv-data-sync.pro` и `sub.layersync.online`, если на них ещё работает Remnawave:
@@ -166,9 +163,6 @@ sub.layersync.online  → IP_VDS
 
 ## Шаг 12. Обновления приложения
 
-Новая версия приложения работает с `app.layersync.online`. Уже установленные версии получат её через прежний
-`app.blackdemon.online` — держи этот адрес на VDS.
-
 **Публикация.** Сборка всегда сначала идёт в **бету**:
 - **Собрать на VDS или своём компьютере (Docker):**
   ```bash
@@ -186,7 +180,7 @@ sub.layersync.online  → IP_VDS
 - **GitHub Actions как сборочная машина (по желанию):** секреты `BD_RELEASE_URL` и `BD_RELEASE_TOKEN` — сборка уйдёт в бету на VDS.
 
 **Проверка и выпуск:**
-1. Поставь себе бету: `https://app.layersync.online/downloads/blackdemon-beta.apk`.
+1. Поставь себе бету: `https://app.blackdemon.online/downloads/blackdemon-beta.apk`.
 2. Панель → **Релизы** → **«Выпустить всем»**.
 
 `versionCode` должен расти. APK, подписанный другим ключом, сервис не примет — иначе у клиентов обновление не встанет поверх.
@@ -201,7 +195,6 @@ bash scripts/publish_router.sh openwrt/wbr3000uax/out
 Можно и через панель: **Релизы** → загрузить `router.json` и образы.
 
 Проверь на своём роутере («BlackDemon VPN → Прошивка») и нажми **«Выпустить всем»**: роутеры обновятся ночью сами.
-Роутеры на старых сборках спрашивают `router.blackdemon.online` и тоже получат новую.
 
 ## Шаг 14. Обновления самого сервиса (без GitHub)
 

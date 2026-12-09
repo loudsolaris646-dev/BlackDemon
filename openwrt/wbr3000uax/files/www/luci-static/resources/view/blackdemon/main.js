@@ -10,11 +10,11 @@
 
 var LINKS = [
 	['🤖', 'Бот и подписка', 'https://t.me/BlackDemonkvn_bot'],
-	['📱', 'Mini App', 'https://app.layersync.online'],
+	['📱', 'Mini App', 'https://app.blackdemon.online'],
 	['💬', 'Сообщество', 'https://blackdemon.online/tg/chat'],
 	['📡', 'Раздел «Роутер Gate»', 'https://blackdemon.online/tg/router'],
 	['📣', 'Новости', 'https://blackdemon.online/tg/news'],
-	['⬇️', 'Приложение для Android', 'https://app.layersync.online/downloads/blackdemon-latest.apk']
+	['⬇️', 'Приложение для Android', 'https://app.blackdemon.online/downloads/blackdemon-latest.apk']
 ];
 var MODES = { blocked: 'Обход блокировок', all: 'Всё, кроме РФ', full: 'Весь трафик' };
 

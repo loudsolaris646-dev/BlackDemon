@@ -43,7 +43,7 @@ class InstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> Unit // процесс перезапустится, «обновлено» покажет MY_PACKAGE_REPLACED
             PackageInstaller.STATUS_FAILURE_ABORTED -> Unit // пользователь отменил
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                UpdateNotify.failed(ctx, "Установите новую версию с сайта app.layersync.online")
+                UpdateNotify.failed(ctx, "Установите новую версию с сайта app.blackdemon.online")
             else -> {
                 Log.w("BlackDemon", "update install: $status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 UpdateNotify.failed(ctx, "Попробуем ещё раз позже")

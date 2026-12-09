@@ -87,7 +87,6 @@ class ConfigGenTest {
         assertEquals("AbCdEf123", id("happ://add/https://sub.layersync.online/AbCdEf123"))
         assertEquals("AbCdEf123", id("v2raytun://import/https%3A%2F%2Fsub.layersync.online%2FAbCdEf123"))
         assertEquals("AbCdEf123", id("https://app.blackdemon.online/import/AbCdEf123"))
-        assertEquals("AbCdEf123", id("https://app.layersync.online/import/AbCdEf123"))
         assertEquals("AbCdEf123", id("blackdemon://import/AbCdEf123"))
         // сохранённый путь восстанавливается
         assertEquals("https://sub.layersync.online/api/sub/AbCdEf123", url("api/sub/AbCdEf123"))

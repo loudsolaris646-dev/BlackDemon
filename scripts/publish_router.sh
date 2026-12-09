@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Публикация прошивки роутера на свой сервис обновлений (router.layersync.online), без GitHub.
+# Публикация прошивки роутера на свой сервис обновлений (router.blackdemon.online), без GitHub.
 #   bash scripts/publish_router.sh <папка сборки с router.json и образами> [beta|stable]
 # Папка — результат openwrt/wbr3000uax/build.sh (OUT): router.json + BlackDemon-Router-*.
 set -euo pipefail

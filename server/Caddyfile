@@ -48,14 +48,13 @@
 	}
 }
 
-# Обновления приложения (app.blackdemon.online — прежний адрес: на нём остаются уже установленные версии)
-{$APP_URL}, {$APP_HOSTS_OLD} {
+# Обновления приложения
+{$APP_URL} {
 	import proxy
 }
 
 # Обновления прошивки роутеров и пакеты OpenWrt через наш домен
-# (router.blackdemon.online — прежний адрес: с него обновляются роутеры на старых сборках)
-{$ROUTER_URL}, {$ROUTER_HOSTS_OLD} {
+{$ROUTER_URL} {
 	encode zstd gzip
 	handle_path /openwrt/* {
 		reverse_proxy https://downloads.openwrt.org {

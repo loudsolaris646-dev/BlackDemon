@@ -7,7 +7,7 @@
 // BlackDemon → Личный кабинет: тариф, срок, трафик — из подписки (как в боте и Mini App).
 
 var BOT = 'https://t.me/BlackDemonkvn_bot';
-var APP = 'https://app.layersync.online';
+var APP = 'https://app.blackdemon.online';
 var SUPPORT = 'https://t.me/blackdemon_support2';
 
 return view.extend({

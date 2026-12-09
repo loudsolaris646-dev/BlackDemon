@@ -137,7 +137,7 @@ jobs:
           retention-days: 30
 
       # Публикация на свой сервис обновлений (VDS), не на GitHub. Всегда в канал beta:
-      # ставишь себе app.layersync.online/downloads/blackdemon-beta.apk, проверяешь — в панели «Выпустить всем».
+      # ставишь себе app.blackdemon.online/downloads/blackdemon-beta.apk, проверяешь — в панели «Выпустить всем».
       # Секреты: BD_RELEASE_URL (https://api.layersync.online/v1/releases), BD_RELEASE_TOKEN (RELEASE_TOKEN сервера).
       - name: Публикация на VDS (канал beta)
         if: github.event_name != 'pull_request'

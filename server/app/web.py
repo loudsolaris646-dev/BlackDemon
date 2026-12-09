@@ -2,8 +2,8 @@
 Веб-сервис для трёх доменов (по заголовку Host):
   • api.layersync.online  — API приложения (/v1/...), приём оплаты ЮMoney, ссылки оплаты;
   • blackdemon.online     — сайт и личный кабинет (/cabinet);
-  • app.layersync.online (и прежний app.blackdemon.online) — скачать приложение, обновления, /import/<id>;
-  • router.layersync.online (и прежний router.blackdemon.online) — обновления прошивки роутеров.
+  • app.blackdemon.online — скачать приложение, обновления, /import/<id>;
+  • router.blackdemon.online — обновления прошивки роутеров.
 Панель (srv-data-sync.pro), подписки и публикация релизов обслуживает app/panel (см. app/asgi.py).
 """
 import asyncio
@@ -401,7 +401,7 @@ async def download(req: Request):
 
 
 async def assetlinks(req: Request):
-    """App Links: ссылки app.layersync.online/import/… открываются сразу в приложении (подпись — release-ключ)."""
+    """App Links: ссылки app.blackdemon.online/import/… открываются сразу в приложении (подпись — release-ключ)."""
     m = releases.app_manifest("stable") or {}
     cert = (m.get("cert") or "").upper()
     fp = ":".join(cert[i:i + 2] for i in range(0, len(cert), 2)) if cert else ""

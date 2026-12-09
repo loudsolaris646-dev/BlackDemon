@@ -33,6 +33,12 @@ if [ ! -d .git ]; then
   git init -q -b platform && git add -A && git -c user.email=server@blackdemon -c user.name=BlackDemon commit -qm "Установка BlackDemon"
 fi
 git checkout -q -B platform 2>/dev/null || true
+# повторный запуск из нового архива = обновление: фиксируем новый код в истории (откат — в панели)
+if [ -n "$(git status --porcelain -- . ':!server/.env' ':!server/data' 2>/dev/null)" ]; then
+  git add -A -- . ':!server/.env' ':!server/data' && git -c user.email=server@blackdemon -c user.name=BlackDemon commit -qm "Обновление из архива $(date '+%d.%m.%Y %H:%M')"
+  [ -d /opt/BlackDemon.git ] && git push -q /opt/BlackDemon.git HEAD:platform 2>/dev/null || true
+  ok "код обновлён из архива"
+fi
 ok "версия $(git rev-parse --short HEAD)"
 cd server
 
@@ -53,8 +59,8 @@ if [ ! -f .env ]; then
   set_env SITE_WWW "www.$(echo "$(get SITE_URL)" | sed -E 's|https?://||; s|/.*||')"
   set_env API_URL "$(ask 'API (все операции)' 'https://api.layersync.online')"
   set_env SUB_URL "$(ask 'Подписки' 'https://sub.layersync.online')"
-  set_env APP_URL "$(ask 'Обновления приложения' 'https://app.layersync.online')"
-  set_env ROUTER_URL "$(ask 'Обновления роутеров' 'https://router.layersync.online')"
+  set_env APP_URL "$(ask 'Обновления приложения' 'https://app.blackdemon.online')"
+  set_env ROUTER_URL "$(ask 'Обновления роутеров' 'https://router.blackdemon.online')"
   set_env YOOMONEY_WALLET "$(ask 'Кошелёк ЮMoney (можно пусто)' '')"
   set_env YOOMONEY_SECRET "$(ask 'Секрет уведомлений ЮMoney (можно пусто)' '')"
   set_env SECRET_KEY "$(openssl rand -hex 32)"
@@ -64,7 +70,11 @@ if [ ! -f .env ]; then
   chmod 600 .env
   ok "создан .env (ключи сгенерированы)"
 else
-  ok ".env уже есть — оставляю как есть"
+  # адреса обновлений: app./router.blackdemon.online (раньше в образце были app./router.layersync.online)
+  sed -i -e 's|^APP_URL=https://app.layersync.online$|APP_URL=https://app.blackdemon.online|' \
+         -e 's|^ROUTER_URL=https://router.layersync.online$|ROUTER_URL=https://router.blackdemon.online|' \
+         -e '/^APP_HOSTS_OLD=/d' -e '/^ROUTER_HOSTS_OLD=/d' .env
+  ok ".env уже есть — оставляю как есть (адреса обновлений: $(get APP_URL), $(get ROUTER_URL))"
 fi
 # домены — из .env (их же читает Caddy)
 P=$(host_of "$(get PANEL_URL)"); S=$(host_of "$(get SITE_URL)"); A=$(host_of "$(get API_URL)")

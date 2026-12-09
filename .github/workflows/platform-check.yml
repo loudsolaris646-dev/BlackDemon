@@ -73,8 +73,8 @@ jobs:
           assert get("srv-data-sync.pro", "/cabinet")[0] == 404, "на домене панели лишнее"
           assert get("blackdemon.online", "/")[0] == 200, "сайт"
           assert get("api.layersync.online", "/")[0] == 200, "API"
-          assert get("app.layersync.online", "/")[0] == 200, "сайт приложения"
-          assert get("router.layersync.online", "/")[0] == 200, "сайт обновлений роутера"
+          assert get("app.blackdemon.online", "/")[0] == 200, "сайт приложения"
+          assert get("router.blackdemon.online", "/")[0] == 200, "сайт обновлений роутера"
           assert get("sub.layersync.online", "/sub/no-such-key")[0] == 404, "подписки"
           print("✅ все домены отвечают")
           PY

@@ -179,7 +179,7 @@ def publish_app(src: Path, version_name: str, version_code: int, changelog: str 
 
 
 def app_manifest(channel: str = "stable", base: str | None = None) -> dict | None:
-    """base — адрес, с которого спрашивают (app.layersync.online или прежний app.blackdemon.online):
+    """base — адрес, с которого спрашивают (APP_URL или APP_HOSTS_EXTRA):
     ссылки на APK отдаются на тот же домен — старые версии приложения качают только со своего."""
     st = state()
     m = app_meta(st["app"].get(channel)) or (app_meta(st["app"].get("stable")) if channel == "beta" else None)
@@ -270,7 +270,7 @@ def publish_router(manifest: dict, files: dict[str, Path], channel: str = "beta"
 
 
 def router_manifest(channel: str = "stable", base: str | None = None) -> dict | None:
-    """base — домен, с которого спрашивает роутер (router.layersync.online или прежний router.blackdemon.online)."""
+    """base — домен, с которого спрашивает роутер (ROUTER_URL или ROUTER_HOSTS_EXTRA)."""
     st = state()
     m = router_meta(st["router"].get(channel)) or (router_meta(st["router"].get("stable")) if channel == "beta" else None)
     if m:

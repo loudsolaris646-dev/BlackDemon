@@ -8,10 +8,9 @@
 | `srv-data-sync.pro` | **панель управления** BlackDemon Control |
 | `api.layersync.online` | **все операции**: API приложения (`/v1/...`), оплата ЮMoney, публикация релизов (`/v1/releases/...`) |
 | `sub.layersync.online` | **подписки** клиентов (приложение, роутер, Happ, v2rayNG…), учёт устройств |
-| `app.layersync.online` | скачать и обновить приложение (`/update/latest.json`, `/update/beta.json`), `/import/<id>` |
-| `router.layersync.online` | обновления прошивки роутеров (`/latest.json`, `/beta.json`) и пакеты OpenWrt |
+| `app.blackdemon.online` | скачать и обновить приложение (`/update/latest.json`, `/update/beta.json`), `/import/<id>` |
+| `router.blackdemon.online` | обновления прошивки роутеров (`/latest.json`, `/beta.json`) и пакеты OpenWrt |
 | `blackdemon.online` | сайт, **личный кабинет** (`/cabinet`), Mini App |
-| `app.blackdemon.online`, `router.blackdemon.online` | прежние адреса — для уже установленных приложений и роутеров |
 | Telegram | бот **@BlackDemonkvn_bot** |
 
 **Установка, переезд и все шаги по порядку — [INSTALL.md](../INSTALL.md).** Ниже — устройство сервиса.
@@ -93,13 +92,13 @@ CA панели, отпечаток SSH-ключа сервера закрепл
 
 | Что | Откуда берут клиенты | Как выпустить |
 |---|---|---|
-| Приложение | `app.layersync.online/update/latest.json` и `/downloads/…` | загрузить APK в панели или `scripts/publish.ps1` / `publish_app.sh` |
-| Прошивка роутера | `router.layersync.online/latest.json` и `/fw/<сборка>/…` | загрузить `router.json` и образы в панели или `scripts/publish_router.sh out/` |
+| Приложение | `app.blackdemon.online/update/latest.json` и `/downloads/…` | загрузить APK в панели или `scripts/publish.ps1` / `publish_app.sh` |
+| Прошивка роутера | `router.blackdemon.online/latest.json` и `/fw/<сборка>/…` | загрузить `router.json` и образы в панели или `scripts/publish_router.sh out/` |
 | Ядро Xray для нод | панель кладёт его на ноды по SSH | «Скачать на VDS» один раз или загрузить архив; «Ноды» → «Обновить Xray» |
 | Код сервера | свой git на VDS (`/opt/BlackDemon.git`) | `git push vds platform`, откат — кнопкой в панели |
 
-**Каналы.** Новая сборка сначала уходит в **бету**: приложение — по ссылке `app.layersync.online/downloads/blackdemon-beta.apk`,
-роутер — `router.layersync.online/beta.json`. Проверяешь сам и жмёшь в панели **«Выпустить всем»**.
+**Каналы.** Новая сборка сначала уходит в **бету**: приложение — по ссылке `app.blackdemon.online/downloads/blackdemon-beta.apk`,
+роутер — `router.blackdemon.online/beta.json`. Проверяешь сам и жмёшь в панели **«Выпустить всем»**.
 Если что-то не так — «Откатить сюда» на прошлую версию (новые установки получат её; у тех, кто уже обновился, Android не даёт понизить версию).
 
 **Защита.** У каждого файла проверяется SHA-256. APK обязан быть подписан тем же release-ключом, что и текущая версия:

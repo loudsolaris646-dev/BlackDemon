@@ -1,4 +1,4 @@
-"""Сервер обновлений прошивки BlackDemon Router: router.layersync.online (и прежний router.blackdemon.online).
+"""Сервер обновлений прошивки BlackDemon Router: router.blackdemon.online.
 
 Роутеры не ходят ни на GitHub, ни на sysupgrade.openwrt.org — только на наш VDS.
 Сборки хранит сервис обновлений (app/releases.py): загружаются из панели («Релизы») или скриптом

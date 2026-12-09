@@ -4,7 +4,7 @@
 #   blackdemon cron     — то же, если включено автообновление и подошёл интервал
 #   blackdemon status   — состояние в JSON (для веб-интерфейса)
 #   blackdemon off      — выключить VPN на роутере
-#   blackdemon fw-check — есть ли новая прошивка на router.layersync.online (JSON)
+#   blackdemon fw-check — есть ли новая прошивка на router.blackdemon.online (JSON)
 #   blackdemon fw-update — скачать, проверить SHA-256 и установить новую прошивку (настройки сохраняются)
 #   blackdemon watchdog — сторож: VPN включён, а ядро упало — перезапускаем (раз в 5 мин из cron;
 #                         живой сервер при сбое выбирает сам балансировщик Xray)
@@ -15,7 +15,7 @@
 #   blackdemon diag     — проверка: ядро, правила, DNS, доступ к заблокированным сайтам через VPN
 
 SUB_HOST="https://sub.layersync.online"
-FW_HOST="https://router.layersync.online"
+FW_HOST="https://router.blackdemon.online"
 TAG="blackdemon"
 
 log() { logger -t "$TAG" "$*"; echo "$*"; }
@@ -144,14 +144,14 @@ ping_all() {
 	rm -f /tmp/bd_ping.*
 }
 
-# ── прошивка: обновления только с router.layersync.online ──
+# ── прошивка: обновления только с router.blackdemon.online ──
 fw_variant() { case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in *ubootmod*) echo ubootmod ;; *) echo stock ;; esac; }
 fw_current() { BUILD=0; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release; echo "${BUILD:-0}"; }
 
 fw_check() {
 	v=$(fw_variant); cur=$(fw_current)
 	if ! curl -fsSL --max-time 20 -o /tmp/bd_fw.json "$FW_HOST/latest.json"; then
-		printf '{"current":%s,"variant":"%s","error":"Нет связи с router.layersync.online"}\n' "$cur" "$v"; return 1
+		printf '{"current":%s,"variant":"%s","error":"Нет связи с router.blackdemon.online"}\n' "$cur" "$v"; return 1
 	fi
 	latest=$(jsonfilter -i /tmp/bd_fw.json -e '@.build' 2>/dev/null); latest=${latest:-0}
 	file=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.file" 2>/dev/null)
@@ -161,7 +161,7 @@ fw_check() {
 }
 
 fw_update() {
-	out=$(fw_check) || { log "Сервер обновлений router.layersync.online недоступен — попробуйте позже."; return 1; }
+	out=$(fw_check) || { log "Сервер обновлений router.blackdemon.online недоступен — попробуйте позже."; return 1; }
 	echo "$out" | grep -q '"available":1' || { log "Установлена последняя версия прошивки (сборка $(fw_current))."; return 0; }
 	v=$(fw_variant)
 	url=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.url"); sha=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.sha256")
