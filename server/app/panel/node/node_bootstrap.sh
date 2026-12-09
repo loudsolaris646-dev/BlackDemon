@@ -5,6 +5,7 @@
 #   MODE=xray-update    только обновить Xray и базы geoip/geosite (из xray.zip от панели)
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
+echo 'DPkg::Lock::Timeout "900";' > /etc/apt/apt.conf.d/99-blackdemon-lock 2>/dev/null || true   # apt занят автообновлениями — ждать
 
 : "${MODE:=install}"
 : "${AGENT_PORT:=2222}"

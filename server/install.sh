@@ -18,6 +18,11 @@ DEST=/opt/BlackDemon
 
 say "1/9 Пакеты и Docker (${PRETTY_NAME:-Linux})"
 export DEBIAN_FRONTEND=noninteractive
+# на свежем сервере apt часто занят автообновлениями — ждём, а не падаем (действует и для установщика Docker)
+echo 'DPkg::Lock::Timeout "900";' > /etc/apt/apt.conf.d/99-blackdemon-lock
+if pgrep -x unattended-upgr >/dev/null 2>&1 || pgrep -x apt-get >/dev/null 2>&1; then
+  echo "  … система ставит обновления — жду, пока apt освободится (до 15 мин)"
+fi
 apt-get update -qq && apt-get install -y -qq curl git ca-certificates ufw openssl dnsutils >/dev/null
 command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
 systemctl enable --now docker >/dev/null 2>&1 || true
