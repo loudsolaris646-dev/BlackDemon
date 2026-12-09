@@ -238,8 +238,10 @@ async def node_action(jid: str, node_id: int, action: str):
             elif action == "agent-update":
                 stage = f"/tmp/bd-{secrets.token_hex(6)}"
                 await _upload_agent(conn, node, stage)
+                fw = (f"ufw allow from {config.PANEL_PUBLIC_IP} to any port {node['agent_port']} proto tcp >/dev/null 2>&1; "
+                      if config.PANEL_PUBLIC_IP else "")       # новый IP панели (переезд VDS) — открыть ему агент
                 cmd = (f"cp -f {stage}/agent.py {stage}/node_bootstrap.sh {stage}/ca.crt {stage}/node.crt "
-                       f"{stage}/node.key /opt/bd-node/ && rm -rf {stage} && systemctl restart bd-node && "
+                       f"{stage}/node.key /opt/bd-node/ && rm -rf {stage} && {fw}systemctl restart bd-node && "
                        "sleep 2 && systemctl is-active bd-node")
             else:
                 cmd = ACTIONS[action]

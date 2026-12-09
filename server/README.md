@@ -5,12 +5,16 @@
 
 | Домен | Что там |
 |---|---|
-| `blackdemon.online` | сайт, **личный кабинет** (`/cabinet`), Mini App, **панель** (`/<PANEL_PATH>/`) |
-| `api.layersync.online` | **API приложения** (`/v1/...`), приём оплаты ЮMoney |
+| `srv-data-sync.pro` | **панель управления** BlackDemon Control |
+| `api.layersync.online` | **все операции**: API приложения (`/v1/...`), оплата ЮMoney, публикация релизов (`/v1/releases/...`) |
 | `sub.layersync.online` | **подписки** клиентов (приложение, роутер, Happ, v2rayNG…), учёт устройств |
-| `app.blackdemon.online` | скачать приложение, обновления (`/update/latest.json`, `/update/beta.json`), `/import/<id>` |
-| `router.blackdemon.online` | обновления прошивки роутеров (`/latest.json`, `/beta.json`) и пакеты OpenWrt |
+| `app.layersync.online` | скачать и обновить приложение (`/update/latest.json`, `/update/beta.json`), `/import/<id>` |
+| `router.layersync.online` | обновления прошивки роутеров (`/latest.json`, `/beta.json`) и пакеты OpenWrt |
+| `blackdemon.online` | сайт, **личный кабинет** (`/cabinet`), Mini App |
+| `app.blackdemon.online`, `router.blackdemon.online` | прежние адреса — для уже установленных приложений и роутеров |
 | Telegram | бот **@BlackDemonkvn_bot** |
+
+**Установка, переезд и все шаги по порядку — [INSTALL.md](../INSTALL.md).** Ниже — устройство сервиса.
 
 ## Как всё связано
 
@@ -22,34 +26,13 @@
 * срок истёк или кончился трафик → клиент убирается с нод, в приложении и на роутере появляется понятная надпись;
 * за 3 дня, за сутки и в момент окончания бот сам напоминает клиенту продлить подписку.
 
-## 1. DNS
-A-записи на IP VDS: `blackdemon.online`, `www.blackdemon.online`, `api.layersync.online`, `app.blackdemon.online`,
-`router.blackdemon.online` и — **после переезда** (шаг 5) — `sub.layersync.online`.
-
-## 2. Установка (Ubuntu 22.04/24.04)
-```bash
-curl -fsSL https://get.docker.com | sh
-git clone -b platform https://github.com/loudsolaris646-dev/BlackDemon.git /opt/BlackDemon   # один раз; дальше — свой git (п. 12)
-cd /opt/BlackDemon/server
-cp .env.example .env && nano .env
-docker compose up -d --build
-cat data/panel/FIRST_LOGIN.txt      # адрес панели, логин и пароль владельца
-```
-Если сервер уже работает на ветке `server` — достаточно в `.env` поставить `UPDATE_BRANCH=platform`
-и дописать блок «Панель» из `.env.example`: автообновление само заберёт новую версию.
-До переезда (шаг 5) бот продолжает работать, но новых клиентов не заводит (их номера совпали бы с переносимыми) — переезжай сразу после обновления. На новой установке без Remnawave: «Переезд» → «запустить с нуля».
-
-## 3. Что вписать в `.env`
-- **BOT_TOKEN**, **ADMIN_IDS** — как раньше.
-- **PANEL_PUBLIC_IP** — публичный IP этого VDS (`curl -4 ifconfig.me`): только ему ноды откроют порт агента.
-- **PANEL_PATH** — секретный адрес панели (`openssl rand -hex 10`). Пусто — выдаётся автоматически (см. `data/panel/FIRST_LOGIN.txt`).
-- **PANEL_IP_ALLOWLIST** — по желанию: пускать в панель только со своих IP.
-- **DEVICE_LIMIT**, **TRIAL_DAYS** — устройств на подписку и пробные дни по умолчанию.
-- **YOOMONEY_WALLET / YOOMONEY_SECRET**, **SECRET_KEY** — как раньше. `SECRET_KEY` не меняй: им зашифрованы пароли кабинета.
-- `REMNA_*` больше не нужны.
+## 1–3. DNS, установка, `.env`
+См. [INSTALL.md](../INSTALL.md): `sudo bash install.sh` на чистом VDS сам ставит Docker, создаёт `.env` со всеми ключами,
+настраивает фаервол, свой git и запускает сервис. Адреса доменов — в `.env` (`PANEL_URL`, `SITE_URL`, `API_URL`,
+`SUB_URL`, `APP_URL`, `ROUTER_URL`), их же читает Caddy.
 
 ## 4. Панель BlackDemon Control
-`https://blackdemon.online/<PANEL_PATH>/` (команда `/panel` в боте пришлёт ссылку админу). С телефона — нижнее меню.
+`https://srv-data-sync.pro` (команда `/panel` в боте пришлёт ссылку админу). С телефона — нижнее меню.
 
 | Раздел | Что внутри |
 |---|---|
@@ -57,6 +40,7 @@ cat data/panel/FIRST_LOGIN.txt      # адрес панели, логин и п�
 | **Клиенты** | поиск (username, Telegram ID, id, ссылка), создание, продление, лимиты трафика и устройств, устройства с отвязкой, логин/пароль кабинета, баланс (± вручную), оплаты клиента, перевыпуск ссылки |
 | **Ноды** | статус, пинг с VDS, онлайн, трафик (сутки/14 дней, лимит с днём сброса — Германия 50 ТБ), нагрузка, RAM, диск, аптайм, версия Xray, ошибки. **Установка агента по SSH**, перезапуск Xray, логи, обновление Xray и geo-баз, обновление агента, тест скорости, перезагрузка |
 | **Оплаты** | выручка за 1/7/30 дней по способам, все платежи, ранги, сумма на балансах |
+| **Сервер VDS** | ресурсы сервера, службы (перезапуск), версия сервиса, обновление и откат, очистка Docker, резервные копии |
 | **Релизы** | свой сервис обновлений: приложение и прошивка (бета → всем, откат), ядро Xray для нод, версия сервера и откат, какие сборки стоят у клиентов |
 | **Уведомления** | сообщение во вкладку уведомлений приложения; объявление в подписке (видно в приложении, на роутере и в Happ) |
 | **Протоколы** | генератор профилей против DPI/ТСПУ (Reality Vision / XHTTP / XHTTP packet-up), редактор профилей |
@@ -109,13 +93,13 @@ CA панели, отпечаток SSH-ключа сервера закрепл
 
 | Что | Откуда берут клиенты | Как выпустить |
 |---|---|---|
-| Приложение | `app.blackdemon.online/update/latest.json` и `/downloads/…` | загрузить APK в панели или `scripts/publish.ps1` / `publish_app.sh` |
-| Прошивка роутера | `router.blackdemon.online/latest.json` и `/fw/<сборка>/…` | загрузить `router.json` и образы в панели или `scripts/publish_router.sh out/` |
+| Приложение | `app.layersync.online/update/latest.json` и `/downloads/…` | загрузить APK в панели или `scripts/publish.ps1` / `publish_app.sh` |
+| Прошивка роутера | `router.layersync.online/latest.json` и `/fw/<сборка>/…` | загрузить `router.json` и образы в панели или `scripts/publish_router.sh out/` |
 | Ядро Xray для нод | панель кладёт его на ноды по SSH | «Скачать на VDS» один раз или загрузить архив; «Ноды» → «Обновить Xray» |
 | Код сервера | свой git на VDS (`/opt/BlackDemon.git`) | `git push vds platform`, откат — кнопкой в панели |
 
-**Каналы.** Новая сборка сначала уходит в **бету**: приложение — по ссылке `app.blackdemon.online/downloads/blackdemon-beta.apk`,
-роутер — `router.blackdemon.online/beta.json`. Проверяешь сам и жмёшь в панели **«Выпустить всем»**.
+**Каналы.** Новая сборка сначала уходит в **бету**: приложение — по ссылке `app.layersync.online/downloads/blackdemon-beta.apk`,
+роутер — `router.layersync.online/beta.json`. Проверяешь сам и жмёшь в панели **«Выпустить всем»**.
 Если что-то не так — «Откатить сюда» на прошлую версию (новые установки получат её; у тех, кто уже обновился, Android не даёт понизить версию).
 
 **Защита.** У каждого файла проверяется SHA-256. APK обязан быть подписан тем же release-ключом, что и текущая версия:
@@ -132,11 +116,11 @@ cd /opt/BlackDemon/server && docker compose up -d updater
 ```
 На своём компьютере: `git remote add vds ssh://root@IP_VDS/opt/BlackDemon.git`, дальше — `git push vds platform`.
 Сервер пересоберётся через ~10 секунд. Сборка не удалась — продолжит работать прежняя версия, тебе придёт сообщение.
-В панели («Релизы» → «Сервер») видно версию, историю, есть «обновить сейчас» и откат.
+В панели («Сервер VDS») видно версию, историю, есть «обновить сейчас» и откат.
 
 **Сборка без GitHub Actions** (на VDS или своём компьютере с Docker):
 ```bash
-BD_VERSION_CODE=120 BD_VERSION_NAME=0.7.120b BD_RELEASE_URL=https://blackdemon.online/<PANEL_PATH>/release-api \
+BD_VERSION_CODE=120 BD_VERSION_NAME=0.7.120b BD_RELEASE_URL=https://api.layersync.online/v1/releases \
 BD_RELEASE_TOKEN=<RELEASE_TOKEN> bash scripts/build_apk_docker.sh BlackDemonkvn_bot      # соберёт и опубликует в бету
 BD_RELEASE_URL=… BD_RELEASE_TOKEN=… openwrt/wbr3000uax/build.sh && bash scripts/publish_router.sh openwrt/wbr3000uax/out
 ```

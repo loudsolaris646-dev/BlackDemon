@@ -42,3 +42,41 @@ jobs:
           XRAY_BIN: /tmp/xray/xray
           XRAY_ZIP: /tmp/x.zip
         run: python tests/test_platform.py
+
+  # Установка с нуля на чистой Ubuntu: install.sh → Docker → все контейнеры → панель отвечает на своём домене
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: sudo bash install.sh (без вопросов — значения по умолчанию)
+        env:
+          BD_SKIP_FIREWALL: "1"
+        run: sudo -E bash install.sh < /dev/null
+      - name: Проверка
+        working-directory: /opt/BlackDemon/server
+        run: |
+          set -x
+          sudo docker compose ps
+          for s in web bot mtproxy caddy updater; do sudo docker compose ps --format '{{.Service}} {{.State}}' | grep -q "^$s " || { echo "нет службы $s"; exit 1; }; done
+          sudo test -s data/panel/FIRST_LOGIN.txt && sudo cat data/panel/FIRST_LOGIN.txt | head -2
+          sudo grep -q '^SECRET_KEY=.\{64\}' .env && sudo grep -q '^RELEASE_TOKEN=.\{64\}' .env
+          test -d /opt/BlackDemon.git && test -x /opt/BlackDemon.git/hooks/post-receive
+          sudo docker compose exec -T web python - <<'PY'
+          import urllib.request as u
+          def get(host, path):
+              r = u.Request("http://127.0.0.1:8000" + path, headers={"Host": host})
+              try:
+                  with u.urlopen(r, timeout=10) as x: return x.status, x.read()
+              except Exception as e: return getattr(e, "code", 0), b""
+          c, b = get("srv-data-sync.pro", "/"); assert c == 200 and b"BLACKDEMON" in b, ("панель", c)
+          assert get("srv-data-sync.pro", "/cabinet")[0] == 404, "на домене панели лишнее"
+          assert get("blackdemon.online", "/")[0] == 200, "сайт"
+          assert get("api.layersync.online", "/")[0] == 200, "API"
+          assert get("app.layersync.online", "/")[0] == 200, "сайт приложения"
+          assert get("router.layersync.online", "/")[0] == 200, "сайт обновлений роутера"
+          assert get("sub.layersync.online", "/sub/нет-такого")[0] == 404, "подписки"
+          print("✅ все домены отвечают")
+          PY
+          sleep 20; sudo test -s data/updater.json && sudo cat data/updater.json | head -c 300; echo
+          sudo docker compose logs --tail 30 web | tail -15

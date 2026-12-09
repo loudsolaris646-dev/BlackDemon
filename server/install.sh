@@ -76,10 +76,12 @@ for d in "$P" "$S" "$A" "$SU" "$AP" "$R"; do
 done
 
 say "5/9 Фаервол"
+if [ -n "${BD_SKIP_FIREWALL:-}" ]; then warn "пропущено (BD_SKIP_FIREWALL)"; else
 SSHP=$(ss -tlnp 2>/dev/null | awk '/sshd/ {split($4,a,":"); print a[length(a)]}' | sort -u | head -1)
 ufw allow "${SSHP:-22}/tcp" >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null
 ufw allow "$(get PROXY_PORT || echo 8443)/tcp" >/dev/null
 ufw --force enable >/dev/null && ok "открыты: SSH ${SSHP:-22}, 80, 443, прокси Telegram $(get PROXY_PORT)"
+fi
 
 say "6/9 Свой git для обновлений сервиса"
 REPO_DIR="$DEST" GIT_BARE=/opt/BlackDemon.git UPDATE_BRANCH=platform sh "$DEST/server/selfhost-git.sh" | sed 's/^/  /'
