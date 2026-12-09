@@ -12,6 +12,8 @@ if [ ! -d "$BARE" ]; then
   git init -q --bare "$BARE"
   echo "создан $BARE"
 fi
+# код мог быть склонирован с --depth 1 — принимаем и неполную историю
+git -C "$BARE" config receive.shallowUpdate true
 git -C "$REPO" config --global --add safe.directory '*' || true
 # текущий код сервера — в свой репозиторий (история сохраняется)
 git -C "$REPO" push -q "$BARE" "HEAD:refs/heads/$BR"

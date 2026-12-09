@@ -8,7 +8,8 @@ set -euo pipefail
 say()  { printf '\n\033[1;31m▌\033[0m \033[1m%s\033[0m\n' "$*"; }
 ok()   { printf '  \033[32m✔\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
-ask()  { local v; read -r -p "  $1 [${2:-}]: " v </dev/tty || true; echo "${v:-${2:-}}"; }
+TTY=; (exec </dev/tty) 2>/dev/null && TTY=1
+ask()  { local v=""; [ -n "$TTY" ] && { read -r -p "  $1 [${2:-}]: " v </dev/tty || true; }; echo "${v:-${2:-}}"; }
 
 [ "$(id -u)" = 0 ] || { echo "Запусти от root: sudo bash $0"; exit 1; }
 SRC=$(cd "$(dirname "$0")/.." && pwd)
