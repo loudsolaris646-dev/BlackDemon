@@ -432,7 +432,7 @@ def sub_links(u: dict) -> list[str]:
     links = []
     for n in sub_nodes():
         for ep in sub_endpoints(n):
-            name = f"{flag(n['country'])} {COUNTRY_RU.get((n['country'] or '').upper(), n['name'])} · {NET_LABEL.get(ep['network'], ep['network'])}"
+            name = f"{flag(n['country'])} {COUNTRY_RU.get((n['country'] or '').upper(), n['name'])} · {ep.get('label') or ep['network']}"
             links += tl.share_links([{"name": n["name"], "address": n["address"]}], [ep], u["vless_uuid"],
                                     remark=name)
     return links

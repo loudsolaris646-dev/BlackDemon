@@ -1,7 +1,7 @@
 """Сквозная проверка платформы BlackDemon с настоящим Xray (запускается в GitHub Actions, platform-check.yml).
 
 Что проверяется:
-  1. Панель: вход, генерация профиля (Vision + XHTTP + gRPC на Reality), нода, клиенты.
+  1. Панель: вход, генерация профиля (Vision + XHTTP + XHTTP packet-up на Reality), нода, клиенты.
   2. Агент ноды по mTLS: применение конфига, запуск Xray, отказ без сертификата панели.
   3. Реальные VLESS-подключения клиента Xray через КАЖДЫЙ транспорт → https://www.gstatic.com/generate_204.
   4. Горячее добавление клиента (без перезапуска Xray) и отключение клиента (его соединения перестают работать).
@@ -134,7 +134,7 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
     check("вход владельца", r.status_code == 200, r.text[:100])
     check("неверный пароль отклонён", cl.post(P + "auth/login", json={"username": "owner", "password": "x"}).status_code == 401)
     r = cl.post(P + "templates/build", headers=H, json={"template": "mobile-max", "params": {
-        "sni": "dl.google.com", "port_tcp": P_VISION, "port_xhttp": P_XHTTP, "port_grpc": P_GRPC}})
+        "sni": "dl.google.com", "port_tcp": P_VISION, "port_xhttp": P_XHTTP, "port_up": P_GRPC}})
     check("генерация профиля MAX", r.status_code == 200)
     prof_cfg = r.json()["config"]
     pid = cl.post(P + "profiles", headers=H, json={"name": "CI MAX", "config": prof_cfg}).json()["id"]
@@ -159,7 +159,7 @@ with TestClient(asgi.app, base_url="https://testserver") as cl:
     node = {"name": "DE", "address": "127.0.0.1"}
     for ep in eps:
         cfg = tl.client_config([(node, [ep])], u["vless_uuid"], "mobile", {"block_ads": False})
-        check(f"VLESS Reality {ep['network'].upper()} — реальное подключение", curl_via(cfg, ep["network"]))
+        check(f"VLESS Reality {ep['label']} — реальное подключение", curl_via(cfg, ep["label"]))
     full = tl.client_config([(node, eps)], u["vless_uuid"], "mobile")
     check("мобильный конфиг (балансировка leastPing) — подключение", curl_via(full, "balanced"))
 

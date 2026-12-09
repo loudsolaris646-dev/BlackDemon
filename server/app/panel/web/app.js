@@ -327,11 +327,11 @@ VIEWS.profiles = async () => {
     <label>SNI (сайт-донор Reality)<input name="sni" list="snis" value="${esc(t.defaults.sni)}"><datalist id="snis">${t.sni.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
     <div class="row"><label style="flex:1">Vision<input name="port_tcp" type="number" value="${t.defaults.port_tcp}"></label>
     <label style="flex:1">XHTTP<input name="port_xhttp" type="number" value="${t.defaults.port_xhttp}"></label>
-    <label style="flex:1">gRPC<input name="port_grpc" type="number" value="${t.defaults.port_grpc}"></label></div>
+    <label style="flex:1">XHTTP-UP<input name="port_up" type="number" value="${t.defaults.port_up}"></label></div>
     <label class="chk"><input type="checkbox" name="block_torrent" checked> Блокировать торренты</label>
     <label class="chk"><input type="checkbox" name="block_ru"> Нода не ходит на российские IP/домены</label>
     <button class="btn primary">Сгенерировать</button></form>
-   <div class="card" id="tres"><h2>Результат</h2><p class="mut">Ключи Reality, shortId, пути XHTTP/gRPC — новые при каждой генерации. Клиенты в профиль не пишутся: панель подставляет их сама.</p></div></div>
+   <div class="card" id="tres"><h2>Результат</h2><p class="mut">Ключи Reality, shortId и пути XHTTP — новые при каждой генерации. Клиенты в профиль не пишутся: панель подставляет их сама.</p></div></div>
    <h2 style="margin-top:20px">Профили</h2>
    <div class="grid g2">${profiles.map(p => `<div class="card"><div class="row"><h3>${esc(p.name)}</h3><span class="sp"></span><span class="pill">нод: ${p.nodes}</span></div>
     <p class="mut" style="font-size:12px">${p.inbounds.map(i => `${esc(i.tag)} · ${esc(i.protocol)} ${esc(i.network)}/${esc(i.security)} :${i.port}`).join('<br>')}</p>
@@ -342,7 +342,7 @@ VIEWS.profiles = async () => {
   $('#tf').onsubmit = e => { e.preventDefault(); run(async () => {
     const f = form(e.target);
     const r = await api('POST', 'templates/build', {template: f.template, params: {sni: f.sni, port_tcp: +f.port_tcp,
-      port_xhttp: +f.port_xhttp, port_grpc: +f.port_grpc, block_torrent: !!f.block_torrent, block_ru: !!f.block_ru}});
+      port_xhttp: +f.port_xhttp, port_up: +f.port_up, block_torrent: !!f.block_torrent, block_ru: !!f.block_ru}});
     $('#tres').innerHTML = `<h2>Результат</h2><p class="mut">Public key: <span class="mono">${esc(r.publicKey)}</span></p>
       <textarea id="cfgTxt" style="min-height:240px">${esc(JSON.stringify(r.config, null, 2))}</textarea>
       <label>Название<input id="pname" value="BD ${esc(t.templates[f.template].title)}"></label>

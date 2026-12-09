@@ -51,9 +51,9 @@ SNI_SUGGESTIONS = [
 TEMPLATES = {
     "mobile-max": {
         "title": "Мобильная сеть MAX (3 транспорта)",
-        "desc": "VLESS Reality Vision :443 + XHTTP Reality + gRPC Reality. Основной профиль: если ТСПУ режет один "
-                "транспорт (заморозка TCP после ~16 КБ, блок по SNI), клиент сам уходит на другой.",
-        "inbounds": ["tcp", "xhttp", "grpc"],
+        "desc": "VLESS Reality: Vision :443 + XHTTP :8443 + XHTTP packet-up :2053. Основной профиль: если ТСПУ режет "
+                "один транспорт (заморозка TCP после ~16 КБ, блок по SNI), клиент сам уходит на другой.",
+        "inbounds": ["tcp", "xhttp", "xhttp_up"],
     },
     "router-stable": {
         "title": "Роутер / домашний интернет",
@@ -62,9 +62,9 @@ TEMPLATES = {
     },
     "xhttp-only": {
         "title": "XHTTP Reality (антизаморозка)",
-        "desc": "Только XHTTP: трафик режется на множество коротких HTTP-запросов — не попадает под "
-                "заморозку длинных TLS-сессий на мобильных операторах.",
-        "inbounds": ["xhttp"],
+        "desc": "Только XHTTP (:443 auto + :2053 packet-up): трафик режется на множество коротких HTTP-запросов — "
+                "не попадает под заморозку длинных TLS-сессий на мобильных операторах.",
+        "inbounds": ["xhttp", "xhttp_up"],
     },
     "vision-only": {
         "title": "Reality Vision :443 (классика)",
@@ -77,7 +77,7 @@ TEMPLATE_PARAMS = {
     "sni": "www.microsoft.com",
     "port_tcp": 443,
     "port_xhttp": 8443,
-    "port_grpc": 2053,
+    "port_up": 2053,
     "block_ru": False,        # True — нода режет запросы к российским IP (РФ-сервисы не увидят IP ноды)
     "block_torrent": True,
 }
@@ -129,16 +129,21 @@ def node_profile(template: str, params: dict | None = None) -> dict:
                 "sockopt": sockopt,
             },
         })
-    if "grpc" in kinds:
+    if "xhttp_up" in kinds:
+        # packet-up: только короткие POST/GET — самый «скучный» для DPI вид HTTP-трафика
         inbounds.append({
-            "tag": "BD_GRPC", "listen": "0.0.0.0", "port": int(p["port_grpc"]), "protocol": "vless",
+            "tag": "BD_XHTTP_UP", "listen": "0.0.0.0", "port": int(p.get("port_up") or p.get("port_grpc") or 2053),
+            "protocol": "vless",
             "settings": {"clients": [], "decryption": "none"},
             "sniffing": sniff,
-            "streamSettings": {"network": "grpc", "security": "reality",
-                               "realitySettings": copy.deepcopy(reality),
-                               "grpcSettings": {"serviceName": p.get("grpc_service") or secrets.token_hex(5),
-                                                "multiMode": True},
-                               "sockopt": sockopt},
+            "streamSettings": {
+                "network": "xhttp", "security": "reality",
+                "realitySettings": copy.deepcopy(reality),
+                "xhttpSettings": {"path": p.get("xhttp_up_path") or rand_path(), "mode": "packet-up",
+                                  "extra": {"xPaddingBytes": "100-1000", "scMaxEachPostBytes": 1000000,
+                                            "scMaxBufferedPosts": 30}},
+                "sockopt": sockopt,
+            },
         })
     rules = [{"type": "field", "ip": ["geoip:private"], "outboundTag": "BLOCK"}]
     if p.get("block_torrent", True):
@@ -177,8 +182,10 @@ def profile_endpoints(profile_cfg: dict) -> list[dict]:
         sids = [s for s in rs.get("shortIds", []) if s] or [""]
         net = ss.get("network", "tcp")
         net = "tcp" if net == "raw" else net
+        mode = (ss.get("xhttpSettings") or {}).get("mode", "auto") if net in ("xhttp", "splithttp") else ""
+        label = {"tcp": "Vision", "grpc": "gRPC"}.get(net) or ("XHTTP-UP" if mode == "packet-up" else "XHTTP")
         out.append({
-            "tag": ib.get("tag"), "port": ib.get("port"), "network": net,
+            "tag": ib.get("tag"), "port": ib.get("port"), "network": net, "mode": mode, "label": label,
             "sni": (rs.get("serverNames") or [""])[0], "pbk": reality_public(priv), "sid": sids[0],
             "path": (ss.get("xhttpSettings") or {}).get("path", "/"),
             "serviceName": (ss.get("grpcSettings") or {}).get("serviceName", ""),
@@ -212,7 +219,7 @@ def _outbound(tag: str, node_addr: str, ep: dict, uid: str, mode: str, fp: str) 
     if mode == "router":
         ss["sockopt"]["mark"] = 255
     if ep["network"] == "xhttp":
-        ss["xhttpSettings"] = {"path": ep["path"], "mode": "auto",
+        ss["xhttpSettings"] = {"path": ep["path"], "mode": ep.get("mode") or "auto",
                                "extra": {"xmux": {"maxConcurrency": "16-32", "cMaxReuseTimes": "64-128",
                                                   "hMaxRequestTimes": "600-900", "hKeepAlivePeriod": 0}}}
     if ep["network"] == "grpc":
@@ -230,14 +237,14 @@ def client_config(pairs: list[tuple[dict, list[dict]]], user_uuid: str, mode: st
     o = {**CLIENT_DEFAULTS, **(opts or {})}
     if mode == "mobile":
         # на мобильной сети первым пробуем XHTTP — он устойчивее к заморозке сессий
-        order = {"xhttp": 0, "tcp": 1, "grpc": 2}
+        order = {"XHTTP": 0, "XHTTP-UP": 1, "Vision": 2, "gRPC": 3}
     else:
-        order = {"tcp": 0, "xhttp": 1, "grpc": 2}
+        order = {"Vision": 0, "XHTTP": 1, "XHTTP-UP": 2, "gRPC": 3}
     outbounds, tags = [], []
     nodes = [n for n, _ in pairs]
     for n, endpoints in pairs:
-        for ep in sorted(endpoints, key=lambda e: order.get(e["network"], 9)):
-            tag = f"px-{n['name']}-{ep['network']}".replace(" ", "_")[:48]
+        for ep in sorted(endpoints, key=lambda e: order.get(e.get("label"), 9)):
+            tag = f"px-{n['name']}-{ep.get('label') or ep['network']}".replace(" ", "_")[:48]
             outbounds.append(_outbound(tag, n["address"], ep, user_uuid, mode, o["fingerprint"]))
             tags.append(tag)
     if not tags:
@@ -332,7 +339,7 @@ def share_links(nodes: list[dict], endpoints: list[dict], user_uuid: str, fp: st
                 q["flow"] = "xtls-rprx-vision"
             if ep["network"] == "xhttp":
                 q["path"] = ep["path"]
-                q["mode"] = "auto"
+                q["mode"] = ep.get("mode") or "auto"
             if ep["network"] == "grpc":
                 q["serviceName"] = ep["serviceName"]
                 q["mode"] = "multi"
