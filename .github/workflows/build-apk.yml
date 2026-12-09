@@ -153,7 +153,8 @@ jobs:
       # ── Канал автообновления: релиз app-latest (BlackDemon.apk + latest.json) ──
       # Приложение проверяет его в фоне; зеркало app.blackdemon.online забирает отсюда же.
       - name: Канал автообновления
-        if: github.event_name != 'pull_request' && github.ref_name == (vars.APP_BRANCH || 'blackdemon-xray')
+        # из ветки platform — только тестовая сборка (build-platform), в автообновление клиентов не попадает
+        if: github.event_name != 'pull_request' && github.ref_name != 'platform' && github.ref_name == (vars.APP_BRANCH || 'blackdemon-xray')
         env:
           GH_TOKEN: ${{ github.token }}
           FILE: ${{ steps.name.outputs.file }}
