@@ -91,7 +91,7 @@ jobs:
           sudo grep '^GITHUB_REPO=' .env
           want=$(git ls-remote "https://github.com/${{ github.repository }}.git" refs/heads/platform | cut -c1-7)
           # как на VDS из архива: локально другая версия → сервер должен сам перейти на коммит с GitHub
-          sudo git -c safe.directory='*' -C /opt/BlackDemon reset -q --hard HEAD~1
+          sudo git -c safe.directory='*' -c user.email=ci@x -c user.name=ci -C /opt/BlackDemon commit -q --allow-empty -m 'локальная версия из архива'
           echo now | sudo tee data/update-request >/dev/null
           sleep 15
           echo "ждём коммит $want"
