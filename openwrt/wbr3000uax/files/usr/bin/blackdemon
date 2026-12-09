@@ -1,0 +1,233 @@
+#!/bin/sh
+# BlackDemon VPN для роутера: подписка → своя служба на Xray (blackdemon-vpn), без сторонних надстроек.
+#   blackdemon update   — скачать подписку и применить
+#   blackdemon cron     — то же, если включено автообновление и подошёл интервал
+#   blackdemon status   — состояние в JSON (для веб-интерфейса)
+#   blackdemon off      — выключить VPN на роутере
+#   blackdemon fw-check — есть ли новая прошивка на router.blackdemon.online (JSON)
+#   blackdemon fw-update — скачать, проверить SHA-256 и установить новую прошивку (настройки сохраняются)
+#   blackdemon watchdog — сторож: VPN включён, а ядро упало — перезапускаем (раз в 5 мин из cron;
+#                         живой сервер при сбое выбирает сам балансировщик Xray)
+#   blackdemon selftest <файл ссылок> — собрать конфиг из ссылок и проверить его ядром Xray
+#   blackdemon reapply  — пересобрать конфиг из сохранённых серверов (после смены страны/маршрутизации)
+#   blackdemon country <код|auto> — выбрать страну серверов
+#   blackdemon ping     — задержка до каждого сервера (JSON, мс)
+#   blackdemon diag     — проверка: ядро, правила, DNS, доступ к заблокированным сайтам через VPN
+
+SUB_HOST="https://sub.layersync.online"
+FW_HOST="https://router.blackdemon.online"
+TAG="blackdemon"
+
+log() { logger -t "$TAG" "$*"; echo "$*"; }
+get() { uci -q get "blackdemon.main.$1"; }
+
+hwid() {
+	# Постоянный ID роутера для лимита устройств в подписке
+	cat /sys/class/net/br-lan/address /sys/class/net/eth0/address 2>/dev/null | head -n1 | md5sum | cut -c1-16
+}
+
+decode() {
+	# Подписка приходит списком ссылок или в base64 (в т.ч. URL-safe, без '=' в конце)
+	if grep -qE '^[a-z0-9]+://' "$1"; then cat "$1"; return; fi
+	b=$(tr -d '\r\n ' < "$1" | tr '_-' '/+')
+	case $(( ${#b} % 4 )) in 2) b="$b==" ;; 3) b="$b=" ;; esac
+	echo "$b" | base64 -d 2>/dev/null
+}
+
+update() {
+	if [ -n "$1" ]; then uci set blackdemon.main.sub_url="$1"; uci commit blackdemon; fi
+	url=$(get sub_url)
+	[ -z "$url" ] && { log "Нет ссылки подписки. Получите её в боте @BlackDemonkvn_bot."; return 1; }
+	case "$url" in http://*|https://*) ;; *) url="$SUB_HOST/$url" ;; esac
+	. /etc/openwrt_release
+	BUILD=0; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release
+	model=$(cat /tmp/sysinfo/model 2>/dev/null || echo Router)
+	raw=/tmp/bd_sub.raw; links=/tmp/bd_sub.links
+	if ! curl -fsSL --max-time 30 --retry 2 -A "v2rayN/7.10 BlackDemonRouter" -D /tmp/bd_sub.hdr \
+		-H "x-hwid: $(hwid)" -H "x-device-os: BlackDemon Router" -H "x-ver-os: $DISTRIB_RELEASE.$BUILD" \
+		-H "x-device-model: $model" -o "$raw" "$url"; then
+		log "Не удалось скачать подписку (проверьте ссылку и интернет)."
+		return 1
+	fi
+	# Только поддерживаемые протоколы; мост «белых списков» — для мобильной сети, роутеру не нужен
+	decode "$raw" | tr -d '\r' | grep -E '^(vless|vmess|trojan|ss)://' \
+		| grep -v '@bs\.blackdemon\.online' > "$links"
+	n=$(grep -c . "$links")
+	if [ "$n" -eq 0 ]; then
+		log "В подписке нет серверов: возможно, она истекла или превышен лимит устройств."
+		return 1
+	fi
+	mkdir -p /etc/blackdemon
+	# данные личного кабинета (тариф, трафик, срок) — из заголовков ответа подписки
+	tr -d '\r' < /tmp/bd_sub.hdr | grep -iE '^(subscription-userinfo|profile-title|profile-web-page-url|support-url|announce|profile-update-interval):' > /etc/blackdemon/sub.hdr
+	date +%s > /etc/blackdemon/sub.ts
+	apply "$links" || return 1
+	uci set blackdemon.main.last_update="$(date '+%d.%m.%Y %H:%M')"
+	uci set blackdemon.main.last_ts="$(date +%s)"
+	uci set blackdemon.main.servers="$(cat /tmp/bd_servers 2>/dev/null || echo "$n")"
+	uci set blackdemon.main.enabled='1'
+	uci commit blackdemon
+	/etc/init.d/blackdemon-vpn enable
+	/etc/init.d/blackdemon-vpn restart >/dev/null 2>&1
+	log "Подписка обновлена: серверов — $(uci -q get blackdemon.main.servers). VPN на роутере включён (автовыбор лучшего сервера)."
+	rm -f "$raw"
+}
+
+# ссылки → конфиг Xray → проверка ядром → /etc/blackdemon/xray.json
+apply() {
+	mode=$(get mode); mode=${mode:-blocked}
+	mkdir -p /etc/blackdemon
+	if ! ucode /usr/share/blackdemon/gen.uc "$1" "$mode" /tmp/bd_xray.json /tmp/bd_list.json > /tmp/bd_servers 2>/tmp/bd_gen.log; then
+		log "Не удалось разобрать подписку: $(head -c 200 /tmp/bd_gen.log)"; return 1
+	fi
+	if ! XRAY_LOCATION_ASSET=/usr/share/xray xray run -test -c /tmp/bd_xray.json > /tmp/bd_test.log 2>&1; then
+		log "Ядро Xray не приняло конфиг: $(grep -m1 -iE 'fail|error' /tmp/bd_test.log | head -c 200)"; return 1
+	fi
+	mv /tmp/bd_xray.json /etc/blackdemon/xray.json
+	mv /tmp/bd_list.json /etc/blackdemon/servers.json
+	[ "$1" = /etc/blackdemon/links ] || cp "$1" /etc/blackdemon/links
+}
+
+reapply() {
+	[ -s /etc/blackdemon/links ] || { log "Сначала подключите подписку."; return 1; }
+	apply /etc/blackdemon/links || return 1
+	[ "$1" = norestart ] && return 0
+	[ "$(get enabled)" = "1" ] && /etc/init.d/blackdemon-vpn restart >/dev/null 2>&1
+	log "Настройки применены."
+}
+
+diag() {
+	ok() { echo "✅ $*"; }
+	bad() { echo "❌ $*"; }
+	BUILD=0; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release
+	echo "BlackDemon OS, сборка $BUILD · $(xray version 2>/dev/null | head -1 | cut -d' ' -f1-2)"
+	echo "Режим: $(get mode || echo blocked) · страна: $(get country || echo auto) · сервисы: $(get services || echo все)"
+	[ "$(get enabled)" = 1 ] && ok "VPN включён в настройках" || bad "VPN выключен в настройках"
+	[ -s /etc/blackdemon/links ] && ok "Серверов в подписке: $(grep -c . /etc/blackdemon/links)" || bad "Подписка не загружена"
+	pidof xray >/dev/null && ok "Ядро Xray работает" || bad "Ядро Xray не запущено"
+	xray run -test -c /etc/blackdemon/xray.json >/tmp/bd_t.log 2>&1 && ok "Конфиг принят ядром" || { bad "Конфиг с ошибкой:"; tail -3 /tmp/bd_t.log; }
+	nft list chain inet blackdemon prerouting >/dev/null 2>&1 && ok "Перехват трафика (nftables) включён" || bad "Нет правил перехвата трафика"
+	ip rule | grep -q 0x1b && ok "Маршрут TPROXY есть" || bad "Нет маршрута TPROXY"
+	uci -q get dhcp.@dnsmasq[0].server | grep -q 5353 && ok "DNS идёт через ядро" || bad "DNS не направлен в ядро"
+	a=$(nslookup youtube.com 127.0.0.1 2>/dev/null | awk '/^Address/ && !/#/ {print $2; exit}')
+	[ -n "$a" ] && ok "DNS отвечает: youtube.com → $a" || bad "DNS не отвечает на youtube.com"
+	cat > /tmp/bd_diag.json <<EOT
+{"log":{"loglevel":"none"},"inbounds":[{"tag":"t","listen":"127.0.0.1","port":10808,"protocol":"socks","settings":{"udp":false}}],
+"outbounds":$(jsonfilter -i /etc/blackdemon/xray.json -e '@.outbounds'),"observatory":$(jsonfilter -i /etc/blackdemon/xray.json -e '@.observatory'),
+"routing":{"balancers":$(jsonfilter -i /etc/blackdemon/xray.json -e '@.routing.balancers'),"rules":[{"type":"field","inboundTag":["t"],"balancerTag":"best"}]}}
+EOT
+	XRAY_LOCATION_ASSET=/usr/share/xray xray run -c /tmp/bd_diag.json >/dev/null 2>&1 &
+	xp=$!; sleep 3
+	i=0; pids=
+	for u in https://www.youtube.com https://web.telegram.org https://www.instagram.com; do
+		( c=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' -m 8 -x socks5h://127.0.0.1:10808 "$u")
+		  case "$c" in 2*|3*) echo "✅ Через VPN открывается $u (${c#* } с)" ;; *) echo "❌ Через VPN не открывается $u" ;; esac > /tmp/bd_d.$i ) &
+		pids="$pids $!"; i=$((i + 1))
+	done
+	wait $pids 2>/dev/null; cat /tmp/bd_d.* 2>/dev/null; rm -f /tmp/bd_d.*
+	kill $xp 2>/dev/null; rm -f /tmp/bd_diag.json
+	echo "Последние сообщения:"; logread 2>/dev/null | grep -iE 'blackdemon|xray' | tail -8
+}
+
+ping_all() {
+	f=/etc/blackdemon/servers.json
+	[ -s "$f" ] || { echo '{}'; return; }
+	i=0; rm -f /tmp/bd_ping.*
+	for t in $(jsonfilter -i "$f" -e '@.servers[*].tag'); do
+		h=$(jsonfilter -i "$f" -e "@.servers[$i].host"); p=$(jsonfilter -i "$f" -e "@.servers[$i].port")
+		( ms=$(curl -s -o /dev/null --connect-timeout 3 -m 4 -w '%{time_connect}' "telnet://$h:$p" </dev/null)
+		  echo "$t $ms" > /tmp/bd_ping.$i ) &
+		i=$((i + 1))
+	done
+	wait
+	cat /tmp/bd_ping.* 2>/dev/null | awk 'BEGIN{printf "{"} {ms=int($2*1000); printf "%s\"%s\":%d", (n++?",":""), $1, (ms>0?ms:-1)} END{print "}"}'
+	rm -f /tmp/bd_ping.*
+}
+
+# ── прошивка: обновления только с router.blackdemon.online ──
+fw_variant() { case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in *ubootmod*) echo ubootmod ;; *) echo stock ;; esac; }
+fw_current() { BUILD=0; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release; echo "${BUILD:-0}"; }
+
+fw_check() {
+	v=$(fw_variant); cur=$(fw_current)
+	if ! curl -fsSL --max-time 20 -o /tmp/bd_fw.json "$FW_HOST/latest.json"; then
+		printf '{"current":%s,"variant":"%s","error":"Нет связи с router.blackdemon.online"}\n' "$cur" "$v"; return 1
+	fi
+	latest=$(jsonfilter -i /tmp/bd_fw.json -e '@.build' 2>/dev/null); latest=${latest:-0}
+	file=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.file" 2>/dev/null)
+	avail=0; [ -n "$file" ] && [ "$latest" -gt "$cur" ] 2>/dev/null && avail=1
+	uci set blackdemon.main.fw_latest="$latest"; uci set blackdemon.main.fw_checked="$(date '+%d.%m.%Y %H:%M')"; uci commit blackdemon
+	printf '{"current":%s,"latest":%s,"variant":"%s","available":%s}\n' "$cur" "$latest" "$v" "$avail"
+}
+
+fw_update() {
+	out=$(fw_check) || { log "Сервер обновлений router.blackdemon.online недоступен — попробуйте позже."; return 1; }
+	echo "$out" | grep -q '"available":1' || { log "Установлена последняя версия прошивки (сборка $(fw_current))."; return 0; }
+	v=$(fw_variant)
+	url=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.url"); sha=$(jsonfilter -i /tmp/bd_fw.json -e "@.variants.$v.sha256")
+	[ -n "$url" ] && [ -n "$sha" ] || { log "На сервере нет прошивки для варианта $v."; return 1; }
+	log "Скачиваем прошивку ($v)…"
+	curl -fsSL --max-time 900 -o /tmp/bd_fw.img "$url" || { log "Не удалось скачать прошивку."; rm -f /tmp/bd_fw.img; return 1; }
+	[ "$(sha256sum /tmp/bd_fw.img | cut -d' ' -f1)" = "$sha" ] || { log "Контрольная сумма не совпала — установка отменена."; rm -f /tmp/bd_fw.img; return 1; }
+	sysupgrade -T /tmp/bd_fw.img >/dev/null 2>&1 || { log "Прошивка не подходит этому роутеру — установка отменена."; rm -f /tmp/bd_fw.img; return 1; }
+	log "Прошивка проверена. Устанавливаем — роутер перезагрузится примерно через 3 минуты, настройки и подписка сохранятся."
+	( sleep 3; sysupgrade /tmp/bd_fw.img ) >/dev/null 2>&1 &
+}
+
+case "$1" in
+	update) update "$2" ;;
+	reapply) reapply "$2" ;;
+	country)
+		case "$2" in auto|"") uci -q delete blackdemon.main.country ;; [a-z][a-z]) uci set blackdemon.main.country="$2" ;; *) echo "Код страны: de, pl, …"; exit 1 ;; esac
+		uci commit blackdemon; reapply
+		;;
+	ping) ping_all ;;
+	diag) diag ;;
+	fw-check) fw_check ;;
+	selftest)
+		[ -s "$2" ] || { echo "blackdemon selftest <файл со ссылками>"; exit 1; }
+		for k in xray.json links servers.json; do cp /etc/blackdemon/$k /tmp/bd_keep.$k 2>/dev/null; done
+		apply "$2" && echo "OK: серверов $(cat /tmp/bd_servers), Xray принял конфиг ($(get mode || echo blocked))"
+		rc=$?
+		head -c 600 /etc/blackdemon/servers.json; echo
+		for k in xray.json links servers.json; do [ -f /tmp/bd_keep.$k ] && mv /tmp/bd_keep.$k /etc/blackdemon/$k; done
+		exit $rc
+		;;
+	fw-update) fw_update ;;
+	fw-cron)
+		# проверка — несколько раз в сутки; установка (если включено автообновление) — только ночью, 3:00–5:59
+		out=$(fw_check) || exit 0
+		echo "$out" | grep -q '"available":1' || exit 0
+		h=$(date +%H)
+		if [ "$(get fw_auto)" = "1" ] && [ "$h" -ge 3 ] && [ "$h" -lt 6 ]; then fw_update
+		else log "Доступна новая прошивка BlackDemon — «BlackDemon → Прошивка»."; fi
+		;;
+	cron)
+		[ "$(get auto_update)" = "1" ] && [ "$(get enabled)" = "1" ] || exit 0
+		h=$(get interval); h=${h:-6}
+		last=$(get last_ts); last=${last:-0}
+		[ $(( $(date +%s) - last )) -ge $(( h * 3600 - 300 )) ] && update
+		;;
+	watchdog)
+		[ "$(get enabled)" = "1" ] || exit 0
+		if ! pidof xray >/dev/null; then
+			log "Сторож: ядро Xray не запущено — перезапускаем VPN."
+			/etc/init.d/blackdemon-vpn restart >/dev/null 2>&1; exit 0
+		fi
+		;;
+	off)
+		/etc/init.d/blackdemon-vpn stop >/dev/null 2>&1; /etc/init.d/blackdemon-vpn disable
+		uci set blackdemon.main.enabled='0'; uci commit blackdemon
+		log "VPN на роутере выключен."
+		;;
+	status)
+		run=0; pidof xray >/dev/null && run=1
+		BUILD=0; VARIANT=; OPENWRT=; [ -f /etc/blackdemon_release ] && . /etc/blackdemon_release
+		[ -n "$OPENWRT" ] || OPENWRT=$(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_RELEASE")
+		xv=$(xray version 2>/dev/null | head -1 | cut -d' ' -f2)
+		printf '{"running":%s,"enabled":"%s","servers":"%s","last_update":"%s","hwid":"%s","build":%s,"variant":"%s","openwrt":"%s","xray":"%s","fw_auto":"%s","fw_latest":"%s","fw_checked":"%s"}\n' \
+			"$run" "$(get enabled)" "$(get servers)" "$(get last_update)" "$(hwid)" "${BUILD:-0}" "${VARIANT:-$(fw_variant)}" \
+			"$OPENWRT" "$xv" "$(get fw_auto)" "$(get fw_latest)" "$(get fw_checked)"
+		;;
+	*) echo "Использование: blackdemon update|cron|watchdog|off|status|fw-check|fw-update|selftest|reapply|country|ping|diag"; exit 1 ;;
+esac

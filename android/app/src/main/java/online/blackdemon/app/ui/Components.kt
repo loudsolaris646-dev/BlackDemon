@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -115,7 +113,7 @@ fun PowerButton(status: String, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Rounded.PowerSettingsNew, if (on) "Отключить" else "Подключить", Modifier.size(54.dp),
+                BDIcons.Power, if (on) "Отключить" else "Подключить", Modifier.size(54.dp),
                 tint = if (on || busy) Color.White else Color(0xFFB9B1AB),
             )
         }
@@ -134,7 +132,7 @@ fun Wordmark(small: Boolean = false) {
                 )
             )
             androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.ic_logo), null,
+                androidx.compose.ui.res.painterResource(online.blackdemon.app.R.drawable.bd_demon3d), null,
                 Modifier.size(if (small) 92.dp else 132.dp),
             )
         }

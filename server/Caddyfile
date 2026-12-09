@@ -5,17 +5,23 @@
 
 blackdemon.online, www.blackdemon.online {
 	encode zstd gzip
-	reverse_proxy web:8000
+	reverse_proxy web:8000 {
+		header_up X-Real-IP {remote_host}
+	}
 }
 
 api.layersync.online {
 	encode zstd gzip
-	reverse_proxy web:8000
+	reverse_proxy web:8000 {
+		header_up X-Real-IP {remote_host}
+	}
 }
 
 app.blackdemon.online {
 	encode zstd gzip
-	reverse_proxy web:8000
+	reverse_proxy web:8000 {
+		header_up X-Real-IP {remote_host}
+	}
 }
 
 # Обновления прошивки роутеров BlackDemon: образы, latest.json и пакеты OpenWrt через наш домен.
@@ -28,17 +34,23 @@ router.blackdemon.online {
 			header_up Host downloads.openwrt.org
 		}
 	}
-	reverse_proxy web:8000
+	reverse_proxy web:8000 {
+		header_up X-Real-IP {remote_host}
+	}
 }
 
-# sub.layersync.online — подписки. Сейчас они отдаются панелью Remnawave на её сервере.
-# Если хочешь, чтобы домен смотрел на этот VDS, раскомментируй блок и задай SUB_UPSTREAM
-# (адрес страницы подписок панели, например https://srv-data-sync.pro:443 или http://IP_панели:3010).
-# Пока блок закомментирован — НЕ переводи DNS sub.layersync.online на этот сервер.
-#
-# sub.layersync.online {
-# 	reverse_proxy {$SUB_UPSTREAM} {
-# 		header_up Host {upstream_hostport}
-# 		header_up X-Forwarded-Proto https
-# 	}
-# }
+# Подписки клиентов — своя панель BlackDemon Control на этом же VDS.
+# Ссылки прежние: https://sub.layersync.online/<id> (панель получает их как /sub/<id>).
+# DNS: A-запись sub.layersync.online → IP этого VDS (переключать после переезда, см. README).
+sub.layersync.online {
+	encode zstd gzip
+	log {
+		output discard
+	}
+	@root path /
+	respond @root 404
+	rewrite * /sub{uri}
+	reverse_proxy web:8000 {
+		header_up X-Real-IP {remote_host}
+	}
+}

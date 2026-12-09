@@ -1,0 +1,20 @@
+		{% if (!blank_page): %}
+		<footer>
+			<span>
+				{% let bdrel = {}; for (let l in split((function() { let f = require('fs').open('/etc/blackdemon_release'); let c = f ? f.read('all') : ''; if (f) f.close(); return c || ''; })(), '\n')) { let m = match(l, /^([A-Z]+)='?([^']*)'?$/); if (m) bdrel[m[1]] = m[2]; } %}
+				<b class="bd-foot">BlackDemon Router</b>{% if (bdrel.BUILD): %} · <a href="{{ dispatcher.build_url('admin/blackdemon/firmware') }}">сборка {{ bdrel.BUILD }}</a>{% endif %} ·
+				<a href="https://t.me/BlackDemonkvn_bot" target="_blank" rel="noreferrer">Подписка</a> ·
+				<a href="https://blackdemon.online" target="_blank" rel="noreferrer">blackdemon.online</a> ·
+				<a href="https://blackdemon.online/tg/chat" target="_blank" rel="noreferrer">Сообщество</a> ·
+				<a href="https://t.me/blackdemon_support2" target="_blank" rel="noreferrer">Поддержка</a>
+				<br><small>BlackDemon OS{% if (bdrel.OPENWRT): %} {{ bdrel.OPENWRT }}{% endif %}{% if (bdrel.BUILD): %} · сборка {{ bdrel.BUILD }}{% endif %} · ядро Xray</small>
+			</span>
+			<ul class="breadcrumb pull-right" id="modemenu" style="display:none"></ul>
+		</footer>
+		</div>
+		</main>
+		</div>
+		<script>L.require('menu-blackdemon')</script>
+		{% endif %}
+	</body>
+</html>

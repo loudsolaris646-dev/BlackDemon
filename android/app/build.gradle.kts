@@ -15,6 +15,7 @@ val keyProps = Properties().apply {
 android {
     namespace = "online.blackdemon.app"
     compileSdk = 35
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 
     defaultConfig {
         applicationId = "online.blackdemon.app"
@@ -26,7 +27,8 @@ android {
         val code = (System.getenv("BD_VERSION_CODE") ?: "1").toInt()
         versionCode = code
         versionName = System.getenv("BD_VERSION_NAME") ?: "0.7"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // x86_64 — только эмуляторы, в APK не берём
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -68,7 +70,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
@@ -81,4 +82,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+
+    // Тесты: разбор подписки и генерация конфигов (CI проверяет их настоящим Xray)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    // Снимки экранов (только debug): Robolectric рисует настоящий Compose без телефона
+    testDebugImplementation("org.robolectric:robolectric:4.14.1")
+    testDebugImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testDebugImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

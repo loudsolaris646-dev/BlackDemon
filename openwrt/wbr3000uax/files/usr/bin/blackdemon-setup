@@ -1,0 +1,161 @@
+#!/bin/sh
+# BlackDemon Router — первоначальная настройка после установки прошивки.
+#
+#   blackdemon-setup                 — пошаговый мастер в терминале (SSH)
+#   blackdemon-setup apply k=v ...   — применить (используется мастером в веб-интерфейсе)
+#        password=  wan=dhcp|pppoe|static  pppoe_user=  pppoe_pass=
+#        ip=  mask=  gw=  dns=  ssid=  wifi_key=  sub=
+#   blackdemon-setup status          — текущие настройки (JSON)
+#   blackdemon-setup skip            — не показывать мастер
+
+DONE=/etc/blackdemon/setup.done
+
+json_esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+radios() { uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'; }
+ifaces_of() { uci -q show wireless | sed -n "s/^wireless\.\([^.=]*\)\.device='$1'$/\1/p"; }
+
+set_wifi() { # $1 — имя сети, $2 — пароль
+	used=''
+	for r in $(radios); do
+		band=$(uci -q get wireless.$r.band)
+		uci set wireless.$r.disabled='0'
+		uci set wireless.$r.country='RU'
+		for i in $(ifaces_of "$r"); do
+			case "$band" in 2g) s="$1" ;; 5g) s="$1-5G" ;; *) s="$1-$band" ;; esac
+			case " $used " in *" $s "*) s="$s-2" ;; esac
+			used="$used $s"
+			uci set wireless.$i.ssid="$s"
+			uci set wireless.$i.encryption='sae-mixed'
+			uci set wireless.$i.key="$2"
+			uci set wireless.$i.disabled='0'
+		done
+	done
+	uci commit wireless
+}
+
+set_wan() { # $1 proto …
+	case "$1" in
+		pppoe)
+			uci set network.wan.proto='pppoe'
+			uci set network.wan.username="$2"
+			uci set network.wan.password="$3"
+			uci -q delete network.wan.ipaddr; uci -q delete network.wan.netmask; uci -q delete network.wan.gateway
+			;;
+		static)
+			uci set network.wan.proto='static'
+			uci set network.wan.ipaddr="$2"
+			uci set network.wan.netmask="${3:-255.255.255.0}"
+			uci set network.wan.gateway="$4"
+			uci -q delete network.wan.dns
+			for d in $(echo "${5:-77.88.8.8 1.1.1.1}" | tr ',' ' '); do uci add_list network.wan.dns="$d"; done
+			uci -q delete network.wan.username; uci -q delete network.wan.password
+			;;
+		*)
+			uci set network.wan.proto='dhcp'
+			uci -q delete network.wan.username; uci -q delete network.wan.password
+			uci -q delete network.wan.ipaddr; uci -q delete network.wan.netmask; uci -q delete network.wan.gateway
+			;;
+	esac
+	uci commit network
+}
+
+set_password() {
+	# как в LuCI: пароль дважды через passwd
+	(echo "$1"; sleep 1; echo "$1") | passwd root >/dev/null 2>&1
+}
+
+finish() { # применяем с задержкой, чтобы веб-интерфейс успел получить ответ
+	mkdir -p /etc/blackdemon && touch "$DONE"
+	(
+		sleep 3
+		/etc/init.d/network reload
+		wifi reload
+		[ -n "$(uci -q get blackdemon.main.sub_url)" ] && { sleep 15; /usr/bin/blackdemon update; }
+	) >/dev/null 2>&1 </dev/null &
+}
+
+apply() {
+	PW=; WAN=; PU=; PP=; IP=; MASK=; GW=; DNS=; SSID=; KEY=; SUB=
+	for kv in "$@"; do
+		v=${kv#*=}
+		case "$kv" in
+			password=*) PW=$v ;; wan=*) WAN=$v ;; pppoe_user=*) PU=$v ;; pppoe_pass=*) PP=$v ;;
+			ip=*) IP=$v ;; mask=*) MASK=$v ;; gw=*) GW=$v ;; dns=*) DNS=$v ;;
+			ssid=*) SSID=$v ;; wifi_key=*) KEY=$v ;; sub=*) SUB=$v ;;
+		esac
+	done
+	if [ -n "$KEY" ] && [ ${#KEY} -lt 8 ]; then echo "Пароль Wi-Fi должен быть не короче 8 символов"; exit 1; fi
+	[ -n "$PW" ] && set_password "$PW"
+	[ -n "$WAN" ] && set_wan "$WAN" "${PU:-$IP}" "${PP:-$MASK}" "$GW" "$DNS"
+	[ -n "$SSID" ] && [ -n "$KEY" ] && set_wifi "$SSID" "$KEY"
+	if [ -n "$SUB" ]; then uci set blackdemon.main.sub_url="$SUB"; uci commit blackdemon; fi
+	finish
+	echo "Настройки сохранены. Роутер применит их в течение минуты."
+}
+
+status() {
+	ssid=''; for r in $(radios); do [ "$(uci -q get wireless.$r.band)" = 2g ] && ssid=$(uci -q get wireless.$(ifaces_of "$r" | head -n1).ssid); done
+	haspw=0; [ -n "$(sed -n 's/^root:\([^:]*\):.*/\1/p' /etc/shadow)" ] && haspw=1
+	done=0; [ -f "$DONE" ] && done=1
+	printf '{"done":%s,"has_password":%s,"wan":"%s","pppoe_user":"%s","ssid":"%s","sub":"%s","model":"%s"}\n' \
+		"$done" "$haspw" "$(uci -q get network.wan.proto)" "$(json_esc "$(uci -q get network.wan.username)")" \
+		"$(json_esc "$ssid")" "$(json_esc "$(uci -q get blackdemon.main.sub_url)")" \
+		"$(json_esc "$(cat /tmp/sysinfo/model 2>/dev/null)")"
+}
+
+ask() { # вопрос [значение по умолчанию]; вопрос — в stderr, ответ — в stdout
+	{ printf '%s' "$1"; [ -n "$2" ] && printf ' [%s]' "$2"; printf ': '; } >&2
+	read -r a; [ -z "$a" ] && a=$2; echo "$a"
+}
+
+interactive() {
+	cat /etc/banner 2>/dev/null
+	echo
+	echo "  Мастер первоначальной настройки BlackDemon Router"
+	echo "  (Enter — оставить как есть, Ctrl+C — выход)"
+	echo
+	echo "1/4  Пароль администратора (вход в веб-интерфейс и SSH)"
+	printf '     Новый пароль: '; stty -echo 2>/dev/null; read -r PW; stty echo 2>/dev/null; echo
+	if [ -n "$PW" ]; then
+		printf '     Ещё раз: '; stty -echo 2>/dev/null; read -r PW2; stty echo 2>/dev/null; echo
+		[ "$PW" = "$PW2" ] || { echo "     Пароли не совпали — пропускаем"; PW=; }
+	fi
+	echo
+	echo "2/4  Подключение к интернету:  1) автоматически (DHCP)  2) PPPoE (логин и пароль)  3) статический IP"
+	c=$(ask "     Выбор" 1)
+	case "$c" in
+		2) WAN=pppoe; PU=$(ask "     Логин PPPoE"); PP=$(ask "     Пароль PPPoE") ;;
+		3) WAN=static; IP=$(ask "     IP-адрес"); MASK=$(ask "     Маска" 255.255.255.0)
+		   GW=$(ask "     Шлюз"); DNS=$(ask "     DNS" "77.88.8.8 1.1.1.1") ;;
+		*) WAN=dhcp ;;
+	esac
+	echo
+	echo "3/4  Wi-Fi (сеть 5 ГГц получит имя с окончанием -5G)"
+	SSID=$(ask "     Имя сети" BlackDemon)
+	while :; do
+		KEY=$(ask "     Пароль (не короче 8 символов)")
+		[ -z "$KEY" ] && break; [ ${#KEY} -ge 8 ] && break; echo "     Слишком короткий"
+	done
+	echo
+	echo "4/4  VPN: ссылка подписки из бота @BlackDemonkvn_bot (можно пропустить)"
+	SUB=$(ask "     Ссылка")
+	echo
+	set -- "wan=$WAN"
+	[ -n "$PW" ] && set -- "$@" "password=$PW"
+	[ -n "$PU$PP" ] && set -- "$@" "pppoe_user=$PU" "pppoe_pass=$PP"
+	[ -n "$IP" ] && set -- "$@" "ip=$IP" "mask=$MASK" "gw=$GW" "dns=$DNS"
+	[ -n "$KEY" ] && set -- "$@" "ssid=$SSID" "wifi_key=$KEY"
+	[ -n "$SUB" ] && set -- "$@" "sub=$SUB"
+	apply "$@"
+	echo "Готово! Если вы подключены по Wi-Fi — переподключитесь к сети «$SSID»."
+}
+
+case "$1" in
+	apply) shift; apply "$@" ;;
+	status) status ;;
+	skip) mkdir -p /etc/blackdemon && touch "$DONE"; echo "Мастер отключён" ;;
+	reset) rm -f "$DONE"; echo "Мастер покажется при следующем входе" ;;
+	"") interactive ;;
+	*) echo "Использование: blackdemon-setup [apply|status|skip|reset]"; exit 1 ;;
+esac

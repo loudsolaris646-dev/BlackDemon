@@ -8,14 +8,6 @@ def env(key: str, default: str = "") -> str:
     return os.environ.get(key, default).strip()
 
 
-def _headers(raw: str) -> dict:
-    """REMNA_EXTRA_HEADERS="X-Api-Key: abc; Cookie: k=v" → dict."""
-    out = {}
-    for part in raw.split(";"):
-        if ":" in part:
-            k, v = part.split(":", 1)
-            out[k.strip()] = v.strip()
-    return out
 
 
 # Telegram
@@ -24,11 +16,7 @@ BOT_USERNAME = env("BOT_USERNAME", "BlackDemonkvn_bot").lstrip("@")
 ADMIN_IDS = {int(x) for x in env("ADMIN_IDS").replace(" ", "").split(",") if x}
 TG_API = env("TG_API", "https://api.telegram.org")
 
-# Remnawave 3.x
-REMNA_URL = env("REMNA_URL").rstrip("/")            # https://srv-data-sync.pro
-REMNA_TOKEN = env("REMNA_TOKEN")                    # API-токен из панели (Settings → API Tokens)
-REMNA_SQUADS = [x.strip() for x in env("REMNA_SQUADS").split(",") if x.strip()]  # uuid внутренних сквадов для новых пользователей
-REMNA_EXTRA_HEADERS = _headers(env("REMNA_EXTRA_HEADERS"))
+# Клиенты, ноды и подписки — своя панель BlackDemon Control (app/panel), настройки панели — в .env (PANEL_*)
 TRIAL_DAYS = int(env("TRIAL_DAYS", "3"))
 DEVICE_LIMIT = int(env("DEVICE_LIMIT", "3"))
 WL_NODE_TAG = env("WL_NODE_TAG", "WL")              # ноды, в имени которых есть это слово, — мост «белых списков»

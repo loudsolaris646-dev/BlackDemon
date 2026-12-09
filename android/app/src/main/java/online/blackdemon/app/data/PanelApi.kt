@@ -2,8 +2,11 @@ package online.blackdemon.app.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import online.blackdemon.app.core.BD
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class Device(val hwid: String, val model: String, val platform: String, val osVersion: String, val addedAt: String?)
@@ -12,7 +15,7 @@ data class Plan(val code: String, val title: String, val days: Int, val stars: I
                 val rub: Int = 0,               // цена в рублях для оплаты картой через ЮMoney
                 val yoomoneyUrl: String = "")   // готовая ссылка оплаты от сервера (приоритетнее)
 
-/** Аккаунт из панели Remnawave (через api.layersync.online). */
+/** Аккаунт из панели BlackDemon Control (через api.layersync.online). */
 data class Account(
     val status: String,          // ACTIVE | DISABLED | LIMITED | EXPIRED
     val expireAt: String?,
@@ -29,9 +32,17 @@ data class Account(
     val cabinetLogin: String? = null,
     val cabinetPassword: String? = null,
     val cabinetUrl: String? = null,
+    // Как в Mini App: пополнение баланса, оплата звёздами, поддержка
+    val balanceRub: Int = 0,
+    val topups: List<Topup> = emptyList(),
+    val starsUrl: String = BD.miniApp("ranks"),
+    val miniAppUrl: String = BD.miniApp("me"),
+    val supportUrl: String = "",
 ) {
     val active get() = status == "ACTIVE"
 }
+
+data class Topup(val sum: Int, val url: String)
 
 data class SyncState(val status: String, val userVersion: Int, val globalVersion: Int, val refresh: Boolean, val lastNoticeId: Int)
 
@@ -90,7 +101,9 @@ object PanelApi {
             },
             plans = (0 until (plans?.length() ?: 0)).map {
                 val p = plans!!.getJSONObject(it)
-                Plan(p.optString("code"), p.optString("title"), p.optInt("days"), p.optInt("stars"), p.optString("url"))
+                Plan(p.optString("code"), p.optString("title"), p.optInt("days"), p.optInt("stars"), p.optString("url"),
+                    p.optInt("per_month"), p.optInt("discount"),
+                    rub = p.optInt("price_rub", p.optInt("rub")), yoomoneyUrl = p.optString("yoomoney_url"))
             },
             renewUrl = j.optString("renew_url", BD.BOT_URL),
             balance = balanceOf(j),
@@ -98,6 +111,14 @@ object PanelApi {
             cabinetLogin = j.optJSONObject("cabinet")?.let { str(it, "login") } ?: str(j, "cabinet_login") ?: str(j, "login"),
             cabinetPassword = j.optJSONObject("cabinet")?.let { str(it, "password") } ?: str(j, "cabinet_password") ?: str(j, "password"),
             cabinetUrl = j.optJSONObject("cabinet")?.let { str(it, "url") } ?: str(j, "cabinet_url"),
+            balanceRub = j.optDouble("balance", 0.0).toInt(),
+            topups = j.optJSONArray("topups")?.let { a ->
+                (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                    .map { Topup(it.optInt("sum"), it.optString("url")) }.filter { it.sum > 0 && it.url.startsWith("https://") }
+            }.orEmpty(),
+            starsUrl = str(j, "stars_url") ?: BD.miniApp("ranks"),
+            miniAppUrl = str(j, "miniapp_url") ?: BD.miniApp("me"),
+            supportUrl = str(j, "support_url").orEmpty(),
         )
     }
 
@@ -114,8 +135,8 @@ object PanelApi {
     }
 
     /** Тарифы из бота (GET /v1/plans). null — API недоступно. */
-    suspend fun plans(): List<Plan>? {
-        val (code, body) = get("/v1/plans", null)
+    suspend fun plans(sub: String? = null): List<Plan>? {
+        val (code, body) = get("/v1/plans", sub)  // с ключом сервер добавляет ссылку оплаты ЮMoney
         if (code != 200) return null
         val arr = runCatching { JSONObject(body).optJSONArray("plans") }.getOrNull() ?: return null
         return (0 until arr.length()).map {
@@ -154,5 +175,60 @@ object PanelApi {
         val req = Request.Builder().url("${BD.API_BASE}/v1/devices/${java.net.URLEncoder.encode(hwid, "UTF-8")}")
             .header("X-Sub-Id", sub).delete().build()
         runCatching { Net.http.newCall(req).execute().use { it.code == 200 } }.getOrDefault(false)
+    }
+
+    /** Покупка ранга с баланса (как кнопка «С баланса» в Mini App). */
+    suspend fun buy(ctx: android.content.Context, sub: String, plan: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("plan", plan).toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url("${BD.API_BASE}/v1/buy")
+            .header("X-Sub-Id", sub).header("X-Hwid", DeviceInfo.hwid(ctx)).post(body).build()
+        runCatching {
+            Net.http.newCall(req).execute().use { r ->
+                val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                (r.code == 200 && j.optBoolean("ok")) to j.optString("message").ifEmpty { if (r.code == 200) "Готово" else "Не получилось, попробуйте позже" }
+            }
+        }.getOrDefault(false to "Нет связи с сервером")
+    }
+
+    // ── онлайн-поддержка (Telegram @blackdemon_support2)
+    data class SupportMsg(val id: Int, val mine: Boolean, val text: String, val atMs: Long)
+    data class SupportState(val messages: List<SupportMsg>, val online: Boolean, val telegram: String)
+
+    suspend fun support(sub: String, after: Int): SupportState? {
+        val (code, body) = get("/v1/support?after=$after", sub)
+        if (code != 200) return null
+        return runCatching {
+            val j = JSONObject(body)
+            val a = j.optJSONArray("messages") ?: JSONArray()
+            SupportState(
+                (0 until a.length()).map { a.getJSONObject(it) }.map {
+                    SupportMsg(it.getInt("id"), it.optString("from") == "me", it.optString("text"), it.optLong("at") * 1000)
+                },
+                j.optBoolean("online"), j.optString("telegram").ifEmpty { BD.SUPPORT_URL },
+            )
+        }.getOrNull()
+    }
+
+    suspend fun supportSend(sub: String, text: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("text", text).toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url("${BD.API_BASE}/v1/support/send").header("X-Sub-Id", sub).post(body).build()
+        runCatching {
+            Net.http.newCall(req).execute().use { r ->
+                val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                (r.code == 200 && j.optBoolean("ok")) to j.optString("message")
+            }
+        }.getOrDefault(false to "Нет связи с сервером")
+    }
+
+    /** Логи и диагностика → файлом в чат поддержки (Telegram). */
+    suspend fun supportLogs(sub: String, log: String, note: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("log", log).put("note", note).toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder().url("${BD.API_BASE}/v1/support/logs").header("X-Sub-Id", sub).post(body).build()
+        runCatching {
+            Net.http.newCall(req).execute().use { r ->
+                val j = runCatching { JSONObject(r.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                (r.code == 200 && j.optBoolean("ok")) to j.optString("message").ifEmpty { "Не удалось отправить" }
+            }
+        }.getOrDefault(false to "Нет связи с сервером")
     }
 }

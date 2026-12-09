@@ -13,13 +13,17 @@ import online.blackdemon.app.ui.MainActivity
 
 /** Системные уведомления (новости, продление, переключение страны). */
 object Notifier {
-    private const val CHANNEL = "news"
+    private const val CHANNEL = "news_live"   // важность HIGH — всплывающие уведомления поверх экрана
     private const val STATUS = "status"
     private val lastAt = HashMap<String, Long>()
 
     fun init(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Новости и подписка", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.deleteNotificationChannel("news")  // старый канал без всплывающих окон
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Уведомления BlackDemon", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Новости, обновления, подписка — всплывающим окном в режиме онлайн"
+            enableVibration(true)
+        })
         nm.createNotificationChannel(NotificationChannel(STATUS, "Состояние соединения", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Смена транспорта, доступность стран, сбои подключения"
         })
@@ -56,8 +60,12 @@ object Notifier {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
-        val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).putExtra("open", "notices"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle(title)
             .setContentText(body)

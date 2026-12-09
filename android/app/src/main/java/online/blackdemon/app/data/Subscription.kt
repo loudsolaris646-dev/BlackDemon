@@ -50,7 +50,7 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
         link = l
         try {
             refresh()
-            prefs.subId = l.shortId
+            prefs.subId = l.path
         } catch (e: Exception) {
             link = prev
             throw e
@@ -63,11 +63,77 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
         link = null; nodes = emptyList(); info = SubInfo(); updatedAt = 0
     }
 
+    /** Объявление панели (заголовок announce подписки) из последнего обновления; null — нет. */
+    var announce: String? = null
+        private set
+
+    private fun parseAnnounce(h: Headers): String? {
+        val raw = h["announce"]?.trim().orEmpty().ifEmpty { return null }
+        val txt = if (raw.startsWith("base64:")) runCatching {
+            String(android.util.Base64.decode(raw.removePrefix("base64:"), android.util.Base64.DEFAULT), Charsets.UTF_8)
+        }.getOrDefault("") else raw
+        return txt.trim().ifEmpty { null }
+    }
+
+    // ── White list: свой мост по ссылке
+    val wlLink: String get() = prefs.str("wl_link").orEmpty()
+    private val wlNodes: List<Node>
+        get() = prefs.str("wl_nodes")?.let { runCatching { Node.listFromJson(it) }.getOrNull() }.orEmpty()
+
+    /**
+     * Мост белых списков на BD.WL_HOST (скрыт от пользователя): те же серверы подписки (ключи, SNI, порты),
+     * но вход через российский мост, который пересылает соединение на зарубежный узел.
+     * Если мост не отвечает — страна «Белые списки» просто недоступна и не выбирается.
+     */
+    private fun bridgeNodes(src: List<Node>): List<Node> = src
+        .filter { !it.isWl && (it.transport.contains("reality") || it.transport.contains("tcp") || it.transport.contains("raw")) }
+        .distinctBy { it.port to it.transport }
+        .take(4)
+        .mapNotNull { n ->
+            runCatching {
+                val ob = JSONObject(n.outbound.toString())
+                val st = ob.getJSONObject("settings")
+                val srv = st.optJSONArray("vnext")?.optJSONObject(0) ?: st.optJSONArray("servers")?.optJSONObject(0) ?: return@mapNotNull null
+                srv.put("address", BD.WL_HOST)
+                n.copy(isWl = true, host = BD.WL_HOST, outbound = ob)
+            }.getOrNull()
+        }
+
+    private fun fragNodes(src: List<Node>): List<Node> = src.filter { n ->
+        val st = n.outbound.optJSONObject("streamSettings") ?: return@filter false
+        val sec = st.optString("security")
+        val net = st.optString("network").ifEmpty { "raw" }
+        sec in setOf("tls", "reality") && net in setOf("raw", "tcp", "xhttp", "splithttp", "grpc") &&
+            !n.transport.endsWith(online.blackdemon.app.core.ConfigBuilder.FRAG)
+    }.map { it.copy(transport = it.transport + online.blackdemon.app.core.ConfigBuilder.FRAG) }
+
+    private fun key(n: Node) = "${n.host}:${n.port}:${n.transport}"
+
+    /**
+     * Сохранить ссылку моста White list: vless://, trojan://, ss://… (можно несколько строк) или https-подписка.
+     * Пустая строка — удалить. Возвращает число найденных серверов.
+     */
+    suspend fun setWlLink(text: String): Int = withContext(Dispatchers.IO) {
+        val t = text.trim()
+        val body = if (t.startsWith("http://") || t.startsWith("https://")) {
+            fetch(t, "v2rayNG/1.10.16")?.takeIf { it.first == 200 }?.second
+                ?: throw SubscriptionException("Не удалось открыть ссылку моста")
+        } else t
+        val found = if (t.isEmpty()) emptyList() else NodeParser.parseBody(body).map { it.copy(isWl = true) }
+        if (t.isNotEmpty() && found.isEmpty()) throw SubscriptionException("В ссылке не найдено серверов")
+        val old = wlNodes.map(::key).toSet()
+        nodes = nodes.filter { key(it) !in old } + found
+        prefs.putStr("wl_link", t)
+        prefs.putStr("wl_nodes", Node.listToJson(found))
+        prefs.putStr("sub_nodes", Node.listToJson(nodes))
+        found.size
+    }
+
     /** true — список серверов изменился. */
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
         val l = link ?: throw SubscriptionException("Нет ключа")
-        // 1) основной адрес с нашим User-Agent (правило панели ^BlackDemon → XRAY_BASE64);
-        // 2) если панель отдала страницу/пусто — явный формат Xray JSON (Remnawave: /<id>/v2ray-json, /<id>/json);
+        // 1) основной адрес с нашим User-Agent (панель BlackDemon Control отдаёт base64 со ссылками);
+        // 2) если отдана страница/пусто — явный формат Xray JSON (/<id>/v2ray-json, /<id>/json);
         // 3) User-Agent клиента на Xray — панель отдаёт ему подписку по умолчанию.
         val attempts = listOf(
             l.url to BD.USER_AGENT,
@@ -93,10 +159,16 @@ class Subscription(private val ctx: Context, private val prefs: Prefs) {
             throw SubscriptionException(when {
                 firstCode == 0 -> "Нет соединения с сервером подписки"
                 firstCode != 200 && firstCode != 404 -> "Сервер подписки недоступен ($firstCode)"
-                sawHtml -> "Панель вернула страницу вместо подписки. Администратору: правило ^BlackDemon → XRAY_BASE64 в Response rules."
-                else -> "В подписке нет доступных серверов: она неактивна, истекла или превышен лимит устройств. Проверьте в боте."
+                sawHtml -> "Сервер подписки вернул страницу вместо серверов. Обновите приложение или напишите в поддержку."
+                else -> headers?.let { parseAnnounce(it) } ?: "В подписке нет доступных серверов: она неактивна, истекла или превышен лимит устройств. Проверьте в боте."
             })
         }
+        // белые списки — только серверы bs.blackdemon.online из панели; своих «мостов» не собираем
+        parsed = parsed.filterNot { it.isWl && it.host != BD.WL_HOST && !it.host.endsWith("." + BD.WL_HOST) }
+        announce = headers?.let { parseAnnounce(it) }
+        // обход DPI: к TLS/Reality-серверам добавляем вариант с дроблением ClientHello — проверка выберет рабочий
+        parsed = parsed + fragNodes(parsed)
+        announce = headers?.let { parseAnnounce(it) }
         val newJson = Node.listToJson(parsed)
         val changed = newJson != Node.listToJson(nodes)
         nodes = parsed

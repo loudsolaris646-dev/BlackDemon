@@ -1,0 +1,21 @@
+#!/bin/sh
+# BlackDemon: после обновления прошивки с сохранением настроек роутер уже настроен —
+# не показываем мастер заново и не сбрасываем Wi-Fi на «BlackDemon / blackdemon».
+configured=0
+# задан пароль администратора
+pw=$(awk -F: '$1=="root"{print $2}' /etc/shadow 2>/dev/null)
+[ -n "$pw" ] && [ "$pw" != "*" ] && [ "$pw" != "x" ] && configured=1
+# есть ссылка подписки
+[ -n "$(uci -q get blackdemon.main.sub_url)" ] && configured=1
+# Wi-Fi уже настроен (имя сети не заводское OpenWrt)
+wifi=0
+for s in $(uci -q show wireless | sed -n "s/^wireless\.\([^.=]*\)\.ssid=.*/\1/p"); do
+	ssid=$(uci -q get wireless.$s.ssid)
+	[ -n "$ssid" ] && [ "$ssid" != "OpenWrt" ] && wifi=1
+done
+[ "$wifi" = 1 ] && { configured=1; touch /etc/blackdemon-wifi.done; }
+if [ "$configured" = 1 ]; then
+	mkdir -p /etc/blackdemon
+	touch /etc/blackdemon/setup.done
+fi
+exit 0

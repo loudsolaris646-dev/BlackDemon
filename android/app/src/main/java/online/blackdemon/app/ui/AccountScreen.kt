@@ -15,10 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,7 +97,7 @@ private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.ap
                 val name = d.model.ifEmpty { d.platform.ifEmpty { "Устройство" } }
                 BDCard(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.PhoneAndroid, null, tint = if (me) BDColors.Red else BDColors.Text2)
+                        Icon(BDIcons.Phone, null, tint = if (me) BDColors.Red else BDColors.Text2)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(if (me) "$name · это устройство" else name)
@@ -110,7 +106,7 @@ private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.ap
                                 color = BDColors.Text2, fontSize = 12.sp,
                             )
                         }
-                        if (!me) IconButton(onClick = { vm.deleteDevice(d.hwid) }) { Icon(Icons.Outlined.LinkOff, "Отвязать", tint = BDColors.Text2) }
+                        if (!me) IconButton(onClick = { vm.deleteDevice(d.hwid) }) { Icon(BDIcons.LinkOff, "Отвязать", tint = BDColors.Text2) }
                     }
                 }
             }
@@ -119,7 +115,7 @@ private fun AccountContent(s: UiState, vm: AppViewModel, a: online.blackdemon.ap
             Section("Аккаунт", s.maskedKey)
             BDCard(Modifier.fillMaxWidth()) {
                 Column {
-                    AccountLink("Открыть бота", "оплата, ключи, пробный период") { uri.openUri(online.blackdemon.app.core.BD.BOT_URL) }
+                    AccountLink("Открыть бота", "оплата, ключи, пробный период") { uri.openUri(online.blackdemon.app.core.BD.MINIAPP) }
                     AccountLink("Поддержка", "ответим в Telegram") { uri.openUri(online.blackdemon.app.core.BD.SUPPORT_URL) }
                 }
             }
@@ -135,7 +131,7 @@ private fun AccountLink(title: String, sub: String, onClick: () -> Unit) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(sub, color = BDColors.Text2, fontSize = 12.sp)
         }
-        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = BDColors.Text2, modifier = Modifier.size(18.dp))
+        Icon(BDIcons.External, null, tint = BDColors.Text2, modifier = Modifier.size(18.dp))
     }
 }
 

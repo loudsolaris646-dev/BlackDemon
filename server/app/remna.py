@@ -1,45 +1,21 @@
 """
-Клиент Remnawave 3.x.
+Доступ к клиентам и нодам BlackDemon для бота, сайта, кабинета, Mini App и API приложения.
 
-Отличия 3.x от 2.x, учтённые здесь:
-  • пользователь определяется числовым id (uuid убран); PATCH /api/users принимает {"id": ...};
-  • поиск по telegramId — через GET /api/users/stream?telegramId=…;
-  • HWID: GET /api/hwid/devices/{userId}, POST /api/hwid/devices/delete {"userId", "hwid"};
-  • DELETE и массовые операции отвечают без тела.
-Поля ответа читаются терпимо (несколько возможных имён), чтобы мелкие изменения схемы не ломали бота.
+Раньше это был HTTP-клиент Remnawave. Теперь данные живут в собственной панели BlackDemon Control
+(app/panel) в той же базе, поэтому всё работает локально, без сетевых запросов и без Remnawave.
+Имена функций и форма ответов (как у Remnawave 3.x) сохранены — остальной код сервиса не менялся.
 """
-import json
-import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from . import config
-from .http import HttpError, request
+from .http import HttpError
+from .panel import core, db
 
 
 class RemnaError(Exception):
     def __init__(self, status: int, msg: str):
-        super().__init__(f"Remnawave {status}: {msg[:300]}")
+        super().__init__(f"panel {status}: {msg[:300]}")
         self.status = status
-
-
-def _headers() -> dict:
-    return {
-        "Authorization": f"Bearer {config.REMNA_TOKEN}",
-        # панель за обратным прокси ждёт эти заголовки при обращении по http
-        "X-Forwarded-Proto": "https",
-        "X-Forwarded-For": "127.0.0.1",
-        **config.REMNA_EXTRA_HEADERS,
-    }
-
-
-async def _call(method: str, path: str, body=None):
-    code, raw, _ = await request(method, config.REMNA_URL + path, json_body=body, headers=_headers())
-    if code >= 400:
-        raise RemnaError(code, raw.decode(errors="replace"))
-    if not raw:
-        return None
-    data = json.loads(raw)
-    return data.get("response", data) if isinstance(data, dict) else data
 
 
 def iso(dt: datetime) -> str:
@@ -53,6 +29,16 @@ def parse_dt(s: str | None) -> datetime | None:
         return datetime.fromisoformat(s.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+def to_rw(u: dict | None) -> dict | None:
+    """Строка users панели → словарь в формате Remnawave 3.x, который ждёт остальной код."""
+    if not u:
+        return None
+    v = core.user_view(u)
+    v["userTraffic"] = {"usedTrafficBytes": u["used_bytes"], "lifetimeUsedTrafficBytes": u["lifetime_bytes"],
+                        "onlineAt": core.iso(u["online_at"])}
+    return v
 
 
 # ── поля пользователя ─────────────────────────────────────────
@@ -87,99 +73,79 @@ def sub_url(u: dict) -> str:
     return u.get("subscriptionUrl") or f"{config.SUB_URL}/{u.get('shortUuid')}"
 
 
-# ── запросы ───────────────────────────────────────────────────
+# ── запросы (async — как раньше; внутри — локальная база) ─────
 
 async def user_by_short(short: str) -> dict | None:
-    try:
-        return await _call("GET", f"/api/users/by-short-uuid/{short}")
-    except RemnaError as e:
-        if e.status == 404:
-            return None
-        raise
+    return to_rw(db.one("SELECT * FROM users WHERE short_uuid=?", (short,)))
 
 
 async def user_by_id(user_id: int) -> dict | None:
-    try:
-        return await _call("GET", f"/api/users/{user_id}")
-    except RemnaError as e:
-        if e.status == 404:
-            return None
-        raise
+    return to_rw(db.one("SELECT * FROM users WHERE id=?", (int(user_id),)))
 
 
 async def users_by_tg(tg_id: int) -> list[dict]:
-    r = await _call("GET", f"/api/users/stream?telegramId={tg_id}&size=10")
-    if isinstance(r, list):
-        return r
-    if isinstance(r, dict):
-        for k in ("users", "items", "records", "data"):
-            if isinstance(r.get(k), list):
-                return r[k]
-    return []
+    return [to_rw(u) for u in db.q("SELECT * FROM users WHERE telegram_id=? ORDER BY expire_at DESC", (tg_id,))]
 
 
 async def create_user(username: str, days: int, tg_id: int | None = None, description: str = "") -> dict:
-    body = {
-        "username": username,
-        "expireAt": iso(datetime.now(timezone.utc) + timedelta(days=days)),
-        "trafficLimitBytes": 0,
-        "trafficLimitStrategy": "NO_RESET",
-        "hwidDeviceLimit": config.DEVICE_LIMIT,
-        "description": description or "BlackDemon bot",
-    }
-    if tg_id:
-        body["telegramId"] = tg_id
-    if config.REMNA_SQUADS:
-        body["activeInternalSquads"] = config.REMNA_SQUADS
-    return await _call("POST", "/api/users", body)
+    u = core.create_user(username, days=days, telegram_id=tg_id, description=description or "BlackDemon bot",
+                         device_limit=config.DEVICE_LIMIT)
+    return to_rw(u)
+
+
+_FIELDS = {"expireAt": "expire_at", "status": "status", "trafficLimitBytes": "traffic_limit",
+           "hwidDeviceLimit": "device_limit", "description": "description", "telegramId": "telegram_id",
+           "username": "username", "trafficLimitStrategy": "reset_strategy"}
 
 
 async def update_user(user_id: int, **fields) -> dict:
-    return await _call("PATCH", "/api/users", {"id": user_id, **fields})
+    f = {}
+    for k, v in fields.items():
+        if k not in _FIELDS:
+            continue
+        if k == "expireAt":
+            v = core.parse_ts(v)
+            f["notified"] = "{}"
+        if k == "status":
+            v = "DISABLED" if str(v).upper() == "DISABLED" else "ACTIVE"
+        f[_FIELDS[k]] = v
+    return to_rw(core.update_user(int(user_id), **f))
 
 
 async def extend(user: dict, days: int) -> dict:
-    """Продление: к текущему сроку (если ещё активен) или от сегодня."""
-    now = datetime.now(timezone.utc)
-    exp = parse_dt(user.get("expireAt")) or now
-    base = exp if exp > now else now
-    return await update_user(uid(user), expireAt=iso(base + timedelta(days=days)), status="ACTIVE")
+    """Продление: к текущему сроку (если ещё активен) или от сегодня; подписка включается."""
+    return to_rw(core.extend_user(uid(user), int(days)))
 
 
 async def devices(user_id: int) -> list[dict]:
-    r = await _call("GET", f"/api/hwid/devices/{user_id}")
-    if isinstance(r, dict):
-        return r.get("devices") or []
-    return r or []
+    return [{"hwid": d["hwid"], "platform": d["platform"] or "", "osVersion": d["os_version"] or "",
+             "deviceModel": d["model"] or "", "userAgent": d["user_agent"] or "",
+             "createdAt": core.iso(d["created_at"]), "updatedAt": core.iso(d["last_seen"])}
+            for d in core.devices(int(user_id))]
 
 
 async def delete_device(user_id: int, hwid: str) -> bool:
-    try:
-        await _call("POST", "/api/hwid/devices/delete", {"userId": user_id, "hwid": hwid})
-        return True
-    except RemnaError:
-        return False
-
-
-_nodes_cache: tuple[float, list] = (0.0, [])
+    return core.delete_device(int(user_id), hwid)
 
 
 async def nodes() -> list[dict]:
-    """Список нод с кэшем на 20 с — приложение опрашивает часто."""
-    global _nodes_cache
-    if time.time() - _nodes_cache[0] < 20:
-        return _nodes_cache[1]
-    r = await _call("GET", "/api/nodes")
-    lst = r if isinstance(r, list) else (r or {}).get("nodes", [])
-    _nodes_cache = (time.time(), lst)
-    return lst
+    """Ноды в формате Remnawave + живые данные мониторинга панели (пинг, нагрузка)."""
+    import time
+    out = []
+    for n in db.q("SELECT * FROM nodes ORDER BY sort, id"):
+        alive = bool(n["online"]) and (n["last_seen"] or 0) > time.time() - 120
+        sysinfo = core.jload(n["sys"], {})
+        out.append({"uuid": n["uuid"], "name": n["name"], "address": n["address"], "countryCode": n["country"],
+                    "isConnected": alive, "isNodeOnline": alive, "isDisabled": not n["enabled"],
+                    "usersOnline": n["users_online"], "xrayVersion": n["xray_version"],
+                    "trafficUsedBytes": n["used_bytes"], "trafficLimitBytes": n["traffic_limit"],
+                    "pingMs": n["ping_ms"], "load": (sysinfo.get("load") or [None])[0]})
+    return out
 
 
 async def announce() -> str:
-    """Объявление из настроек подписки панели (happAnnounce / announce). Пусто — нет объявления."""
-    r = await _call("GET", "/api/subscription-settings")
-    r = r or {}
-    return str(r.get("happAnnounce") or r.get("announce") or "")
+    """Объявление (раздел «Уведомления» панели): заголовок подписки + автоновости бота."""
+    return core.announce()
 
 
 __all__ = ["RemnaError", "HttpError"]

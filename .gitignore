@@ -8,3 +8,5 @@ android/.idea/
 android/app/src/main/jniLibs/*/
 .configured
 server/nodes/test-*.json
+server/data/
+__pycache__/

@@ -226,11 +226,14 @@ async def v1_nodes(req: Request):
     for n in ns:
         name = n.get("name") or ""
         code = "WL" if config.WL_NODE_TAG and config.WL_NODE_TAG.lower() in name.lower() else (n.get("countryCode") or "XX").upper()
-        a = agg.setdefault(code, {"country": code, "online": 0, "available": False, "nodes": 0})
+        a = agg.setdefault(code, {"country": code, "online": 0, "available": False, "nodes": 0, "ping_ms": None})
         a["nodes"] += 1
         a["online"] += int(n.get("usersOnline") or n.get("onlineUsers") or 0)
         if n.get("isConnected", True) and not n.get("isDisabled"):
             a["available"] = True
+            p = n.get("pingMs")   # пинг панели до ноды — подсказка; приложение всё равно меряет сам
+            if p is not None and (a["ping_ms"] is None or p < a["ping_ms"]):
+                a["ping_ms"] = p
     return JSONResponse({"countries": list(agg.values()), "global_version": await global_version()})
 
 

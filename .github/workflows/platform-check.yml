@@ -1,0 +1,35 @@
+# Сквозная проверка платформы BlackDemon с настоящим Xray: панель, агент ноды (mTLS), реальные
+# VLESS-подключения по каждому транспорту, горячие изменения клиентов, трафик, подписки, API приложения,
+# личный кабинет и адаптер бота. Ничего не публикует и не деплоит.
+name: Platform check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ platform ]
+    paths: [ 'server/**', '.github/workflows/platform-check.yml' ]
+  pull_request:
+    paths: [ 'server/**' ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Зависимости сервера
+        run: pip install -q -r server/requirements.txt
+      - name: Xray
+        run: |
+          curl -fsSL --retry 3 -o /tmp/x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          mkdir -p /tmp/xray && unzip -oq /tmp/x.zip -d /tmp/xray && /tmp/xray/xray version | head -1
+      - name: Синтаксис
+        run: python -m compileall -q server/app && bash -n server/app/panel/node/node_bootstrap.sh
+      - name: Сквозной тест
+        working-directory: server
+        env:
+          XRAY_BIN: /tmp/xray/xray
+        run: python tests/test_platform.py

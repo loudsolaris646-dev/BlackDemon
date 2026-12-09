@@ -10,7 +10,7 @@ _conn: sqlite3.Connection | None = None
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
-    panel_id    INTEGER PRIMARY KEY,          -- id пользователя в Remnawave
+    panel_id    INTEGER PRIMARY KEY,          -- id клиента в панели BlackDemon Control (users.id)
     tg_id       INTEGER,
     short_uuid  TEXT,
     login       TEXT UNIQUE,
@@ -61,6 +61,7 @@ def conn() -> sqlite3.Connection:
         _conn = sqlite3.connect(config.DATA_DIR / "blackdemon.db", check_same_thread=False, isolation_level=None)
         _conn.row_factory = sqlite3.Row
         _conn.execute("PRAGMA journal_mode=WAL")
+        _conn.execute("PRAGMA busy_timeout=5000")   # база общая с панелью и ботом
         _conn.executescript(SCHEMA)
     return _conn
 

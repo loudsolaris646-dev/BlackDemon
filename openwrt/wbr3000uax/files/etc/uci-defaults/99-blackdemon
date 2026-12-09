@@ -1,0 +1,37 @@
+#!/bin/sh
+# BlackDemon: первичная настройка прошивки (выполняется один раз при первом запуске)
+
+# Имя, часовой пояс, язык и тёмная тема веб-интерфейса
+# только при первой установке: после обновления оставляем то, что настроил владелец
+[ "$(uci -q get system.@system[0].hostname)" = "OpenWrt" ] && uci set system.@system[0].hostname='BlackDemon'
+case "$(uci -q get system.@system[0].zonename)" in ""|UTC) uci set system.@system[0].zonename='Europe/Moscow'; uci set system.@system[0].timezone='MSK-3' ;; esac
+uci commit system
+uci -q set luci.main.lang='ru'
+uci -q set luci.themes.BlackDemon='/luci-static/blackdemon'
+uci -q set luci.main.mediaurlbase='/luci-static/blackdemon'
+uci -q commit luci
+
+# Название системы
+BD_BUILD=$(. /etc/blackdemon_release 2>/dev/null; echo "$BUILD")
+sed -i "s/^DISTRIB_DESCRIPTION=.*/DISTRIB_DESCRIPTION='BlackDemon OS $(. /etc/openwrt_release; echo $DISTRIB_RELEASE)${BD_BUILD:+ · сборка $BD_BUILD}'/" /etc/openwrt_release
+[ -f /usr/share/ucode/luci/version.uc ] && sed -i "s/branch = '[^']*'/branch = 'BlackDemon'/" /usr/share/ucode/luci/version.uc
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="BlackDemon OS"/; s/^OPENWRT_DEVICE_MANUFACTURER=.*/OPENWRT_DEVICE_MANUFACTURER="BlackDemon"/; s|^HOME_URL=.*|HOME_URL="https://blackdemon.online"|; s|^BUG_URL=.*|BUG_URL="https://t.me/blackdemon_support2"|; s|^SUPPORT_URL=.*|SUPPORT_URL="https://blackdemon.online/tg/router"|' /usr/lib/os-release
+
+# VPN (служба blackdemon-vpn на Xray) не запускаем, пока не добавлена подписка — blackdemon update включит сам.
+# После обновления прошивки с сохранением настроек VPN уже включён — оставляем включённым.
+if [ "$(uci -q get blackdemon.main.enabled)" = "1" ]; then
+	/etc/init.d/blackdemon-vpn enable
+else
+	/etc/init.d/blackdemon-vpn disable 2>/dev/null
+fi
+# прошлые прошивки работали через Podkop — его настройки больше не нужны
+rm -f /etc/config/podkop
+
+# Автообновление подписки: проверка раз в час, интервал задаётся в веб-интерфейсе
+grep -q 'blackdemon cron' /etc/crontabs/root 2>/dev/null || echo '17 * * * * /usr/bin/blackdemon cron' >> /etc/crontabs/root
+grep -q 'blackdemon watchdog' /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/bin/blackdemon watchdog' >> /etc/crontabs/root
+/etc/init.d/cron enable
+
+# Wi-Fi настраивает отдельная служба после того, как радиомодули готовы
+/etc/init.d/blackdemon-wifi enable
+exit 0

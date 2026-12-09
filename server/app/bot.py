@@ -3,7 +3,7 @@ Telegram-бот BlackDemon (брендбук «Shadow Network») — напря�
 
 Вместо кнопочного меню — Mini App ({SITE_URL}/miniapp): кнопка в сообщении и кнопка меню чата.
 Оплата: звёзды Telegram (XTR), картой через ЮMoney, с баланса — всё внутри Mini App.
-Админ: /stats, /broadcast <текст>, /give <tg_id> <дней>, /addbal <tg_id> <₽>, /proxy, /brand [@чат ...]
+Админ: /panel, /nodes, /stats, /broadcast <текст>, /give <tg_id> <дней>, /addbal <tg_id> <₽>, /proxy, /brand [@чат ...]
 """
 import asyncio
 import html
@@ -328,12 +328,25 @@ async def admin_brand(chat: int, rest: str) -> bool:
 
 
 ADMIN_CMDS = {"/stats", "/broadcast", "/notice", "/notic", "/news", "/proxy", "/brand", "/setnews", "/links",
-              "/setlink", "/give", "/addbal", "/admin", "/movenews", "/store"}
+              "/setlink", "/give", "/addbal", "/admin", "/movenews", "/store", "/panel", "/nodes"}
 
 
 async def admin(chat: int, text: str) -> bool:
     cmd, *args = text.split(maxsplit=1)
     rest = args[0] if args else ""
+    if cmd == "/panel":
+        from .panel import config as pc
+        await service.tg_send(chat, f"🛡 <b>BlackDemon Control</b>\n{config.SITE_URL}{pc.PANEL_PATH}/\n"
+                                    "Клиенты, ноды, протоколы, оплаты, релизы приложения и прошивки — всё там.")
+        return True
+    if cmd == "/nodes":
+        lines = []
+        for n in await remna.nodes():
+            st = "⚪️" if n["isDisabled"] else "🟢" if n["isConnected"] else "🔴"
+            ping = f"{n['pingMs']} мс" if n.get("pingMs") is not None else "—"
+            lines.append(f"{st} {html.escape(n['name'])} · {ping} · 👤 {n['usersOnline']}")
+        await service.tg_send(chat, "<b>Ноды</b>\n" + ("\n".join(lines) or "нет нод"))
+        return True
     if cmd == "/stats":
         n = db.one("SELECT COUNT(*) c FROM accounts")["c"]
         pays = db.one("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN currency='RUB' THEN amount END),0) r, "

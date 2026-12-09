@@ -1,0 +1,42 @@
+#!/bin/sh /etc/rc.common
+# Один раз после первой загрузки: включает Wi-Fi с именами BlackDemon / BlackDemon-5G.
+START=99
+FLAG=/etc/blackdemon-wifi.done
+
+start() {
+	[ -f "$FLAG" ] && return 0
+	# Wi-Fi уже настроен владельцем (например, после обновления прошивки) — ничего не трогаем
+	for s in $(uci -q show wireless | sed -n "s/^wireless\.\([^.=]*\)\.ssid=.*/\1/p"); do
+		ssid=$(uci -q get wireless.$s.ssid)
+		if [ -n "$ssid" ] && [ "$ssid" != "OpenWrt" ]; then touch "$FLAG"; return 0; fi
+	done
+	(
+		i=0; used=''
+		while [ $i -lt 90 ]; do
+			uci -q get wireless.radio0 >/dev/null && break
+			[ $i -eq 20 ] && wifi config
+			sleep 2; i=$((i + 1))
+		done
+		for r in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+			band=$(uci -q get wireless.$r.band)
+			uci set wireless.$r.disabled='0'
+			uci set wireless.$r.country='RU'
+			for ifc in $(uci -q show wireless | sed -n "s/^wireless\.\([^.=]*\)\.device='$r'$/\1/p"); do
+				case "$band" in
+					2g) ssid='BlackDemon' ;;
+					5g) ssid='BlackDemon-5G' ;;
+					*) ssid="BlackDemon-$band" ;;
+				esac
+				# если у роутера два 5-ГГц модуля — второй получает своё имя
+				case " $used " in *" $ssid "*) ssid="$ssid-2" ;; esac
+				used="$used $ssid"
+				uci set wireless.$ifc.ssid="$ssid"
+				uci set wireless.$ifc.encryption='sae-mixed'
+				uci set wireless.$ifc.key='blackdemon'
+			done
+		done
+		uci commit wireless
+		wifi reload
+		touch "$FLAG"
+	) &
+}

@@ -41,45 +41,41 @@ private val GlassEdge = Brush.linearGradient(
  *  • снизу — мягкое янтарное преломление, как свет, прошедший через стекло.
  */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(26.dp), strong: Boolean = false): Modifier =
+    // Дизайн 2.0: плоская почти-чёрная карточка с тонкой кромкой — как на главном экране
+    // BlackDemon 2.0: почти-чёрная панель с тёплым низом и алой кромкой
     this.clip(shape)
-        .background(if (strong) GlassFillStrong else GlassFill, shape)
-        .drawWithContent {
-            // преломление снизу
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x1AFF2B4A)), startY = size.height * 0.6f))
-            drawContent()
-            // блик на изогнутом стекле
-            drawRect(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x08FFFFFF), Color.Transparent), endY = size.height * 0.42f))
-            drawRect(Brush.radialGradient(listOf(Color(0x24FFFFFF), Color.Transparent),
-                center = Offset(size.width * 0.18f, 0f), radius = size.width * 0.45f))
-        }
-        .border(1.dp, GlassEdge, shape)
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color(0xFF120A0C), if (strong) Color(0xFF181013) else Color(0xFF0C0809), Color(0xFF130809))), shape)
+        .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color(0x40FF2B4A), Color(0x14FF2B4A), Color(0x40FF2B4A))), shape)
 
 /** Янтарная «жидкая» капсула: активная вкладка, главные кнопки. */
 fun Modifier.liquidPill(shape: Shape = RoundedCornerShape(50)): Modifier =
+    // BlackDemon 2.0: главная кнопка как «Подключиться» — тёмно-алое тело, яркая алая кромка, мягкий блик сверху
     this.clip(shape)
-        .background(Brush.verticalGradient(listOf(Color(0xFFFF6A84), Color(0xFFFF2B4A), Color(0xFFD1102E))), shape)
+        .background(Brush.verticalGradient(listOf(Color(0xFF4A0C18), Color(0xFF240810), Color(0xFF14070A))), shape)
         .drawWithContent {
             drawContent()
-            drawRect(Brush.verticalGradient(listOf(Color(0x80FFFFFF), Color.Transparent), endY = size.height * 0.5f))
+            drawRect(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color.Transparent), endY = size.height * 0.5f))
         }
-        .border(1.dp, Brush.verticalGradient(listOf(Color(0xB3FFE2E8), Color(0x33FF2B4A))), shape)
+        .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFF5470), Color(0xFFFF2B4A), Color(0xFFD1102E))), shape)
 
 /** Фон v0.7: глубокий чёрный и «жар» за кнопкой — красное свечение по центру и слабые угли по краям (статично). */
+/** Алая дымка для всплывающих окон — как фон главного экрана, но тише. */
+@Composable
+fun SheetSmoke() = androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+    val w = size.width; val h = size.height
+    drawRect(Color(0xFF070506))
+    drawCircle(Brush.radialGradient(listOf(Color(0x404A0A16), Color.Transparent), androidx.compose.ui.geometry.Offset(0f, h * 0.3f), w * 0.8f),
+        w * 0.8f, androidx.compose.ui.geometry.Offset(0f, h * 0.3f))
+    drawCircle(Brush.radialGradient(listOf(Color(0x334A0A16), Color.Transparent), androidx.compose.ui.geometry.Offset(w, h * 0.75f), w * 0.7f),
+        w * 0.7f, androidx.compose.ui.geometry.Offset(w, h * 0.75f))
+}
+
 @Composable
 fun GlassBackground(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF030205))) {
-        Canvas(Modifier.fillMaxSize()) {
-            fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
-                Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * 0.35f), Color.Transparent), center = Offset(cx, cy), radius = r),
-                radius = r, center = Offset(cx, cy),
-            )
-            val w = size.width; val h = size.height
-            blob(w * 0.50f, h * 0.44f, w * 0.95f, Color(0x8C3A0718))   // алое свечение короны
-            blob(w * 0.05f, h * 0.05f, w * 0.60f, Color(0x338C1A5A))
-            blob(w * 0.95f, h * 0.95f, w * 0.70f, Color(0x2E3A0A5A))
-        }
-        content()
-    }
+    // Дизайн 2.0: чистый чёрный фон
+    Box(Modifier.fillMaxSize().background(Color.Black)) { content() }
 }
 
 /** Шестиугольник. */

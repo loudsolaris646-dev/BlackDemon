@@ -20,9 +20,11 @@ object Latency {
 
     /** группа ('c-DE', 'wl') → лучший пинг страны в мс; null — недоступна. */
     suspend fun tcpProbe(nodes: List<Node>): Map<String, Int?> = coroutineScope {
-        val res = nodes.distinctBy { it.host to it.port }
-            .map { n -> async(Dispatchers.IO) { n.group to tcp(n.host, n.port) } }.awaitAll()
-        nodes.map { it.group }.distinct().associateWith { g -> res.filter { it.first == g }.mapNotNull { it.second }.minOrNull() }
+        // один замер на адрес, но результат — всем странам с этим адресом
+        // (раньше вторая страна на том же адресе:порту оставалась без пинга и считалась недоступной)
+        val ms = nodes.map { it.host to it.port }.distinct()
+            .map { hp -> async(Dispatchers.IO) { hp to tcp(hp.first, hp.second) } }.awaitAll().toMap()
+        nodes.groupBy { it.group }.mapValues { (_, ns) -> ns.mapNotNull { ms[it.host to it.port] }.minOrNull() }
     }
 
     private fun tcp(host: String, port: Int): Int? = runCatching {
