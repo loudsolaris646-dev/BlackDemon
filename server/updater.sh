@@ -12,6 +12,7 @@ INT="${UPDATE_INTERVAL:-300}"
 REPO="${REPO_DIR:-/opt/BlackDemon}"
 REQ="$REPO/server/data/update-request"
 STATUS="$REPO/server/data/updater.json"
+SKIP="$REPO/server/data/updater.skip"    # версия, которую не ставить сама (откатили с неё или она не собралась)
 apk add --no-cache git >/dev/null 2>&1 || true
 git config --global --add safe.directory '*'
 cd "$REPO" || { echo "нет репозитория $REPO"; exit 1; }
@@ -46,6 +47,7 @@ deploy() {  # $1 — коммит, на который переходим; $2 �
     notify "🌑 BlackDemon: $2 — $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
   else
     cd "$REPO"; git reset -q --hard "$OLD"
+    echo "$1" > "$SKIP"                    # не пытаться собрать её снова до следующего git push
     (cd server && docker compose up -d --build web bot mtproxy >/dev/null 2>&1)
     status error "сборка $(echo "$1" | cut -c1-7) не удалась — работает прежняя версия"
     notify "⚠️ Обновление $(echo "$1" | cut -c1-7) не собралось — работает прежняя версия"
@@ -60,7 +62,10 @@ while true; do
   if [ -s "$REQ" ]; then
     set -- $(cat "$REQ"); rm -f "$REQ"
     case "${1:-}" in
-      rollback) [ -n "${2:-}" ] && deploy "$2" "откат на $2" ;;
+      rollback) if [ -n "${2:-}" ]; then
+                  git fetch -q origin "$BR" 2>/dev/null && git rev-parse FETCH_HEAD > "$SKIP"   # не возвращаться сама
+                  deploy "$2" "откат на $2"
+                fi ;;
       now) last=0 ;;
     esac
   fi
@@ -68,7 +73,9 @@ while true; do
     last=$now
     if git fetch -q origin "$BR" 2>/dev/null; then
       R=$(git rev-parse FETCH_HEAD)
-      [ "$(git rev-parse HEAD)" != "$R" ] && deploy "$R" "обновлён"
+      if [ "$(git rev-parse HEAD)" != "$R" ] && [ "$R" != "$(cat "$SKIP" 2>/dev/null)" ]; then
+        deploy "$R" "обновлён"
+      fi
     else
       status error "не удалось получить ветку $BR из $(git remote get-url origin 2>/dev/null)"
     fi
