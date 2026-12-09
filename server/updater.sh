@@ -1,8 +1,10 @@
 #!/bin/sh
-# Автообновление сервиса BlackDemon из СВОЕГО git-репозитория на этом VDS (без GitHub).
-#   • код приходит командой `git push vds platform` с твоего компьютера в /opt/BlackDemon.git
-#     (настраивается один раз: server/selfhost-git.sh);
-#   • хук репозитория сразу просит обновиться (файл data/update-request), иначе — проверка раз в UPDATE_INTERVAL;
+# Автообновление сервиса BlackDemon.
+#   Источник кода:
+#   • GITHUB_REPO=владелец/репозиторий в .env — ветка UPDATE_BRANCH с GitHub (приватный — GITHUB_TOKEN);
+#     вебхук GitHub (https://API/v1/releases/github) запускает обновление сразу после push;
+#   • иначе — свой git на VDS: `git push vds platform` в /opt/BlackDemon.git (server/selfhost-git.sh);
+#   • хук/вебхук сразу просит обновиться (файл data/update-request), иначе — проверка раз в UPDATE_INTERVAL;
 #   • сборка не удалась — продолжает работать прежняя версия, админу приходит предупреждение;
 #   • из панели («Сервер VDS»): обновить сейчас, откатить, перезапустить службу, очистить Docker;
 #   • состояние — в data/updater.json (панель его показывает).
@@ -13,9 +15,26 @@ REPO="${REPO_DIR:-/opt/BlackDemon}"
 REQ="$REPO/server/data/update-request"
 STATUS="$REPO/server/data/updater.json"
 SKIP="$REPO/server/data/updater.skip"    # версия, которую не ставить сама (откатили с неё или она не собралась)
+GH="${GITHUB_REPO:-}"
+GH=$(printf '%s' "$GH" | sed -E 's#^https?://github.com/##; s#\.git$##; s#/+$##')
 apk add --no-cache git >/dev/null 2>&1 || true
 git config --global --add safe.directory '*'
 cd "$REPO" || { echo "нет репозитория $REPO"; exit 1; }
+
+# получить ветку из источника → FETCH_HEAD (токен не попадает ни в настройки git, ни в состояние для панели)
+fetch_src() {
+  if [ -n "$GH" ]; then
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+      A=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')
+      git -c http.extraHeader="Authorization: Basic $A" fetch -q "https://github.com/$GH.git" "$BR"
+    else
+      git fetch -q "https://github.com/$GH.git" "$BR"
+    fi
+  else
+    git fetch -q origin "$BR"
+  fi
+}
+if [ -n "$GH" ]; then SRCN="github.com/$GH"; else SRCN=$(git remote get-url origin 2>/dev/null); fi
 
 notify() {
   TOK="${BOT_TOKEN:-}"
@@ -37,7 +56,7 @@ status() {  # $1 ok|error, $2 текст
         --format '{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}' 2>/dev/null | tr -d '"\\' \
         | awk 'BEGIN{printf "["} NR>1{printf ","} {split($0,a,"|"); printf "{\"name\":\"%s\",\"state\":\"%s\",\"status\":\"%s\"}", a[1], a[2], a[3]} END{printf "]"}')
   printf '{"branch":"%s","commit":"%s","message":"%s","previous":"%s","result":"%s","note":"%s","at":%s,"remote":"%s","history":%s,"services":%s}\n' \
-    "$BR" "$H" "$M" "$P" "$1" "$(printf '%s' "$2" | tr -d '"\\')" "$(date +%s)" "$(git remote get-url origin 2>/dev/null)" "$LOG" "${SVC:-[]}" > "$STATUS.tmp" \
+    "$BR" "$H" "$M" "$P" "$1" "$(printf '%s' "$2" | tr -d '"\\')" "$(date +%s)" "$SRCN" "$LOG" "${SVC:-[]}" > "$STATUS.tmp" \
     && mv "$STATUS.tmp" "$STATUS"
 }
 
@@ -59,7 +78,7 @@ deploy() {  # $1 — коммит, на который переходим; $2 �
   fi
 }
 
-echo "автообновление: ветка $BR из $(git remote get-url origin 2>/dev/null), проверка каждые ${INT} с"
+echo "автообновление: ветка $BR из $SRCN, проверка каждые ${INT} с"
 status ok "запущено"
 last=0
 while true; do
@@ -68,7 +87,7 @@ while true; do
     set -- $(cat "$REQ"); rm -f "$REQ"
     case "${1:-}" in
       rollback) if [ -n "${2:-}" ]; then
-                  git fetch -q origin "$BR" 2>/dev/null && git rev-parse FETCH_HEAD > "$SKIP"   # не возвращаться сама
+                  fetch_src 2>/dev/null && git rev-parse FETCH_HEAD > "$SKIP"   # не возвращаться сама
                   deploy "$2" "откат на $2"
                 fi ;;
       now) last=0 ;;
@@ -81,13 +100,15 @@ while true; do
   fi
   if [ $((now - last)) -ge "$INT" ]; then
     last=$now
-    if git fetch -q origin "$BR" 2>/dev/null; then
+    if fetch_src 2>/dev/null; then
       R=$(git rev-parse FETCH_HEAD)
       if [ "$(git rev-parse HEAD)" != "$R" ] && [ "$R" != "$(cat "$SKIP" 2>/dev/null)" ]; then
-        deploy "$R" "обновлён"
+        deploy "$R" "обновлён из $SRCN"
+        # копия в свой git на VDS — чтобы откат и `git push vds` видели ту же историю
+        [ -n "$GH" ] && git push -q -f origin "HEAD:refs/heads/$BR" >/dev/null 2>&1 || true
       fi
     else
-      status error "не удалось получить ветку $BR из $(git remote get-url origin 2>/dev/null)"
+      status error "не удалось получить ветку $BR из $SRCN"
     fi
   fi
   # раз в минуту — свежее состояние служб для панели

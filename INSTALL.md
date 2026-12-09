@@ -215,9 +215,32 @@ bash scripts/publish_router.sh openwrt/wbr3000uax/out
 
 Проверь на своём роутере («BlackDemon VPN → Прошивка») и нажми **«Выпустить всем»**: роутеры обновятся ночью сами.
 
-## Шаг 14. Обновления самого сервиса (без GitHub)
+## Шаг 14. Обновления самого сервиса
 
-Один раз на своём компьютере:
+### Автообновление с GitHub (по умолчанию)
+
+Сервер сам следит за веткой `platform` репозитория `loudsolaris646-dev/BlackDemon`: новый коммит → пересборка → сообщение тебе в Telegram.
+Настройки в `server/.env`:
+
+| Переменная | Значение |
+|---|---|
+| `GITHUB_REPO` | `loudsolaris646-dev/BlackDemon` (пусто — выключено) |
+| `UPDATE_BRANCH` | `platform` |
+| `UPDATE_INTERVAL` | `300` — проверка раз в 5 минут |
+| `GITHUB_TOKEN` | только если репозиторий станет приватным (fine-grained, Contents: Read-only) |
+
+Чтобы обновлялось **сразу после push**, добавь вебхук: GitHub → репозиторий → Settings → Webhooks → Add webhook:
+- Payload URL: `https://api.layersync.online/v1/releases/github`
+- Content type: `application/json`
+- Secret: значение `GITHUB_WEBHOOK_SECRET` из `server/.env` (install.sh печатает его в конце)
+- события: «Just the push event»
+
+После изменения `.env`: `cd /opt/BlackDemon/server && docker compose up -d updater web`.
+Если сборка не удалась, продолжает работать прежняя версия, а эту версию сервер сам больше не ставит.
+
+### Без GitHub: свой git на VDS
+
+Оставь `GITHUB_REPO=` пустым. Один раз на своём компьютере:
 ```bash
 git clone ssh://root@IP_VDS/opt/BlackDemon.git BlackDemon     # или в существующей копии:
 git remote add vds ssh://root@IP_VDS/opt/BlackDemon.git

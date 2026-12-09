@@ -85,3 +85,22 @@ jobs:
           PY
           sleep 20; sudo test -s data/updater.json && sudo cat data/updater.json | head -c 300; echo
           sudo docker compose logs --tail 30 web | tail -15
+      - name: Автообновление с GitHub (сервер сам переходит на коммит ветки platform)
+        working-directory: /opt/BlackDemon/server
+        run: |
+          sudo grep '^GITHUB_REPO=' .env
+          want=$(git ls-remote "https://github.com/${{ github.repository }}.git" refs/heads/platform | cut -c1-7)
+          echo "ждём коммит $want"
+          for i in $(seq 1 60); do
+            j=$(sudo cat data/updater.json 2>/dev/null || true)
+            echo "$j" | grep -q "\"commit\":\"$want" && echo "$j" | grep -q '"result":"ok"' && break
+            sleep 10
+          done
+          echo "$j" | head -c 400; echo
+          echo "$j" | grep -q "\"commit\":\"$want" || { sudo docker compose logs --tail 60 updater; exit 1; }
+          echo "$j" | grep -q '"remote":"github.com/' || { echo "источник не GitHub"; exit 1; }
+          for i in $(seq 1 40); do
+            [ "$(sudo docker inspect --format '{{.State.Health.Status}}' "$(sudo docker compose ps -q web)")" = healthy ] && break; sleep 3
+          done
+          sudo docker compose exec -T web python -c "import urllib.request as u; r=u.urlopen(u.Request('http://127.0.0.1:8000/', headers={'Host':'srv-data-sync.pro'}), timeout=10); assert r.status==200; print('✅ панель после автообновления отвечает')"
+          sudo git -c safe.directory='*' -C /opt/BlackDemon.git log --oneline -1 platform

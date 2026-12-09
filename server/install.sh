@@ -68,6 +68,8 @@ if [ ! -f .env ]; then
   set_env ROUTER_URL "$(ask 'Обновления роутеров' 'https://router.blackdemon.online')"
   set_env YOOMONEY_WALLET "$(ask 'Кошелёк ЮMoney (можно пусто)' '')"
   set_env YOOMONEY_SECRET "$(ask 'Секрет уведомлений ЮMoney (можно пусто)' '')"
+  set_env GITHUB_REPO "$(ask 'Автообновление с GitHub (владелец/репозиторий, пусто — нет)' 'loudsolaris646-dev/BlackDemon')"
+  set_env GITHUB_WEBHOOK_SECRET "$(openssl rand -hex 20)"
   set_env SECRET_KEY "$(openssl rand -hex 32)"
   set_env RELEASE_TOKEN "$(openssl rand -hex 32)"
   set_env PANEL_PASSWORD "$(openssl rand -base64 18 | tr -d '/+=')7a"
@@ -79,6 +81,12 @@ else
   sed -i -e 's|^APP_URL=https://app.layersync.online$|APP_URL=https://app.blackdemon.online|' \
          -e 's|^ROUTER_URL=https://router.layersync.online$|ROUTER_URL=https://router.blackdemon.online|' \
          -e '/^APP_HOSTS_OLD=/d' -e '/^ROUTER_HOSTS_OLD=/d' .env
+  # автообновление с GitHub (новое): добавить настройки, если их ещё нет
+  if ! grep -q '^GITHUB_REPO=' .env; then
+    printf '\n# автообновление с GitHub (пусто — только свой git на VDS)\nGITHUB_REPO=%s\nGITHUB_TOKEN=\nGITHUB_WEBHOOK_SECRET=%s\n' \
+      "$(ask 'Автообновление с GitHub (владелец/репозиторий, пусто — нет)' 'loudsolaris646-dev/BlackDemon')" "$(openssl rand -hex 20)" >> .env
+  fi
+  grep -q '^GITHUB_WEBHOOK_SECRET=.' .env || sed -i "s|^GITHUB_WEBHOOK_SECRET=.*|GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 20)|" .env
   ok ".env уже есть — оставляю как есть (адреса обновлений: $(get APP_URL), $(get ROUTER_URL))"
 fi
 # домены — из .env (их же читает Caddy)
@@ -122,6 +130,9 @@ cat <<EOF
   Адреса:   панель https://$P · сайт https://$S · API https://$A
             подписки https://$SU · приложение https://$AP · роутеры https://$R
   Публикация релизов: BD_RELEASE_URL=https://$A/v1/releases  BD_RELEASE_TOKEN=$(get RELEASE_TOKEN | cut -c1-6)… (полностью — в server/.env)
+
+  Автообновление: $( [ -n "$(get GITHUB_REPO)" ] && echo "GitHub $(get GITHUB_REPO), ветка $(get UPDATE_BRANCH) — проверка каждые $(get UPDATE_INTERVAL) с" || echo "свой git на VDS (git push vds platform)")
+$( [ -n "$(get GITHUB_REPO)" ] && printf '  Мгновенно после push — вебхук GitHub (Settings → Webhooks → Add webhook):\n    Payload URL  https://%s/v1/releases/github\n    Content type application/json\n    Secret       %s\n' "$A" "$(get GITHUB_WEBHOOK_SECRET)")
 
   Дальше — по INSTALL.md: 2FA в панели → (переезд с Remnawave) → ноды → бот в @BotFather → ЮMoney → релизы.
 EOF

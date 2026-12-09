@@ -33,7 +33,7 @@ os.environ.update({
     "DATA_DIR": str(TMP / "data"), "SECRET_KEY": "ci-secret-key-0123456789abcdef", "BOT_TOKEN": "1:ci",
     "ADMIN_IDS": "1", "TG_API": "http://127.0.0.1:9", "PANEL_PATH": "", "PANEL_PASSWORD": "TestPass12345",
     "SYNC_INTERVAL": "5", "DEVICE_LIMIT": "2", "YOOMONEY_WALLET": "", "AUTO_NEWS": "0",
-    "RELEASE_TOKEN": "rt-test-token",
+    "RELEASE_TOKEN": "rt-test-token", "GITHUB_WEBHOOK_SECRET": "gh-hook-secret", "UPDATE_BRANCH": "platform",
 })
 sys.path.insert(0, str(ROOT))
 
@@ -383,6 +383,23 @@ with TestClient(asgi.app, base_url="https://srv-data-sync.pro") as cl:
     check("раздел «Релизы»: всё на месте", up["xray"]["current"] == xv and up["app"]["stable"] == 100 and up["router"]["stable"] == 70)
     cl.post(P + "updates/server", headers=H, json={"action": "now"})
     check("запрос «обновить сервер» передан автообновлению", (TMP / "data" / "update-request").read_text() == "now")
+    # вебхук GitHub: push в ветку автообновления → обновление сразу
+    import hashlib as _hl, hmac as _hm
+    (TMP / "data" / "update-request").unlink()
+
+    def gh(event, payload, secret="gh-hook-secret"):
+        body = json.dumps(payload).encode()
+        sig = "sha256=" + _hm.new(secret.encode(), body, _hl.sha256).hexdigest()
+        return cl.post(API + "/v1/releases/github", content=body,
+                       headers={"x-github-event": event, "x-hub-signature-256": sig, "content-type": "application/json"})
+    check("вебхук GitHub: чужая подпись отклонена", gh("push", {"ref": "refs/heads/platform"}, "wrong").status_code == 404)
+    check("вебхук GitHub: ping", gh("ping", {"zen": "x"}).json().get("pong") is True)
+    r = gh("push", {"ref": "refs/heads/main"})
+    check("вебхук GitHub: push в другую ветку не обновляет", r.json().get("update") == "skipped" and
+          not (TMP / "data" / "update-request").exists())
+    r = gh("push", {"ref": "refs/heads/platform"})
+    check("вебхук GitHub: push в platform → обновление сервера", r.json().get("update") == "started" and
+          (TMP / "data" / "update-request").read_text() == "now")
 
     # ------------------------------------------------------------- настройки (без перезапуска) и VDS
     from app import config as sc

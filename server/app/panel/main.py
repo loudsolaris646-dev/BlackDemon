@@ -825,6 +825,31 @@ async def rapi_app(file: UploadFile = File(...), version_name: str = Form(...), 
     return await _publish_app(file, version_name, version_code, changelog, channel, mandatory, "release-api")
 
 
+@app.post("/v1/releases/github")
+async def github_hook(request: Request):
+    """Вебхук GitHub: push в ветку автообновления → сервер обновляется сразу, не дожидаясь проверки."""
+    import hashlib
+    import hmac
+    import os
+    secret = os.environ.get("GITHUB_WEBHOOK_SECRET", "")
+    body = await request.body()
+    sig = request.headers.get("x-hub-signature-256", "")
+    if not secret or not hmac.compare_digest(sig, "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()):
+        raise HTTPException(404)
+    event = request.headers.get("x-github-event", "")
+    if event == "ping":
+        return {"ok": True, "pong": True}
+    branch = os.environ.get("UPDATE_BRANCH", "platform")
+    try:
+        ref = json.loads(body or b"{}").get("ref", "")
+    except ValueError:
+        ref = ""
+    if event == "push" and ref == f"refs/heads/{branch}":
+        releases.request_server_update("now")
+        return {"ok": True, "update": "started"}
+    return {"ok": True, "update": "skipped", "ref": ref}
+
+
 @app.get("/v1/releases/xray/{arch}", dependencies=[Depends(release_token)])
 async def rapi_xray(arch: str):
     """Ядро Xray с VDS для сборки прошивки (openwrt/wbr3000uax/build.sh) — то же, что получают ноды."""
