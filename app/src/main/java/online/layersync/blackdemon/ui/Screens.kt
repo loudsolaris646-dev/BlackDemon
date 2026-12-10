@@ -119,7 +119,6 @@ private fun HomeScreen(vm: MainViewModel, onToggle: () -> Unit, openWhite: () ->
     val servers by vm.servers.collectAsState()
     val sel by vm.selected.collectAsState()
     val pings by vm.pings.collectAsState()
-    val manual by vm.manual.collectAsState()
     val pinging by vm.pinging.collectAsState()
     val msg by vm.message.collectAsState()
     val route by vm.route.collectAsState()
@@ -158,8 +157,8 @@ private fun HomeScreen(vm: MainViewModel, onToggle: () -> Unit, openWhite: () ->
             Spacer(Modifier.weight(1f))
             StatusDot(status)
         }
-        CountryCard(country, groups.size, manual, pinging, ::shift) { vm.autoPick() }
-        if (country != null) TransportRow(country, sel, !manual, { vm.autoPick() }) { vm.select(it, byUser = true) }
+        CountryCard(country, groups.size, pinging, ::shift)
+        if (country != null) TransportRow(country, sel) { vm.select(it, byUser = true) }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { PowerButton(status, onToggle) }
         if (msg.isNotBlank()) Text(msg, color = BD.emberSoft, fontSize = 12.sp, textAlign = TextAlign.Center,
             lineHeight = 16.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
@@ -192,7 +191,7 @@ private fun StatusDot(status: Status) {
 }
 
 @Composable
-private fun CountryCard(country: CountryGroup?, count: Int, manual: Boolean, pinging: Boolean, shift: (Int) -> Unit, auto: () -> Unit) {
+private fun CountryCard(country: CountryGroup?, count: Int, pinging: Boolean, shift: (Int) -> Unit) {
     Row(Modifier.padding(top = 14.dp).fillMaxWidth().glass(RoundedCornerShape(26.dp)).padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         RoundHit(R.drawable.ic_back, "Предыдущая страна", enabled = count > 1) { shift(-1) }
@@ -205,10 +204,7 @@ private fun CountryCard(country: CountryGroup?, count: Int, manual: Boolean, pin
                 pinging && ping == null -> "Смотрю доступность…"
                 ping != null -> "$ping мс · ${country.hops.size} транспорта"
                 else -> "нет ответа · ${country.hops.size} транспорта"
-            }, color = pingColor(ping), fontSize = 12.sp)
-            Text(if (manual) "вручную · включить авто" else "автовыбор транспорта",
-                color = if (manual) BD.emberSoft else BD.muted, fontSize = 11.sp,
-                modifier = Modifier.clickable(enabled = manual, role = Role.Button, onClick = auto).padding(top = 2.dp))
+            }, color = pingColor(ping), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
         RoundHit(R.drawable.ic_chevron_right, "Следующая страна", enabled = count > 1) { shift(1) }
     }
@@ -222,17 +218,9 @@ private fun RoundHit(icon: Int, label: String, enabled: Boolean, onClick: () -> 
     }
 
 @Composable
-private fun TransportRow(country: CountryGroup, selected: Int, auto: Boolean, onAuto: () -> Unit, onPick: (Int) -> Unit) {
+private fun TransportRow(country: CountryGroup, selected: Int, onPick: (Int) -> Unit) {
     Row(Modifier.padding(top = 10.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.clip(RoundedCornerShape(16.dp))
-            .then(if (auto) Modifier.glass(RoundedCornerShape(16.dp), fill = BD.ember.copy(alpha = .16f), stroke = BD.ember)
-            else Modifier.glass(RoundedCornerShape(16.dp)))
-            .clickable(role = Role.Button, onClick = onAuto)
-            .padding(horizontal = 14.dp, vertical = 8.dp)) {
-            Text("Авто", color = if (auto) BD.text else BD.soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(if (auto) "по пингу" else "выкл", color = if (auto) BD.emberSoft else BD.muted, fontSize = 11.sp)
-        }
         country.hops.forEach { hop ->
             val on = hop.index == selected
             Column(Modifier.clip(RoundedCornerShape(16.dp))

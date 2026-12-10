@@ -43,6 +43,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val whitelist = MutableStateFlow(store.whitelist)
 
     init {
+        manual.value = false
+        store.manual = false
         viewModelScope.launch {
             while (true) {
                 delay(6 * 60 * 60_000L)
