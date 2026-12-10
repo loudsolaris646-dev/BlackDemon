@@ -24,36 +24,69 @@ object XrayConfig {
         }
         val rules = JSONArray()
             .put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("tun")).put("port", 53).put("outboundTag", "dns-out"))
-        if (blockQuic) {
-            rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", 443).put("outboundTag", "block"))
-        }
         serverIp(ready)?.let { ip ->
             rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("$ip/32")).put("outboundTag", "direct"))
         }
         rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:private")).put("outboundTag", "direct"))
         if (ruDirect) {
-            rules.put(JSONObject().put("type", "field").put("domain", JSONArray().put("geosite:category-ru")).put("outboundTag", "direct"))
+            // С телефона, не с польской ноды: иначе провайдер режет DNS и сайты .ru.
+            rules.put(JSONObject().put("type", "field").put("domain", ruDomains()).put("outboundTag", "direct"))
             rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:ru")).put("outboundTag", "direct"))
         }
+        if (blockQuic) {
+            rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", 443).put("outboundTag", "block"))
+        }
+        val dnsServers = JSONArray()
+        if (ruDirect) {
+            dnsServers.put(JSONObject()
+                .put("address", "77.88.8.8")
+                .put("port", 53)
+                .put("detour", "direct")
+                .put("skipFallback", true)
+                .put("domains", ruDomains()))
+        }
+        dnsServers
+            .put(JSONObject().put("address", "https://1.1.1.1/dns-query").put("detour", "proxy"))
+            .put(JSONObject().put("address", "tcp://8.8.8.8").put("port", 53).put("detour", "proxy"))
         return JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
             .put("dns", JSONObject()
                 .put("queryStrategy", "UseIPv4")
-                .put("servers", JSONArray()
-                    .put(JSONObject().put("address", "https://1.1.1.1/dns-query").put("detour", "proxy"))
-                    .put(JSONObject().put("address", "tcp://8.8.8.8").put("port", 53).put("detour", "proxy"))))
+                .put("servers", dnsServers))
             .put("inbounds", JSONArray().put(JSONObject().put("tag", "tun").put("protocol", "tun")
                 .put("settings", JSONObject().put("name", "xray0").put("mtu", mtu))
-                .put("sniffing", JSONObject().put("enabled", true).put("routeOnly", true)
-                    .put("destOverride", JSONArray().put("http").put("tls")))))
+                .put("sniffing", JSONObject().put("enabled", true).put("routeOnly", !ruDirect)
+                    .put("destOverride", JSONArray().put("http").put("tls").put("quic")))))
             .put("outbounds", JSONArray().put(proxy)
                 .put(JSONObject().put("tag", "direct").put("protocol", "freedom")
                     .put("settings", JSONObject().put("domainStrategy", "UseIPv4")))
                 .put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
                 .put(JSONObject().put("tag", "dns-out").put("protocol", "dns")))
-            .put("routing", JSONObject().put("domainStrategy", "AsIs").put("rules", rules))
+            .put("routing", JSONObject()
+                .put("domainStrategy", if (ruDirect) "IPIfNonMatch" else "AsIs")
+                .put("rules", rules))
             .toString()
     }
+
+    /** Домены, которые резолвятся и открываются с телефона, а не через узел. */
+    private fun ruDomains(): JSONArray = JSONArray()
+        .put("geosite:category-ru")
+        .put("regexp:\\.ru$")
+        .put("regexp:\\.su$")
+        .put("regexp:\\.xn--p1ai$")
+        .put("domain:yandex.ru")
+        .put("domain:yandex.net")
+        .put("domain:yandex.com")
+        .put("domain:ya.ru")
+        .put("domain:vk.com")
+        .put("domain:vk.ru")
+        .put("domain:vk.me")
+        .put("domain:userapi.com")
+        .put("domain:mail.ru")
+        .put("domain:avito.ru")
+        .put("domain:avito.st")
+        .put("domain:gosuslugi.ru")
+        .put("domain:gu-st.ru")
 
     /** До поднятия VPN подставляет IPv4 сервера, чтобы туннель не резолвил сам себя. */
     fun pinServer(link: String): String {

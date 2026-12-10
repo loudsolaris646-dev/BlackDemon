@@ -381,7 +381,7 @@ private fun SettingsScreen(vm: MainViewModel, openWhite: () -> Unit, openBypass:
         Section("Маршрутизация")
         RouteOption("all", "Весь трафик", "Всё через туннель, кроме списка «мимо»", route) { vm.setRoute("all") }
         RouteOption("whitelist", "WhiteList", "Только отмеченные приложения · ${whiteCount(white)}", route) { vm.setRoute("whitelist") }
-        RouteOption("ru", "РФ напрямую", "Сайты и IP России идут мимо туннеля", route) { vm.setRoute("ru") }
+        RouteOption("ru", "Обход российских сайтов", "Яндекс, VK, Mail, Avito, Госуслуги, .ru и IP России — напрямую с телефона", route) { vm.setRoute("ru") }
         Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GlassLink("WhiteList", "${white.size}", Modifier.weight(1f), openWhite)
             GlassLink("Мимо туннеля", "${bypass.size}", Modifier.weight(1f), openBypass)

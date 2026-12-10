@@ -195,7 +195,7 @@ class Store(ctx: Context) {
         set(v) = sp.edit().putString("net", v).apply()
     /** all | whitelist | ru */
     var route: String
-        get() = sp.getString("route", "all") ?: "all"
+        get() = sp.getString("route", "ru") ?: "ru"
         set(v) = sp.edit().putString("route", v).apply()
     /** Приложения, которым разрешён туннель, когда включён WhiteList. */
     var whitelist: Set<String>
