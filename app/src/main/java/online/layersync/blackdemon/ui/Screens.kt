@@ -26,8 +26,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -97,8 +100,8 @@ fun BlackDemonApp(vm: MainViewModel, onToggle: () -> Unit, onBot: () -> Unit) {
 
 @Composable
 private fun BottomMenu(tab: Tab, modifier: Modifier, onPick: (Tab) -> Unit) {
-    Row(modifier.padding(horizontal = 14.dp).padding(bottom = 8.dp)
-        .fillMaxWidth().height(64.dp).tile(RoundedCornerShape(28.dp)).padding(horizontal = 4.dp),
+    Row(modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)
+        .fillMaxWidth().height(56.dp).tile(RoundedCornerShape(24.dp)).padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         NavItem("Главная", R.drawable.ic_home, tab == Tab.HOME, Modifier.weight(1f)) { onPick(Tab.HOME) }
         NavItem("Ключи", R.drawable.ic_key, tab == Tab.KEYS, Modifier.weight(1f)) { onPick(Tab.KEYS) }
@@ -161,7 +164,7 @@ private fun HomeScreen(
             last = rx
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 84.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 72.dp)) {
         BrandBar(version, openNews)
         CountryBar(country, server, hop?.ping, status, openCountries)
         PowerRing(status, onToggle)
@@ -172,9 +175,9 @@ private fun HomeScreen(
             msg.isNotBlank() -> msg
             servers.isEmpty() -> "Добавь ключ с сайта подписки"
             else -> "Ключ на месте"
-        }, color = BD.soft, fontSize = 15.sp, textAlign = TextAlign.Center,
+        }, color = BD.soft, fontSize = 13.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-        Box(Modifier.fillMaxWidth(), Alignment.Center) { PingChip(hop?.ping, pinging) { vm.pingAll() } }
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp), Alignment.Center) { PingChip(hop?.ping, pinging) { vm.pingAll() } }
         WhiteBar(route == "whitelist", white.size, openSettings) { on ->
             vm.setRoute(if (on) "whitelist" else "all")
             if (on && white.isEmpty()) openApps()
@@ -188,40 +191,35 @@ private fun HomeScreen(
 
 @Composable
 private fun BrandBar(version: String, onBell: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_demon), null, Modifier.size(34.dp), tint = Color.White)
-        Column(Modifier.padding(start = 8.dp).weight(1f)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("BLACKDEMON.", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = .3.sp)
-                Text("  v$version", color = BD.muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 2.dp))
-            }
-            Text("vpn", color = BD.muted, fontSize = 13.sp, modifier = Modifier.offset(y = (-2).dp))
-        }
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Новости", role = Role.Button, onClick = onBell), Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_bell), "Новости", Modifier.size(22.dp), tint = Color.White)
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_demon), null, Modifier.size(26.dp), tint = Color.White)
+        Text("BLACKDEMON", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp, modifier = Modifier.padding(start = 8.dp))
+        Text("  v$version", color = BD.muted, fontSize = 10.sp)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClickLabel = "Новости", role = Role.Button, onClick = onBell), Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_bell), "Новости", Modifier.size(18.dp), tint = Color.White)
         }
     }
 }
 
 @Composable
 private fun CountryBar(country: CountryGroup?, server: Server?, ping: Int?, status: Status, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().tile(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = open)
-        .padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = .06f)), Alignment.Center) {
-            Text(country?.flag ?: "●", fontSize = 26.sp)
+    Row(Modifier.fillMaxWidth().tile(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = open)
+        .padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = .06f)), Alignment.Center) {
+            Text(country?.flag ?: "●", fontSize = 20.sp)
         }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(country?.title ?: "Нет страны", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Icon(painterResource(R.drawable.ic_chevron), null, Modifier.padding(start = 2.dp).size(16.dp), tint = BD.muted)
+                Text(country?.title ?: "Нет страны", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Icon(painterResource(R.drawable.ic_chevron), null, Modifier.padding(start = 2.dp).size(14.dp), tint = BD.muted)
             }
             Text(when {
-                server == null -> "Ключ появится после подписки"
+                server == null -> "Нет ключа"
                 ping != null && ping < 180 -> "Стабильный ключ"
                 else -> transportOf(server.link)
-            }, color = BD.muted, fontSize = 12.sp, maxLines = 1)
-            Text(server?.let { "${it.host} · ${it.name}" } ?: "sub.layersync.online",
-                color = BD.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }, color = BD.muted, fontSize = 11.sp, maxLines = 1)
         }
         StatusPill(status)
     }
@@ -243,33 +241,47 @@ private fun StatusPill(status: Status) {
 
 @Composable
 private fun PowerRing(status: Status, onClick: () -> Unit) {
-    val on = status != Status.OFF
+    val on = status == Status.ON
+    val connecting = status == Status.CONNECTING
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = 0.45f, stiffness = 420f), label = "press")
+    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
+        1f, 1.045f, infiniteRepeatable(tween(880), RepeatMode.Reverse), label = "pulse")
+    val breathe by rememberInfiniteTransition(label = "breathe").animateFloat(
+        0.35f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "breathe")
     val spin by rememberInfiniteTransition(label = "spin").animateFloat(
-        0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "a")
-    Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(236.dp), Alignment.Center) {
-        Box(Modifier.size(220.dp).clickable(onClickLabel = if (on) "Отключить" else "Подключить", role = Role.Button, onClick = onClick),
+        0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "spin")
+    val scale = press * if (on) pulse else 1f
+    Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(176.dp), Alignment.Center) {
+        Box(Modifier.size(158.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = pressSource, indication = null,
+                onClickLabel = if (on || connecting) "Отключить" else "Подключить", role = Role.Button, onClick = onClick),
             Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                val stroke = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round)
+                if (on || connecting) {
+                    drawCircle(BD.ember.copy(alpha = 0.18f * breathe), radius = size.minDimension * 0.58f)
+                }
                 drawArc(Color.White.copy(alpha = .08f), 0f, 360f, false, style = stroke)
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(BD.emberHot, BD.ember, BD.emberDeep.copy(alpha = .15f), Color.Transparent, BD.emberHot)),
-                    startAngle = if (status == Status.CONNECTING) spin else -110f,
-                    sweepAngle = if (on) 320f else 260f,
+                    brush = Brush.sweepGradient(listOf(BD.emberHot, BD.ember, BD.emberDeep.copy(alpha = .05f), Color.Transparent, BD.emberHot)),
+                    startAngle = if (connecting) spin else -100f,
+                    sweepAngle = if (connecting) 100f else if (on) 330f else 250f,
                     useCenter = false,
                     style = stroke,
                 )
             }
-            Icon(painterResource(R.drawable.ic_power), if (on) "Отключить" else "Подключить",
-                Modifier.size(42.dp), tint = Color.White)
+            Icon(painterResource(R.drawable.ic_power), if (on || connecting) "Отключить" else "Подключить",
+                Modifier.size(32.dp).graphicsLayer { if (connecting) rotationZ = spin * 0.15f }, tint = Color.White)
         }
     }
 }
 
 @Composable
 private fun PingChip(ping: Int?, pinging: Boolean, onClick: () -> Unit) {
-    Row(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1C1C1E))
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1C1C1E))
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(2.dp).height(12.dp).background(Color.White.copy(alpha = .7f)))
         Text(if (pinging) "  …" else ping?.let { "  $it ms" } ?: "  — ms", color = Color.White, fontSize = 14.sp)
@@ -278,11 +290,11 @@ private fun PingChip(ping: Int?, pinging: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun WhiteBar(on: Boolean, count: Int, openSettings: () -> Unit, toggle: (Boolean) -> Unit) {
-    Row(Modifier.padding(top = 14.dp).fillMaxWidth().tile(RoundedCornerShape(28.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+    Row(Modifier.padding(top = 10.dp).fillMaxWidth().tile(RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(20.dp), tint = Color.White)
-        Text("White list", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
-        Text(if (on) "  $count" else "  Не активно", color = BD.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text("White list", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+        Text(if (on) "  $count" else "  Не активно", color = BD.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClickLabel = "Настройки", role = Role.Button, onClick = openSettings), Alignment.Center) {
             Icon(painterResource(R.drawable.ic_settings), "Настройки", Modifier.size(18.dp), tint = BD.muted)
         }
@@ -295,9 +307,9 @@ private fun WhiteBar(on: Boolean, count: Int, openSettings: () -> Unit, toggle: 
 
 @Composable
 private fun CountryTile(groups: List<CountryGroup>, modifier: Modifier, open: () -> Unit) {
-    Column(modifier.height(132.dp).tile(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = open).padding(14.dp)) {
+    Column(modifier.height(104.dp).tile(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = open).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Сменить страну", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("Сменить страну", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             MiniIcon(R.drawable.ic_globe)
         }
         Text(if (groups.size > 1) "Выбор доступен" else "Одна страна", color = BD.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
@@ -314,10 +326,10 @@ private fun CountryTile(groups: List<CountryGroup>, modifier: Modifier, open: ()
 @Composable
 private fun AppsTile(bypass: Int, whiteOn: Boolean, modifier: Modifier, open: () -> Unit) {
     val active = whiteOn || bypass > 0
-    Column(modifier.height(132.dp).tile(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = open).padding(14.dp)) {
+    Column(modifier.height(104.dp).tile(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = open).padding(12.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Text("VPN для отдельных приложений", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f), lineHeight = 18.sp, maxLines = 2)
+            Text("Отдельные приложения", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f), lineHeight = 16.sp, maxLines = 2)
             MiniIcon(R.drawable.ic_apps)
         }
         Text(if (active) "Активно" else "Выключено", color = if (active) BD.good else BD.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
@@ -400,7 +412,7 @@ private fun KeysScreen(vm: MainViewModel) {
     val msg by vm.message.collectAsState()
     var text by remember(sub) { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
-        Text("Ключи", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
+        Text("Ключи", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
         Text("Только с сайта подписки sub.layersync.online", color = BD.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
         servers.forEachIndexed { i, s ->
             val place = placeOf(s.name)
@@ -411,7 +423,7 @@ private fun KeysScreen(vm: MainViewModel) {
                 Text(place.flag, fontSize = 22.sp)
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(s.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${transportOf(s.link)} · ${s.host}", color = BD.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(transportOf(s.link), color = BD.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(BD.ember))
                 Text(pings[i]?.let { "  $it" } ?: "", color = pingColor(pings[i]), fontSize = 13.sp)
@@ -434,7 +446,7 @@ private fun KeysScreen(vm: MainViewModel) {
 @Composable
 private fun SupportScreen(open: (String) -> Unit, onBot: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 88.dp)) {
-        Text("Поддержка", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
+        Text("Поддержка", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
         Text("Оплата, продление и помощь — в боте. Панель — на сайте.", color = BD.soft, fontSize = 14.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
         LinkCard("Telegram-бот", "@BlackDemonkvn_bot", onBot)
@@ -450,7 +462,7 @@ private fun NewsScreen(vm: MainViewModel, onBot: () -> Unit) {
     val provider by vm.provider.collectAsState()
     val days = daysLeft(info)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 88.dp)) {
-        Text("Новости", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
+        Text("Новости", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
         Text("События кабинета. Анонсы — в боте, отдельных лент нет.", color = BD.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
         NewsCard("Подписка", when {
             days != null -> "${provider.ifBlank { "BlackDemon" }} · ещё $days дн."
@@ -484,7 +496,7 @@ private fun CabinetScreen(vm: MainViewModel, open: (String) -> Unit, onBot: () -
     val days = daysLeft(info)
     val traffic = trafficOf(info)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
-        Text("Кабинет", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
+        Text("Кабинет", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
         Row(Modifier.padding(top = 14.dp).fillMaxWidth().tile().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_demon), null, Modifier.size(44.dp), tint = BD.ember)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {

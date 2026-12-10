@@ -3,15 +3,24 @@ package online.layersync.blackdemon.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import online.layersync.blackdemon.R
 
 /** Чёрное стекло BlackDemon: холодный блик сверху, один огненный акцент. */
 object BD {
@@ -33,6 +42,16 @@ object BD {
     val divider = Color.White.copy(alpha = 0.10f)
     val card = Color(0xFF141416)
 }
+
+/** Один шрифт на всё приложение: Manrope, кириллица и латиница. */
+val BrandFont = FontFamily(
+    Font(R.font.manrope_regular, FontWeight.Normal),
+    Font(R.font.manrope_medium, FontWeight.Medium),
+    Font(R.font.manrope_semibold, FontWeight.SemiBold),
+    Font(R.font.manrope_bold, FontWeight.Bold),
+    Font(R.font.manrope_black, FontWeight.ExtraBold),
+    Font(R.font.manrope_black, FontWeight.Black),
+)
 
 /** Liquid glass: полупрозрачный градиент и светлая кромка. */
 fun Modifier.glass(
@@ -65,10 +84,20 @@ fun Modifier.tile(shape: Shape = RoundedCornerShape(22.dp)): Modifier =
     this.clip(shape).background(BD.card).border(1.dp, Color.White.copy(alpha = 0.08f), shape)
 
 @Composable
-fun BlackDemonTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = darkColorScheme(
-        primary = BD.ember, background = BD.bg, surface = BD.bg,
-        onSurface = BD.text, onBackground = BD.text,
-    ),
-    content = content,
-)
+fun BlackDemonTheme(content: @Composable () -> Unit) {
+    val base = TextStyle(fontFamily = BrandFont, color = BD.text)
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = BD.ember, background = BD.bg, surface = BD.bg,
+            onSurface = BD.text, onBackground = BD.text,
+        ),
+        typography = Typography(
+            bodyLarge = base.copy(fontSize = 15.sp),
+            bodyMedium = base.copy(fontSize = 13.sp),
+            titleLarge = base.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp),
+            labelLarge = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+        ),
+    ) {
+        CompositionLocalProvider(LocalTextStyle provides base, content = content)
+    }
+}
