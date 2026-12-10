@@ -43,6 +43,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        vm.refreshIfStale()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.data?.toString()?.let { vm.addSubscription(it) }
@@ -69,8 +74,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVpn() {
-        val s = vm.current() ?: run { vm.message.value = "Сначала добавь подписку в кабинете"; return }
-        val intent = Intent(this, BlackDemonVpnService::class.java).putExtra("link", s.link)
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        lifecycleScope.launch {
+            vm.prepareConnect()
+            val s = vm.current() ?: run { vm.message.value = "Сначала добавь подписку в кабинете"; return@launch }
+            val intent = Intent(this@MainActivity, BlackDemonVpnService::class.java).putExtra("link", s.link)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        }
     }
 }

@@ -159,7 +159,7 @@ private fun HomeScreen(vm: MainViewModel, onToggle: () -> Unit, openWhite: () ->
             StatusDot(status)
         }
         CountryCard(country, groups.size, manual, pinging, ::shift) { vm.autoPick() }
-        if (country != null) TransportRow(country, sel) { vm.select(it, byUser = true) }
+        if (country != null) TransportRow(country, sel, !manual, { vm.autoPick() }) { vm.select(it, byUser = true) }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { PowerButton(status, onToggle) }
         if (msg.isNotBlank()) Text(msg, color = BD.emberSoft, fontSize = 12.sp, textAlign = TextAlign.Center,
             lineHeight = 16.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
@@ -206,7 +206,7 @@ private fun CountryCard(country: CountryGroup?, count: Int, manual: Boolean, pin
                 ping != null -> "$ping мс · ${country.hops.size} транспорта"
                 else -> "нет ответа · ${country.hops.size} транспорта"
             }, color = pingColor(ping), fontSize = 12.sp)
-            Text(if (manual) "вручную · вернуть авто" else "авто по пингу",
+            Text(if (manual) "вручную · включить авто" else "автовыбор транспорта",
                 color = if (manual) BD.emberSoft else BD.muted, fontSize = 11.sp,
                 modifier = Modifier.clickable(enabled = manual, role = Role.Button, onClick = auto).padding(top = 2.dp))
         }
@@ -222,9 +222,17 @@ private fun RoundHit(icon: Int, label: String, enabled: Boolean, onClick: () -> 
     }
 
 @Composable
-private fun TransportRow(country: CountryGroup, selected: Int, onPick: (Int) -> Unit) {
+private fun TransportRow(country: CountryGroup, selected: Int, auto: Boolean, onAuto: () -> Unit, onPick: (Int) -> Unit) {
     Row(Modifier.padding(top = 10.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.clip(RoundedCornerShape(16.dp))
+            .then(if (auto) Modifier.glass(RoundedCornerShape(16.dp), fill = BD.ember.copy(alpha = .16f), stroke = BD.ember)
+            else Modifier.glass(RoundedCornerShape(16.dp)))
+            .clickable(role = Role.Button, onClick = onAuto)
+            .padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Text("Авто", color = if (auto) BD.text else BD.soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (auto) "по пингу" else "выкл", color = if (auto) BD.emberSoft else BD.muted, fontSize = 11.sp)
+        }
         country.hops.forEach { hop ->
             val on = hop.index == selected
             Column(Modifier.clip(RoundedCornerShape(16.dp))
@@ -284,6 +292,7 @@ private fun PowerButton(status: Status, onClick: () -> Unit) {
 @Composable
 private fun CabinetScreen(vm: MainViewModel, onBot: () -> Unit) {
     val sub by vm.subUrl.collectAsState()
+    val subAt by vm.subAt.collectAsState()
     val busy by vm.busy.collectAsState()
     val msg by vm.message.collectAsState()
     val info by vm.userInfo.collectAsState()
@@ -325,6 +334,8 @@ private fun CabinetScreen(vm: MainViewModel, onBot: () -> Unit) {
             shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = BD.ember, contentColor = Color.White)) {
             Text(if (busy) "Синхронизация…" else "Синхронизировать с панелью", fontWeight = FontWeight.Bold)
         }
+        Text(subAge(subAt), color = BD.muted, fontSize = 12.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         OutlinedButton(onBot, Modifier.padding(top = 10.dp).fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp),
             border = BorderStroke(1.dp, Color.White.copy(alpha = .22f))) {
             Text("Кабинет в Telegram-боте", color = BD.text, fontWeight = FontWeight.SemiBold)
@@ -393,6 +404,17 @@ private fun SettingsScreen(vm: MainViewModel, openWhite: () -> Unit, openBypass:
 }
 
 private fun whiteCount(set: Set<String>) = if (set.isEmpty()) "список пуст" else "${set.size} шт."
+
+private fun subAge(at: Long): String {
+    if (at <= 0L) return "Подписка обновится при открытии"
+    val min = ((System.currentTimeMillis() - at) / 60_000L).toInt().coerceAtLeast(0)
+    val whenText = when {
+        min < 1 -> "только что"
+        min < 60 -> "$min мин назад"
+        else -> "${min / 60} ч назад"
+    }
+    return "Автообновление · $whenText"
+}
 
 @Composable
 private fun Section(t: String) =

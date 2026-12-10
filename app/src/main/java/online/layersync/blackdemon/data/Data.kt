@@ -181,6 +181,10 @@ class Store(ctx: Context) {
     var userInfo: String
         get() = sp.getString("userinfo", "") ?: ""
         set(v) = sp.edit().putString("userinfo", v).apply()
+    /** Когда подписка последний раз успешно скачана. */
+    var subAt: Long
+        get() = sp.getLong("subAt", 0L)
+        set(v) = sp.edit().putLong("subAt", v).apply()
     /** Сервер выбран вручную — тогда автовыбор по пингу не трогает выбор. */
     var manual: Boolean
         get() = sp.getBoolean("manual", false)

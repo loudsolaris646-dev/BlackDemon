@@ -10,8 +10,8 @@ android {
         applicationId = "online.layersync.blackdemon"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.14"
+        versionCode = 15
+        versionName = "0.15"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     // Подпись релиза: ключ передаётся через переменные окружения (в CI — из секретов GitHub)

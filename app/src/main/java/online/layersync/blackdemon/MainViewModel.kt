@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,6 +29,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val provider = MutableStateFlow(store.provider)
     val userInfo = MutableStateFlow(store.userInfo)
     val subUrl = MutableStateFlow(store.subUrl)
+    val subAt = MutableStateFlow(store.subAt)
     val latency = MutableStateFlow<Int?>(null)
     /** Пинг каждого сервера по индексу (мс). Нет ключа — сервер не ответил. */
     val pings = MutableStateFlow<Map<Int, Int>>(emptyMap())
@@ -39,9 +42,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val route = MutableStateFlow(store.route)
     val whitelist = MutableStateFlow(store.whitelist)
 
-    init { if (subUrl.value.isNotBlank()) refresh() else pingAll() }
+    init {
+        viewModelScope.launch {
+            while (true) {
+                delay(6 * 60 * 60_000L)
+                refreshNow(silent = true)
+            }
+        }
+    }
 
     fun current(): Server? = servers.value.getOrNull(selected.value)
+
+    /** При открытии приложения, если подписка старше получаса. */
+    fun refreshIfStale() {
+        if (subUrl.value.isBlank() || busy.value) return
+        val at = subAt.value
+        if (at != 0L && System.currentTimeMillis() - at < 30 * 60_000L) return
+        refresh(silent = at != 0L && servers.value.isNotEmpty())
+    }
 
     fun addSubscription(input: String) {
         val url = SubscriptionRepo.normalize(input)
@@ -50,20 +68,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh(reset = true)
     }
 
-    fun refresh(reset: Boolean = false) = viewModelScope.launch {
-        val url = subUrl.value.ifBlank { return@launch }
-        busy.value = true; message.value = ""
+    fun refresh(reset: Boolean = false, silent: Boolean = false) = viewModelScope.launch {
+        refreshNow(reset, silent)
+    }
+
+    private suspend fun refreshNow(reset: Boolean = false, silent: Boolean = false) {
+        val url = subUrl.value.ifBlank { return }
+        if (silent && busy.value) return
+        if (!silent) { busy.value = true; message.value = "" }
         try {
             val r = SubscriptionRepo.fetch(url)
+            val prev = servers.value.getOrNull(selected.value)?.link
             servers.value = r.servers; store.links = r.servers.map { it.link }
             provider.value = r.title; store.provider = r.title
             userInfo.value = r.userInfo; store.userInfo = r.userInfo
+            val now = System.currentTimeMillis()
+            subAt.value = now; store.subAt = now
             if (reset) { manual.value = false; store.manual = false }
-            if (reset || selected.value >= r.servers.size) select(0)
-            message.value = ""
-            pingAll()
-        } catch (e: Exception) { message.value = "Ошибка: ${e.message}" }
-        busy.value = false
+            val same = prev?.let { link -> r.servers.indexOfFirst { it.link == link } } ?: -1
+            if (manual.value && same >= 0) select(same)
+            else if (selected.value !in r.servers.indices) select(0)
+            if (!silent) message.value = ""
+            measure()
+        } catch (e: Exception) {
+            if (!silent || servers.value.isEmpty()) message.value = "Ошибка: ${e.message}"
+        } finally {
+            if (!silent) busy.value = false
+        }
+    }
+
+    /** Перед подключением: в авторежиме берёт самый быстрый живой транспорт. */
+    suspend fun prepareConnect() {
+        if (subUrl.value.isNotBlank() && System.currentTimeMillis() - subAt.value > 6 * 60 * 60_000L) {
+            refreshNow(silent = true)
+        }
+        if (!manual.value) measure()
     }
 
     /** Ручной выбор круга. */
@@ -73,22 +112,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         latency.value = pings.value[i]
     }
 
-    /** Вернуть автовыбор: самый быстрый круг по пингу. */
+    /** Вернуть автовыбор: самый быстрый живой транспорт. */
     fun autoPick() { manual.value = false; store.manual = false; pingAll() }
 
-    /** Пингует все серверы параллельно; без ручного выбора переключается на самый быстрый. */
-    fun pingAll() = viewModelScope.launch {
+    fun pingAll() = viewModelScope.launch { measure() }
+
+    private suspend fun measure() {
         val list = servers.value
-        if (list.isEmpty()) return@launch
+        if (list.isEmpty()) return
         pinging.value = true
-        val res = list.mapIndexed { i, s -> async { i to SubscriptionRepo.tcpPing(s.host, s.port) } }.awaitAll()
-            .filter { it.second >= 0 }.toMap()
-        pings.value = res
-        if (!manual.value && VpnState.status.value == Status.OFF) {
-            res.minByOrNull { it.value }?.let { selected.value = it.key; store.selected = it.key }
+        try {
+            val res = coroutineScope {
+                list.mapIndexed { i, s -> async { i to SubscriptionRepo.tcpPing(s.host, s.port) } }.awaitAll()
+                    .filter { it.second >= 0 }.toMap()
+            }
+            pings.value = res
+            if (!manual.value && VpnState.status.value == Status.OFF) {
+                res.minByOrNull { it.value }?.let { selected.value = it.key; store.selected = it.key }
+            }
+            latency.value = res[selected.value]
+        } finally {
+            pinging.value = false
         }
-        latency.value = res[selected.value]
-        pinging.value = false
     }
 
     fun loadApps() = viewModelScope.launch {
@@ -126,7 +171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clear() {
         store.clear(); servers.value = emptyList(); provider.value = ""; userInfo.value = ""
-        subUrl.value = ""; latency.value = null; pings.value = emptyMap()
+        subUrl.value = ""; subAt.value = 0L; latency.value = null; pings.value = emptyMap()
         manual.value = false; message.value = "Подписка удалена"
     }
 }
