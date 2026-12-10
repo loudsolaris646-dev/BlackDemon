@@ -214,15 +214,18 @@ class Store(ctx: Context) {
 }
 
 object SubscriptionRepo {
-    /** Принимает полную ссылку, blackdemon://import/..., или просто токен (short UUID) — и добавляет sub.layersync.online. */
+    /** Только сайт подписки. Чужие https-ссылки не принимаются. */
     fun normalize(input: String): String? {
         val t = input.trim()
-        return when {
+        val url = when {
             t.startsWith("blackdemon://import/") -> Uri.decode(t.removePrefix("blackdemon://import/"))
             t.startsWith("https://") -> t
-            Regex("[A-Za-z0-9_-]{6,}").matches(t) -> "${Config.SUB_HOST}/$t"
-            else -> null
+            Regex("^[A-Za-z0-9_-]{6,}$").matches(t) -> "${Config.SUB_HOST}/$t"
+            else -> return null
         }
+        val host = runCatching { URL(url).host }.getOrNull() ?: return null
+        if (!host.equals("sub.layersync.online", true)) return null
+        return url
     }
 
     suspend fun fetch(url: String): Fetched = withContext(Dispatchers.IO) {

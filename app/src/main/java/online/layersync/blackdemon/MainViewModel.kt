@@ -65,7 +65,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addSubscription(input: String) {
         val url = SubscriptionRepo.normalize(input)
-        if (url == null) { message.value = "Неверная ссылка или токен"; return }
+        if (url == null) { message.value = "Подписка только с sub.layersync.online"; return }
         subUrl.value = url; store.subUrl = url
         refresh(reset = true)
     }
