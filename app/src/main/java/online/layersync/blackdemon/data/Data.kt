@@ -108,7 +108,19 @@ object SubscriptionRepo {
 
     fun parseLink(l: String): Server? {
         val s = l.trim()
-        if (!(s.startsWith("vless://") || s.startsWith("trojan://"))) return null
+        if (!(s.startsWith("vless://") || s.startsWith("trojan://") || s.startsWith("vmess://") || s.startsWith("ss://"))) return null
+        if (s.startsWith("vmess://")) {
+            return try {
+                val json = org.json.JSONObject(String(Base64.decode(s.removePrefix("vmess://"), Base64.DEFAULT)))
+                val host = json.optString("add")
+                if (host.isBlank()) null else Server(json.optString("ps", host), host, json.optString("port").toIntOrNull() ?: 443, s)
+            } catch (_: Exception) { null }
+        }
+        if (s.startsWith("ss://")) {
+            val name = Uri.decode(s.substringAfter("#", ""))
+            val host = s.substringAfter("@").substringBefore(":").substringBefore("#").ifBlank { "ss" }
+            return Server(name.ifBlank { host }, host, s.substringAfterLast(":").substringBefore("#").toIntOrNull() ?: 443, s)
+        }
         val u = Uri.parse(s)
         val host = u.host ?: return null
         return Server(u.fragment ?: host, host, if (u.port > 0) u.port else 443, s)

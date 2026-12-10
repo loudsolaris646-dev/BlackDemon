@@ -4,7 +4,10 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,6 +32,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         intent?.data?.toString()?.let { vm.addSubscription(it) }
+        lifecycleScope.launch {
+            VpnState.error.collect { if (it.isNotBlank()) vm.message.value = it }
+        }
         setContent {
             BlackDemonTheme {
                 BlackDemonApp(vm, onToggle = ::toggle,
@@ -64,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startVpn() {
         val s = vm.current() ?: run { vm.message.value = "Сначала добавь подписку в профиле"; return }
-        startService(Intent(this, BlackDemonVpnService::class.java).putExtra("link", s.link))
+        val intent = Intent(this, BlackDemonVpnService::class.java).putExtra("link", s.link)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
     }
 }
