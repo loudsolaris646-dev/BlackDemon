@@ -4,6 +4,8 @@ import android.net.Uri
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.InetAddress
 
 /** Превращает ссылку подписки в конфиг Xray с TUN-входом. */
 object XrayConfig {
@@ -14,32 +16,30 @@ object XrayConfig {
     )
 
     fun build(link: String): String {
+        val ready = pinServer(link)
         val proxy = when {
-            link.startsWith("vmess://") -> vmess(link)
-            link.startsWith("ss://") -> shadowsocks(link)
-            else -> vlessOrTrojan(link)
+            ready.startsWith("vmess://") -> vmess(ready)
+            ready.startsWith("ss://") -> shadowsocks(ready)
+            else -> vlessOrTrojan(ready)
         }
-        val host = serverHost(link)
-        val dnsServers = JSONArray()
-        if (!host.isNullOrBlank() && !isIp(host)) {
-            dnsServers.put(JSONObject()
-                .put("address", "localhost")
-                .put("domains", JSONArray().put("full:$host"))
-                .put("skipFallback", true))
-        }
-        dnsServers.put(JSONObject().put("address", "https://1.1.1.1/dns-query").put("detour", "proxy"))
-        dnsServers.put(JSONObject().put("address", "https://8.8.8.8/dns-query").put("detour", "proxy"))
         val rules = JSONArray()
-            .put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("tun")).put("port", "53").put("outboundTag", "dns-out"))
-            .put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
-            .put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:private")).put("outboundTag", "direct"))
+            .put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("tun")).put("port", 53).put("outboundTag", "dns-out"))
+            .put(JSONObject().put("type", "field").put("network", "udp").put("port", 443).put("outboundTag", "block"))
+        serverIp(ready)?.let { ip ->
+            rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("$ip/32")).put("outboundTag", "direct"))
+        }
+        rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:private")).put("outboundTag", "direct"))
         return JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
-            .put("dns", JSONObject().put("queryStrategy", "UseIPv4").put("servers", dnsServers))
+            .put("dns", JSONObject()
+                .put("queryStrategy", "UseIPv4")
+                .put("servers", JSONArray()
+                    .put(JSONObject().put("address", "https://1.1.1.1/dns-query").put("detour", "proxy"))
+                    .put(JSONObject().put("address", "tcp://8.8.8.8").put("port", 53).put("detour", "proxy"))))
             .put("inbounds", JSONArray().put(JSONObject().put("tag", "tun").put("protocol", "tun")
-                .put("settings", JSONObject().put("name", "xray0").put("mtu", 1500))
+                .put("settings", JSONObject().put("name", "xray0").put("mtu", 1280))
                 .put("sniffing", JSONObject().put("enabled", true).put("routeOnly", true)
-                    .put("destOverride", JSONArray().put("http").put("tls").put("quic")))))
+                    .put("destOverride", JSONArray().put("http").put("tls")))))
             .put("outbounds", JSONArray().put(proxy)
                 .put(JSONObject().put("tag", "direct").put("protocol", "freedom")
                     .put("settings", JSONObject().put("domainStrategy", "UseIPv4")))
@@ -49,9 +49,24 @@ object XrayConfig {
             .toString()
     }
 
-    private fun serverHost(link: String): String? = try {
-        if (link.startsWith("vmess://")) null else Uri.parse(link).host
-    } catch (_: Exception) { null }
+    /** До поднятия VPN подставляет IPv4 сервера, чтобы туннель не резолвил сам себя. */
+    fun pinServer(link: String): String {
+        if (link.startsWith("vmess://")) return link
+        val host = try { Uri.parse(link).host } catch (_: Exception) { null } ?: return link
+        if (isIp(host)) return link
+        val ip = try {
+            InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }?.hostAddress
+        } catch (_: Exception) { null } ?: return link
+        val at = link.indexOf('@')
+        if (at < 0 || !link.startsWith(host, at + 1)) return link
+        val cut = at + 1 + host.length
+        return link.substring(0, at + 1) + ip + link.substring(cut)
+    }
+
+    fun serverIp(link: String): String? {
+        val host = try { Uri.parse(link).host } catch (_: Exception) { null } ?: return null
+        return if (isIp(host) && !host.contains(':')) host else null
+    }
 
     private fun isIp(host: String): Boolean {
         if (host.contains(':')) return true

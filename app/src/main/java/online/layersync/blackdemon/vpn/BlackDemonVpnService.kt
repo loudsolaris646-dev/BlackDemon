@@ -6,10 +6,12 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import libv2ray.CoreCallbackHandler
@@ -19,6 +21,7 @@ import online.layersync.blackdemon.MainActivity
 import online.layersync.blackdemon.R
 import online.layersync.blackdemon.data.Store
 import java.io.File
+import java.net.InetAddress
 
 enum class Status { OFF, CONNECTING, ON }
 
@@ -85,15 +88,21 @@ class BlackDemonVpnService : VpnService() {
         VpnState.error.value = ""
         try {
             stopCore()
+            try { iface?.close() } catch (_: Throwable) {}
+            iface = null
             copyCoreAssets()
+            val pinned = XrayConfig.pinServer(link)
             val builder = Builder()
                 .setSession("BlackDemon")
-                .setMtu(1500)
+                .setMtu(1280)
                 .addAddress("10.7.0.1", 30)
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer("1.1.1.1")
                 .addDnsServer("8.8.8.8")
             if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
+            XrayConfig.serverIp(pinned)?.let { ip ->
+                if (Build.VERSION.SDK_INT >= 33) excludeServer(builder, ip)
+            }
             builder.addDisallowedApplication(packageName)
             Store(this).bypass.forEach { pkg ->
                 try {
@@ -104,7 +113,7 @@ class BlackDemonVpnService : VpnService() {
             iface = builder.establish() ?: error("нет разрешения VPN")
             Libv2ray.initCoreEnv(filesDir.absolutePath, "")
             core = Libv2ray.newCoreController(handler)
-            core!!.startLoop(XrayConfig.build(link), iface!!.fd)
+            core!!.startLoop(XrayConfig.build(pinned), iface!!.fd)
             VpnState.since.value = System.currentTimeMillis()
             VpnState.status.value = Status.ON
         } catch (e: Throwable) {
@@ -112,6 +121,11 @@ class BlackDemonVpnService : VpnService() {
             VpnState.error.value = e.message ?: "Xray не запустился"
             stopVpn()
         }
+    }
+
+    @RequiresApi(33)
+    private fun excludeServer(builder: Builder, ip: String) {
+        builder.excludeRoute(IpPrefix(InetAddress.getByName(ip), 32))
     }
 
     private fun copyCoreAssets() {
