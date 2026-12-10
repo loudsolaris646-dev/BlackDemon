@@ -1,3 +1,5 @@
+package online.layersync.blackdemon.vpn
+
 import android.net.Uri
 import android.util.Base64
 import org.json.JSONArray
@@ -5,6 +7,12 @@ import org.json.JSONObject
 
 /** Превращает ссылку подписки в конфиг Xray с TUN-входом. */
 object XrayConfig {
+    /** Заглушки, которые панель иногда пишет вместо публичного ключа Reality. */
+    private val placeholders = setOf(
+        "", "missing_key", "none", "null", "undefined", "changeme",
+        "your_public_key", "public_key", "publickey", "password",
+    )
+
     fun build(link: String): String {
         val proxy = when {
             link.startsWith("vmess://") -> vmess(link)
@@ -26,17 +34,83 @@ object XrayConfig {
             .toString()
     }
 
+    /** В ссылке Reality нет ключа на 32 байта (часто панель пишет pbk=MISSING_KEY). */
+    fun needsRealityRepair(link: String): Boolean {
+        if (!(link.startsWith("vless://") || link.startsWith("trojan://"))) return false
+        val q = query(link)
+        val sec = q.firstOrNull { it.first.equals("security", true) }?.second?.lowercase()
+        val reality = sec == "reality" || q.any { it.first.equals("pbk", true) || it.first.equals("publickey", true) }
+        return reality && realityKey(q) == null
+    }
+
+    /** Подставляет публичный ключ в параметр pbk, не трогая остальные. */
+    fun withRealityKey(link: String, keyRaw: String): String {
+        val key = normalizeKey(keyRaw) ?: return link
+        val hash = link.indexOf('#')
+        val base = if (hash >= 0) link.substring(0, hash) else link
+        val frag = if (hash >= 0) link.substring(hash) else ""
+        val qAt = base.indexOf('?')
+        if (qAt < 0) return "$base?pbk=$key$frag"
+        val head = base.substring(0, qAt + 1)
+        val parts = base.substring(qAt + 1).split('&').toMutableList()
+        var replaced = false
+        for (i in parts.indices) {
+            val eq = parts[i].indexOf('=')
+            val name = if (eq >= 0) parts[i].substring(0, eq) else parts[i]
+            if (name.equals("pbk", true)) {
+                parts[i] = "pbk=$key"
+                replaced = true
+            }
+        }
+        if (!replaced) parts.add("pbk=$key")
+        return head + parts.joinToString("&") + frag
+    }
+
+    /** Ищет публичные ключи Reality в теле подписки (vless, clash, sing-box, xray json). */
+    fun harvestKeys(body: String): List<Harvested> {
+        val texts = LinkedHashSet<String>()
+        texts.add(body)
+        decodeText(body)?.let { texts.add(it) }
+        val re = Regex("""(?i)(?:public[-_]?key|"publicKey"|pbk)["']?\s*[:=]\s*["']?([A-Za-z0-9_\-+/=]{40,120})""")
+        val found = LinkedHashMap<String, String>()
+        for (text in texts) {
+            for (m in re.findAll(text)) {
+                val key = normalizeKey(m.groupValues[1]) ?: continue
+                val from = (m.range.first - 1500).coerceAtLeast(0)
+                val ctx = text.substring(from, m.range.first)
+                found.putIfAbsent(key, ctx)
+            }
+        }
+        return found.map { Harvested(it.key, it.value) }
+    }
+
+    data class Harvested(val key: String, val context: String)
+
     private fun vlessOrTrojan(link: String): JSONObject {
         val u = Uri.parse(link)
-        fun q(k: String) = u.getQueryParameter(k)
-        val net = q("type") ?: "tcp"
-        val sec = q("security") ?: "none"
+        val q = query(link)
+        fun qv(k: String) = q.firstOrNull { it.first.equals(k, true) }?.second?.ifBlank { null }
+        val net = qv("type") ?: "tcp"
+        val sec = qv("security") ?: "none"
         val port = if (u.port > 0) u.port else 443
-        val stream = stream(net, sec, q("sni") ?: u.host ?: "", q("fp"), q("pbk"), q("sid"), q("spx"), q("alpn"), q("path"), q("host"), q("serviceName"), q("mode"))
+        val key = if (sec.equals("reality", true)) realityKey(q) else null
+        if (sec.equals("reality", true) && key == null) {
+            val got = qv("pbk") ?: qv("publicKey") ?: qv("password")
+            val shown = when {
+                got.isNullOrBlank() -> "пусто"
+                got.length > 28 -> got.take(12) + "…"
+                else -> got
+            }
+            error("Ключ Reality в подписке недействителен ($shown). Обнови подписку в профиле. Если так и останется — в панели ноды нет public key, в ссылке заглушка.")
+        }
+        val stream = stream(
+            net, sec, qv("sni") ?: u.host ?: "", qv("fp"), key, qv("sid"), qv("spx"),
+            qv("alpn"), qv("path"), qv("host"), qv("serviceName"), qv("mode"), qv("pqv"),
+        )
         val proxy = JSONObject().put("tag", "proxy").put("streamSettings", stream)
         if (link.startsWith("vless://")) {
-            val user = JSONObject().put("id", u.userInfo).put("encryption", q("encryption") ?: "none")
-            q("flow")?.takeIf { it.isNotEmpty() }?.let { user.put("flow", it) }
+            val user = JSONObject().put("id", u.userInfo).put("encryption", qv("encryption") ?: "none")
+            qv("flow")?.let { user.put("flow", it) }
             proxy.put("protocol", "vless").put("settings", JSONObject().put("vnext", JSONArray().put(
                 JSONObject().put("address", u.host).put("port", port).put("users", JSONArray().put(user)))))
         } else {
@@ -56,7 +130,7 @@ object XrayConfig {
         val sec = if (tls == "tls") "tls" else "none"
         val stream = stream(net, sec, json.optString("sni", host), json.optString("fp"), null, null, null,
             json.optString("alpn").ifBlank { null }, json.optString("path").ifBlank { "/" },
-            json.optString("host").ifBlank { null }, json.optString("path"), null)
+            json.optString("host").ifBlank { null }, json.optString("path"), null, null)
         val user = JSONObject().put("id", json.optString("id")).put("security", json.optString("scy", "auto"))
         return JSONObject().put("tag", "proxy").put("protocol", "vmess").put("streamSettings", stream)
             .put("settings", JSONObject().put("vnext", JSONArray().put(
@@ -73,25 +147,114 @@ object XrayConfig {
 
     private fun stream(
         net: String, sec: String, sni: String, fp: String?, pbk: String?, sid: String?, spx: String?,
-        alpn: String?, path: String?, host: String?, service: String?, mode: String?,
+        alpn: String?, path: String?, host: String?, service: String?, mode: String?, pqv: String?,
     ): JSONObject {
-        val stream = JSONObject().put("network", if (net == "splithttp") "xhttp" else net).put("security", sec)
+        val network = when (net) {
+            "splithttp" -> "xhttp"
+            else -> net
+        }
+        val stream = JSONObject().put("network", network).put("security", sec)
         when (sec) {
-            "reality" -> stream.put("realitySettings", JSONObject()
-                .put("serverName", sni).put("fingerprint", fp?.ifBlank { null } ?: "chrome")
-                .put("publicKey", pbk ?: "").put("shortId", sid ?: "").put("spiderX", spx ?: ""))
+            "reality" -> {
+                val reality = JSONObject()
+                    .put("serverName", sni)
+                    .put("fingerprint", fp?.ifBlank { null } ?: "chrome")
+                    .put("password", pbk ?: "")
+                    .put("shortId", validShortId(sid))
+                    .put("spiderX", validSpider(spx))
+                normalizeKey(pqv, 1952)?.let { reality.put("mldsa65Verify", it) }
+                stream.put("realitySettings", reality)
+            }
             "tls" -> stream.put("tlsSettings", JSONObject()
                 .put("serverName", sni).put("fingerprint", fp?.ifBlank { null } ?: "chrome")
                 .apply { alpn?.takeIf { it.isNotBlank() }?.let { put("alpn", JSONArray(it.split(","))) } })
         }
-        when (net) {
+        when (network) {
             "ws" -> stream.put("wsSettings", JSONObject().put("path", path ?: "/")
                 .put("headers", JSONObject().put("Host", host ?: "")))
             "grpc" -> stream.put("grpcSettings", JSONObject().put("serviceName", service ?: ""))
-            "xhttp", "splithttp" -> stream.put("xhttpSettings", JSONObject()
+            "xhttp" -> stream.put("xhttpSettings", JSONObject()
                 .put("path", path ?: "/").put("host", host ?: "").put("mode", mode ?: "auto"))
         }
         return stream
+    }
+
+    /** Ручной разбор query: Android Uri превращает «+» в пробел и портит ключ. */
+    private fun query(link: String): List<Pair<String, String>> {
+        val bare = link.substringBefore('#')
+        val qAt = bare.indexOf('?')
+        if (qAt < 0) return emptyList()
+        return bare.substring(qAt + 1).split('&').mapNotNull { part ->
+            val eq = part.indexOf('=')
+            if (eq <= 0) null
+            else pctDecode(part.substring(0, eq)) to pctDecode(part.substring(eq + 1))
+        }
+    }
+
+    private fun pctDecode(value: String): String {
+        val bytes = ArrayList<Byte>(value.length)
+        var i = 0
+        while (i < value.length) {
+            val c = value[i]
+            if (c == '%' && i + 2 < value.length) {
+                val b = value.substring(i + 1, i + 3).toIntOrNull(16)
+                if (b != null) {
+                    bytes.add(b.toByte())
+                    i += 3
+                    continue
+                }
+            }
+            bytes.add(c.code.toByte())
+            i++
+        }
+        return String(bytes.toByteArray(), Charsets.UTF_8)
+    }
+
+    /** Первый параметр, который декодируется в 32 байта. Заглушки пропускаются. */
+    private fun realityKey(q: List<Pair<String, String>>): String? {
+        val names = listOf("pbk", "publickey", "password", "pubkey")
+        val ordered = names.flatMap { name -> q.filter { it.first.equals(name, true) }.map { it.second } } +
+            q.map { it.second }
+        return ordered.firstNotNullOfOrNull { normalizeKey(it) }
+    }
+
+    /** Публичный ключ Reality — 32 байта; mldsa65Verify — 1952. В конфиг пишем base64url без «=». */
+    fun normalizeKey(raw: String?, size: Int = 32): String? {
+        if (raw.isNullOrBlank()) return null
+        var s = raw.trim().trim('"').trim('\'')
+        s = s.replace(' ', '+')
+        if (s.lowercase() in placeholders) return null
+        val min = if (size == 32) 40 else 2000
+        val max = if (size == 32) 120 else 2800
+        if (s.length !in min..max) return null
+        val bytes = b64(s) ?: return null
+        if (bytes.size != size) return null
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP).trimEnd('=')
+    }
+
+    private fun b64(s: String): ByteArray? {
+        val pad = when (s.length % 4) {
+            0 -> s
+            2 -> s + "=="
+            3 -> s + "="
+            else -> return null
+        }.replace('-', '+').replace('_', '/')
+        return try {
+            Base64.decode(pad, Base64.DEFAULT)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun validShortId(sid: String?): String {
+        val s = sid?.trim()?.lowercase().orEmpty()
+        if (s.length > 16 || s.length % 2 != 0 || s.any { it !in '0'..'9' && it !in 'a'..'f' }) return ""
+        return s
+    }
+
+    private fun validSpider(spx: String?): String {
+        val s = spx?.trim().orEmpty()
+        return if (s.startsWith("/")) s else "/"
     }
 
     private data class Ss(val host: String, val port: Int, val method: String, val password: String)
@@ -114,9 +277,19 @@ object XrayConfig {
         return Ss(host, port, method, password)
     }
 
-    private fun decode(value: String): String = try {
-        String(Base64.decode(value, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
-    } catch (_: Exception) {
-        try { String(Base64.decode(value, Base64.DEFAULT)) } catch (_: Exception) { "" }
+    private fun decode(value: String): String = decodeText(value) ?: ""
+
+    private fun decodeText(value: String): String? {
+        val compact = value.trim().replace("\n", "").replace("\r", "")
+        if (compact.length < 16) return null
+        return try {
+            String(Base64.decode(compact, Base64.DEFAULT))
+        } catch (_: Exception) {
+            try {
+                String(Base64.decode(compact, Base64.URL_SAFE))
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 }

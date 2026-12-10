@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
+import online.layersync.blackdemon.vpn.XrayConfig
 import java.net.URL
 
 object Config {
@@ -86,17 +87,49 @@ object SubscriptionRepo {
     }
 
     suspend fun fetch(url: String): Fetched = withContext(Dispatchers.IO) {
+        val first = http(url, Config.USER_AGENT)
+        var servers = parse(first.body)
+        if (servers.isEmpty()) error("В подписке нет серверов")
+        servers = repairReality(servers, first.body)
+        if (servers.any { XrayConfig.needsRealityRepair(it.link) }) {
+            // Тот же хост, другой клиент: у v2ray-ссылки иногда pbk=заглушка, а в clash/sing-box ключ настоящий.
+            for (ua in listOf("mihomo/1.19.0", "singbox")) {
+                val alt = runCatching { http(url, ua).body }.getOrNull() ?: continue
+                servers = repairReality(servers, alt)
+                if (servers.none { XrayConfig.needsRealityRepair(it.link) }) break
+            }
+        }
+        Fetched(servers, first.title, first.userInfo)
+    }
+
+    private fun repairReality(servers: List<Server>, body: String): List<Server> {
+        val found = XrayConfig.harvestKeys(body)
+        if (found.isEmpty()) return servers
+        return servers.map { s ->
+            if (!XrayConfig.needsRealityRepair(s.link)) s
+            else {
+                val key = found.firstOrNull { s.host.isNotBlank() && it.context.contains(s.host) }?.key
+                    ?: found.map { it.key }.distinct().singleOrNull()
+                    ?: found.first().key
+                s.copy(link = XrayConfig.withRealityKey(s.link, key))
+            }
+        }
+    }
+
+    private data class HttpBody(val body: String, val title: String, val userInfo: String)
+
+    private fun http(url: String, ua: String): HttpBody {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000; c.readTimeout = 15_000
-        c.setRequestProperty("User-Agent", Config.USER_AGENT)
+        c.instanceFollowRedirects = true
+        c.connectTimeout = 10_000
+        c.readTimeout = 15_000
+        c.setRequestProperty("User-Agent", ua)
         try {
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")
-            val body = c.inputStream.bufferedReader().readText().trim()
-            val servers = parse(body)
-            if (servers.isEmpty()) error("В подписке нет серверов")
+            val body = c.inputStream.bufferedReader().use { it.readText() }.trim()
             var title = c.getHeaderField("profile-title") ?: URL(url).host
             if (title.startsWith("base64:")) title = String(Base64.decode(title.removePrefix("base64:"), Base64.DEFAULT))
-            Fetched(servers, title, c.getHeaderField("subscription-userinfo") ?: "")
+            return HttpBody(body, title, c.getHeaderField("subscription-userinfo") ?: "")
         } finally { c.disconnect() }
     }
 
