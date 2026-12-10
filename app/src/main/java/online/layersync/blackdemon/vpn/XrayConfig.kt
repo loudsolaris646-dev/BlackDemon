@@ -141,7 +141,7 @@ object XrayConfig {
                 got.length > 28 -> got.take(12) + "…"
                 else -> got
             }
-            error("Ключ Reality в подписке недействителен ($shown). Обнови подписку в профиле. Если так и останется — в панели ноды нет public key, в ссылке заглушка.")
+            error("В подписке вместо ключа Reality заглушка «$shown». Сеть не отключаю. В панели ноды открой профиль Xray → realitySettings, удали publicKey и вставь privateKey из команды xray x25519, сохрани и обнови подписку в профиле.")
         }
         val stream = stream(
             net, sec, qv("sni") ?: u.host ?: "", qv("fp"), key, qv("sid"), qv("spx"),

@@ -84,14 +84,24 @@ class BlackDemonVpnService : VpnService() {
     }
 
     private fun startVpn(link: String) {
-        VpnState.status.value = Status.CONNECTING
         VpnState.error.value = ""
+        val pinned = XrayConfig.pinServer(link)
+        val config = try {
+            XrayConfig.build(pinned)
+        } catch (e: Throwable) {
+            // Конфиг битый — VPN не поднимаем, иначе на пару секунд пропадает мобильная сеть.
+            VpnState.status.value = Status.OFF
+            VpnState.error.value = e.message ?: "Не удалось собрать конфиг"
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        VpnState.status.value = Status.CONNECTING
         try {
             stopCore()
             try { iface?.close() } catch (_: Throwable) {}
             iface = null
             copyCoreAssets()
-            val pinned = XrayConfig.pinServer(link)
             val builder = Builder()
                 .setSession("BlackDemon")
                 .setMtu(1280)
@@ -113,7 +123,7 @@ class BlackDemonVpnService : VpnService() {
             iface = builder.establish() ?: error("нет разрешения VPN")
             Libv2ray.initCoreEnv(filesDir.absolutePath, "")
             core = Libv2ray.newCoreController(handler)
-            core!!.startLoop(XrayConfig.build(pinned), iface!!.fd)
+            core!!.startLoop(config, iface!!.fd)
             VpnState.since.value = System.currentTimeMillis()
             VpnState.status.value = Status.ON
         } catch (e: Throwable) {
