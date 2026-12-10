@@ -178,8 +178,8 @@ private fun MainScreen(vm: MainViewModel, onToggle: () -> Unit, go: (Screen) -> 
             Box(Modifier.width(1.dp).height(34.dp).background(BD.divider))
             Stat("Пинг", lat?.toString() ?: "—", "мс", Modifier.weight(1f), pingColor(lat))
             Box(Modifier.width(1.dp).height(34.dp).background(BD.divider))
-            val mins = if (since > 0) ((now - since) / 60_000).coerceAtLeast(0) else null
-            Stat("В сети", mins?.let { "%02d:%02d".format(it / 60, it % 60) } ?: "—", "ч", Modifier.weight(1f))
+            val elapsed = if (since > 0 && status == Status.ON) ((now - since) / 1000).coerceAtLeast(0) else null
+            Stat("В сети", elapsed?.let { "%d:%02d".format(it / 60, it % 60) } ?: "—", "мин", Modifier.weight(1f))
         }
 
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

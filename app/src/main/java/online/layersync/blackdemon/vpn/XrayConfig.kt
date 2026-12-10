@@ -19,19 +19,44 @@ object XrayConfig {
             link.startsWith("ss://") -> shadowsocks(link)
             else -> vlessOrTrojan(link)
         }
+        val host = serverHost(link)
+        val dnsServers = JSONArray()
+        if (!host.isNullOrBlank() && !isIp(host)) {
+            dnsServers.put(JSONObject()
+                .put("address", "localhost")
+                .put("domains", JSONArray().put("full:$host"))
+                .put("skipFallback", true))
+        }
+        dnsServers.put(JSONObject().put("address", "https://1.1.1.1/dns-query").put("detour", "proxy"))
+        dnsServers.put(JSONObject().put("address", "https://8.8.8.8/dns-query").put("detour", "proxy"))
+        val rules = JSONArray()
+            .put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("tun")).put("port", "53").put("outboundTag", "dns-out"))
+            .put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
+            .put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:private")).put("outboundTag", "direct"))
         return JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
-            .put("dns", JSONObject().put("servers", JSONArray().put("1.1.1.1").put("8.8.8.8")))
+            .put("dns", JSONObject().put("queryStrategy", "UseIPv4").put("servers", dnsServers))
             .put("inbounds", JSONArray().put(JSONObject().put("tag", "tun").put("protocol", "tun")
                 .put("settings", JSONObject().put("name", "xray0").put("mtu", 1500))
-                .put("sniffing", JSONObject().put("enabled", true)
+                .put("sniffing", JSONObject().put("enabled", true).put("routeOnly", true)
                     .put("destOverride", JSONArray().put("http").put("tls").put("quic")))))
             .put("outbounds", JSONArray().put(proxy)
-                .put(JSONObject().put("tag", "direct").put("protocol", "freedom"))
-                .put(JSONObject().put("tag", "block").put("protocol", "blackhole")))
-            .put("routing", JSONObject().put("domainStrategy", "IPIfNonMatch").put("rules", JSONArray().put(
-                JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:private")).put("outboundTag", "direct"))))
+                .put(JSONObject().put("tag", "direct").put("protocol", "freedom")
+                    .put("settings", JSONObject().put("domainStrategy", "UseIPv4")))
+                .put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
+                .put(JSONObject().put("tag", "dns-out").put("protocol", "dns")))
+            .put("routing", JSONObject().put("domainStrategy", "AsIs").put("rules", rules))
             .toString()
+    }
+
+    private fun serverHost(link: String): String? = try {
+        if (link.startsWith("vmess://")) null else Uri.parse(link).host
+    } catch (_: Exception) { null }
+
+    private fun isIp(host: String): Boolean {
+        if (host.contains(':')) return true
+        val p = host.split('.')
+        return p.size == 4 && p.all { (it.toIntOrNull() ?: -1) in 0..255 }
     }
 
     /** В ссылке Reality нет ключа на 32 байта (часто панель пишет pbk=MISSING_KEY). */
@@ -176,6 +201,7 @@ object XrayConfig {
             "xhttp" -> stream.put("xhttpSettings", JSONObject()
                 .put("path", path ?: "/").put("host", host ?: "").put("mode", mode ?: "auto"))
         }
+        stream.put("sockopt", JSONObject().put("domainStrategy", "UseIPv4"))
         return stream
     }
 

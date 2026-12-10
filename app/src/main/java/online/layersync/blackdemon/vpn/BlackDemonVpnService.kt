@@ -91,10 +91,9 @@ class BlackDemonVpnService : VpnService() {
                 .setMtu(1500)
                 .addAddress("10.7.0.1", 30)
                 .addRoute("0.0.0.0", 0)
-                .addAddress("fd00:7::1", 126)
-                .addRoute("::", 0)
                 .addDnsServer("1.1.1.1")
                 .addDnsServer("8.8.8.8")
+            if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
             builder.addDisallowedApplication(packageName)
             Store(this).bypass.forEach { pkg ->
                 try {
