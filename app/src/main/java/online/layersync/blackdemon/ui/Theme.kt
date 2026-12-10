@@ -8,35 +8,56 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
-/** Палитра v0.7: чёрное стекло + один огненный акцент (ember). */
+/** Чёрное стекло BlackDemon: холодный блик сверху, один огненный акцент. */
 object BD {
-    val bg = Color(0xFF050505)
-    val glowWarm = Color(0xFF2A0905)      // жар в центре фона
-    val glowMid = Color(0xFF0B0606)
-    val ember = Color(0xFFFF3B1E)         // главный акцент
-    val emberHot = Color(0xFFFF7A4D)      // блик на кнопке
+    val bg = Color(0xFF07060A)
+    val glowCool = Color(0xFF243044)
+    val glowWarm = Color(0xFF3A120C)
+    val glowMid = Color(0xFF100C10)
+    val ember = Color(0xFFFF3B1E)
+    val emberHot = Color(0xFFFF7A4D)
     val emberDeep = Color(0xFF9E1A0A)
-    val emberSoft = Color(0xFFFFB39F)     // текст на огненном фоне
-    val text = Color(0xFFF4F1EE)
-    val soft = Color(0xFFB9B1AB)
-    val muted = Color(0xFFA69D96)
+    val emberSoft = Color(0xFFFFB39F)
+    val text = Color(0xFFF6F4F1)
+    val soft = Color(0xFFC4BDB6)
+    val muted = Color(0xFF9C948C)
     val good = Color(0xFF7EE08A)
     val gold = Color(0xFFE9C46A)
-    val glass = Color.White.copy(alpha = 0.06f)
-    val glassStroke = Color.White.copy(alpha = 0.12f)
-    val divider = Color.White.copy(alpha = 0.08f)
+    val glass = Color.White.copy(alpha = 0.07f)
+    val glassStroke = Color.White.copy(alpha = 0.22f)
+    val divider = Color.White.copy(alpha = 0.10f)
 }
 
-/** «Жидкое стекло»: полупрозрачная заливка + тонкая светлая обводка. */
+/** Liquid glass: полупрозрачный градиент и светлая кромка, как у мокрого стекла. */
 fun Modifier.glass(
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(24.dp),
     fill: Color = BD.glass,
-    stroke: Color = BD.glassStroke,
-): Modifier = this.clip(shape).background(fill).border(1.dp, stroke, shape)
+    stroke: Color = Color.White,
+): Modifier {
+    val rim = if (stroke == Color.White) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.62f),
+            0.45f to Color.White.copy(alpha = 0.10f),
+            1f to Color.White.copy(alpha = 0.32f),
+        )
+    } else {
+        Brush.verticalGradient(listOf(stroke.copy(alpha = 0.95f), stroke.copy(alpha = 0.28f)))
+    }
+    return this.clip(shape)
+        .background(
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.20f),
+                0.22f to fill,
+                1f to Color.White.copy(alpha = 0.035f),
+            )
+        )
+        .border(1.dp, rim, shape)
+}
 
 @Composable
 fun BlackDemonTheme(content: @Composable () -> Unit) = MaterialTheme(

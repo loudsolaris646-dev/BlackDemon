@@ -6,7 +6,9 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -86,8 +88,18 @@ class BlackDemonVpnService : VpnService() {
     private fun startVpn(link: String) {
         VpnState.error.value = ""
         val pinned = XrayConfig.pinServer(link)
+        val store = Store(this)
+        if (store.route == "whitelist" && store.whitelist.isEmpty()) {
+            VpnState.status.value = Status.OFF
+            VpnState.error.value = "WhiteList пуст. Отметь приложения под кнопкой — сеть не отключаю."
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        val cellular = store.net == "lte" || (store.net != "wifi" && onCellular())
+        val mtu = if (cellular) 1280 else 1420
         val config = try {
-            XrayConfig.build(pinned)
+            XrayConfig.build(pinned, mtu = mtu, blockQuic = cellular, ruDirect = store.route == "ru")
         } catch (e: Throwable) {
             // Конфиг битый — VPN не поднимаем, иначе на пару секунд пропадает мобильная сеть.
             VpnState.status.value = Status.OFF
@@ -104,7 +116,7 @@ class BlackDemonVpnService : VpnService() {
             copyCoreAssets()
             val builder = Builder()
                 .setSession("BlackDemon")
-                .setMtu(1280)
+                .setMtu(mtu)
                 .addAddress("10.7.0.1", 30)
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer("1.1.1.1")
@@ -113,11 +125,20 @@ class BlackDemonVpnService : VpnService() {
             XrayConfig.serverIp(pinned)?.let { ip ->
                 if (Build.VERSION.SDK_INT >= 33) excludeServer(builder, ip)
             }
-            builder.addDisallowedApplication(packageName)
-            Store(this).bypass.forEach { pkg ->
-                try {
-                    builder.addDisallowedApplication(pkg)
-                } catch (_: PackageManager.NameNotFoundException) {
+            if (store.route == "whitelist") {
+                store.whitelist.filter { it != packageName }.forEach { pkg ->
+                    try {
+                        builder.addAllowedApplication(pkg)
+                    } catch (_: PackageManager.NameNotFoundException) {
+                    }
+                }
+            } else {
+                builder.addDisallowedApplication(packageName)
+                store.bypass.forEach { pkg ->
+                    try {
+                        builder.addDisallowedApplication(pkg)
+                    } catch (_: PackageManager.NameNotFoundException) {
+                    }
                 }
             }
             iface = builder.establish() ?: error("нет разрешения VPN")
@@ -136,6 +157,12 @@ class BlackDemonVpnService : VpnService() {
     @RequiresApi(33)
     private fun excludeServer(builder: Builder, ip: String) {
         builder.excludeRoute(IpPrefix(InetAddress.getByName(ip), 32))
+    }
+
+    private fun onCellular(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return true
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
     }
 
     private fun copyCoreAssets() {

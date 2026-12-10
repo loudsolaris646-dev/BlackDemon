@@ -35,6 +35,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val message = MutableStateFlow("")
     val bypass = MutableStateFlow(store.bypass)
     val apps = MutableStateFlow<List<AppItem>>(emptyList())
+    val net = MutableStateFlow(store.net)
+    val route = MutableStateFlow(store.route)
+    val whitelist = MutableStateFlow(store.whitelist)
 
     init { if (subUrl.value.isNotBlank()) refresh() else pingAll() }
 
@@ -110,6 +113,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = bypass.value.toMutableSet()
         if (!s.add(pkg)) s.remove(pkg)
         bypass.value = s; store.bypass = s
+    }
+
+    fun setNet(v: String) { net.value = v; store.net = v }
+    fun setRoute(v: String) { route.value = v; store.route = v }
+
+    fun toggleWhitelist(pkg: String) {
+        val s = whitelist.value.toMutableSet()
+        if (!s.add(pkg)) s.remove(pkg)
+        whitelist.value = s; store.whitelist = s
     }
 
     fun clear() {

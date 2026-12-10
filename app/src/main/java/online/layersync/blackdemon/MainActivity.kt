@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVpn() {
-        val s = vm.current() ?: run { vm.message.value = "Сначала добавь подписку в профиле"; return }
+        val s = vm.current() ?: run { vm.message.value = "Сначала добавь подписку в кабинете"; return }
         val intent = Intent(this, BlackDemonVpnService::class.java).putExtra("link", s.link)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
     }

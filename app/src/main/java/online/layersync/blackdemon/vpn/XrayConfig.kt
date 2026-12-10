@@ -15,7 +15,7 @@ object XrayConfig {
         "your_public_key", "public_key", "publickey", "password",
     )
 
-    fun build(link: String): String {
+    fun build(link: String, mtu: Int = 1280, blockQuic: Boolean = true, ruDirect: Boolean = false): String {
         val ready = pinServer(link)
         val proxy = when {
             ready.startsWith("vmess://") -> vmess(ready)
@@ -24,11 +24,17 @@ object XrayConfig {
         }
         val rules = JSONArray()
             .put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("tun")).put("port", 53).put("outboundTag", "dns-out"))
-            .put(JSONObject().put("type", "field").put("network", "udp").put("port", 443).put("outboundTag", "block"))
+        if (blockQuic) {
+            rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", 443).put("outboundTag", "block"))
+        }
         serverIp(ready)?.let { ip ->
             rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("$ip/32")).put("outboundTag", "direct"))
         }
         rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:private")).put("outboundTag", "direct"))
+        if (ruDirect) {
+            rules.put(JSONObject().put("type", "field").put("domain", JSONArray().put("geosite:category-ru")).put("outboundTag", "direct"))
+            rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:ru")).put("outboundTag", "direct"))
+        }
         return JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
             .put("dns", JSONObject()
@@ -37,7 +43,7 @@ object XrayConfig {
                     .put(JSONObject().put("address", "https://1.1.1.1/dns-query").put("detour", "proxy"))
                     .put(JSONObject().put("address", "tcp://8.8.8.8").put("port", 53).put("detour", "proxy"))))
             .put("inbounds", JSONArray().put(JSONObject().put("tag", "tun").put("protocol", "tun")
-                .put("settings", JSONObject().put("name", "xray0").put("mtu", 1280))
+                .put("settings", JSONObject().put("name", "xray0").put("mtu", mtu))
                 .put("sniffing", JSONObject().put("enabled", true).put("routeOnly", true)
                     .put("destOverride", JSONArray().put("http").put("tls")))))
             .put("outbounds", JSONArray().put(proxy)
