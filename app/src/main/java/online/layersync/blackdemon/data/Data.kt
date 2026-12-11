@@ -13,9 +13,12 @@ import java.net.URL
 
 object Config {
     const val SUB_HOST = "https://sub.layersync.online"   // базовая ссылка подписки
-    const val SHOP_URL = "https://layersync.online"       // кнопка «корзина» открывает этот сайт
-    const val USER_AGENT = "v2rayNG/1.10.0"                // Remnawave отдаёт список ссылок для этого UA
-    const val BOT_URL = "https://t.me/BlackDemonkvn_bot"   // оплата / продление ранга
+    const val API_HOST = "https://api.layersync.online"   // кабинет: баланс, тариф, устройства
+    const val SHOP_URL = "https://layersync.online"
+    const val USER_AGENT = "v2rayNG/1.10.0"
+    const val BOT_URL = "https://t.me/BlackDemonkvn_bot"
+    const val SUPPORT_URL = "https://t.me/+ekmb-1NiFO84Y2Zi"
+    const val NEWS_URL = "https://t.me/+ekmb-1NiFO84Y2Zi/1"
 }
 
 /** Ранги (тарифы). Названия и условия — сверьте с ботом; цены в приложении не показываем, оплата в боте. */
@@ -57,6 +60,39 @@ fun formatBytes(n: Long): String {
     while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
     return "%.1f %s".format(v, units[i])
 }
+
+data class DeviceRow(val title: String, val detail: String)
+
+/** Кабинет с панели и бота. Пустые поля — панель их ещё не прислала. */
+data class Account(
+    val userId: String = "",
+    val login: String = "",
+    val tariff: String = "",
+    val balance: String = "",
+    val password: String = "",
+    val devices: List<DeviceRow> = emptyList(),
+)
+
+fun Account.encode(): String = org.json.JSONObject().apply {
+    put("userId", userId); put("login", login); put("tariff", tariff)
+    put("balance", balance); put("password", password)
+    put("devices", org.json.JSONArray().apply {
+        devices.forEach { put(org.json.JSONObject().put("title", it.title).put("detail", it.detail)) }
+    })
+}.toString()
+
+fun decodeAccount(raw: String): Account = runCatching {
+    val o = org.json.JSONObject(raw.ifBlank { "{}" })
+    val arr = o.optJSONArray("devices")
+    val devices = buildList {
+        if (arr != null) for (i in 0 until arr.length()) {
+            val d = arr.optJSONObject(i) ?: continue
+            add(DeviceRow(d.optString("title"), d.optString("detail")))
+        }
+    }
+    Account(o.optString("userId"), o.optString("login"), o.optString("tariff"),
+        o.optString("balance"), o.optString("password"), devices)
+}.getOrDefault(Account())
 
 data class Place(val title: String, val flag: String)
 
@@ -162,7 +198,7 @@ fun groupCountries(servers: List<Server>, pings: Map<Int, Int>): List<CountryGro
 }
 
 data class Server(val name: String, val host: String, val port: Int, val link: String)
-data class Fetched(val servers: List<Server>, val title: String, val userInfo: String)
+data class Fetched(val servers: List<Server>, val title: String, val userInfo: String, val account: Account)
 
 class Store(ctx: Context) {
     private val sp = ctx.getSharedPreferences("blackdemon", Context.MODE_PRIVATE)
@@ -181,6 +217,9 @@ class Store(ctx: Context) {
     var userInfo: String
         get() = sp.getString("userinfo", "") ?: ""
         set(v) = sp.edit().putString("userinfo", v).apply()
+    var account: String
+        get() = sp.getString("account", "") ?: ""
+        set(v) = sp.edit().putString("account", v).apply()
     /** Когда подписка последний раз успешно скачана. */
     var subAt: Long
         get() = sp.getLong("subAt", 0L)
@@ -228,20 +267,44 @@ object SubscriptionRepo {
         return url
     }
 
-    suspend fun fetch(url: String): Fetched = withContext(Dispatchers.IO) {
-        val first = http(url, Config.USER_AGENT)
-        var servers = parse(first.body)
-        if (servers.isEmpty()) error("В подписке нет серверов")
-        servers = repairReality(servers, first.body)
+    suspend fun fetch(url: String, hwid: String): Fetched = withContext(Dispatchers.IO) {
+        val token = url.trimEnd('/').substringAfterLast('/').substringBefore('?')
+        val candidates = linkedSetOf(url)
+        if (token.isNotBlank()) {
+            candidates += "${Config.SUB_HOST}/sub/$token"
+            candidates += "${Config.API_HOST}/sub/$token"
+        }
+        var servers = emptyList<Server>()
+        var title = ""
+        var userInfo = ""
+        var accountBody = ""
+        var last = "В подписке нет серверов"
+        for (candidate in candidates) {
+            val result = runCatching { http(candidate, Config.USER_AGENT, hwid) }
+            val body = result.getOrElse {
+                last = it.message ?: last
+                null
+            } ?: continue
+            if (title.isBlank()) title = body.title
+            if (userInfo.isBlank()) userInfo = body.userInfo
+            if (body.body.trim().startsWith("{") || body.body.trim().startsWith("[")) accountBody = body.body
+            val parsed = parseAny(body.body)
+            if (parsed.isNotEmpty() && servers.isEmpty()) {
+                servers = parsed
+                title = body.title
+                userInfo = body.userInfo
+            }
+        }
+        if (servers.isEmpty()) error(last)
+        servers = repairReality(servers, accountBody.ifBlank { servers.joinToString("\n") { it.link } })
         if (servers.any { XrayConfig.needsRealityRepair(it.link) }) {
-            // Тот же хост, другой клиент: у v2ray-ссылки иногда pbk=заглушка, а в clash/sing-box ключ настоящий.
             for (ua in listOf("mihomo/1.19.0", "singbox")) {
-                val alt = runCatching { http(url, ua).body }.getOrNull() ?: continue
+                val alt = candidates.firstNotNullOfOrNull { u -> runCatching { http(u, ua, hwid).body }.getOrNull() } ?: continue
                 servers = repairReality(servers, alt)
                 if (servers.none { XrayConfig.needsRealityRepair(it.link) }) break
             }
         }
-        Fetched(servers, first.title, first.userInfo)
+        Fetched(servers, title, userInfo, readAccount(accountBody, title, userInfo, token))
     }
 
     private fun repairReality(servers: List<Server>, body: String): List<Server> {
@@ -260,19 +323,82 @@ object SubscriptionRepo {
 
     private data class HttpBody(val body: String, val title: String, val userInfo: String)
 
-    private fun http(url: String, ua: String): HttpBody {
+    private fun http(url: String, ua: String, hwid: String): HttpBody {
         val c = URL(url).openConnection() as HttpURLConnection
         c.instanceFollowRedirects = true
         c.connectTimeout = 10_000
         c.readTimeout = 15_000
         c.setRequestProperty("User-Agent", ua)
+        c.setRequestProperty("x-hwid", hwid)
+        c.setRequestProperty("x-device-os", "Android")
+        c.setRequestProperty("x-ver-os", android.os.Build.VERSION.RELEASE ?: "")
+        c.setRequestProperty("x-device-model", android.os.Build.MODEL ?: "Android")
         try {
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")
             val body = c.inputStream.bufferedReader().use { it.readText() }.trim()
-            var title = c.getHeaderField("profile-title") ?: URL(url).host
+            var title = c.getHeaderField("profile-title") ?: ""
             if (title.startsWith("base64:")) title = String(Base64.decode(title.removePrefix("base64:"), Base64.DEFAULT))
             return HttpBody(body, title, c.getHeaderField("subscription-userinfo") ?: "")
         } finally { c.disconnect() }
+    }
+
+    private fun parseAny(body: String): List<Server> {
+        val t = body.trim()
+        if (t.startsWith("{")) {
+            val o = runCatching { org.json.JSONObject(t) }.getOrNull()
+            val links = o?.optJSONArray("links") ?: o?.optJSONObject("response")?.optJSONArray("links")
+            if (links != null) return (0 until links.length()).mapNotNull { parseLink(links.optString(it)) }
+        }
+        if (t.startsWith("[")) {
+            val a = runCatching { org.json.JSONArray(t) }.getOrNull()
+            if (a != null && a.length() > 0 && a.opt(0) is String) {
+                return (0 until a.length()).mapNotNull { parseLink(a.optString(it)) }
+            }
+        }
+        return parse(t)
+    }
+
+    private fun pick(o: org.json.JSONObject?, keys: List<String>): String {
+        if (o == null) return ""
+        for (k in keys) {
+            if (!o.has(k) || o.isNull(k)) continue
+            val v = o.get(k)
+            if (v is org.json.JSONObject || v is org.json.JSONArray) continue
+            val s = v.toString().trim()
+            if (s.isNotEmpty() && s != "null") return s
+        }
+        return ""
+    }
+
+    private fun readAccount(body: String, title: String, userInfo: String, token: String): Account {
+        val root = body.trim().let { if (it.startsWith("{")) runCatching { org.json.JSONObject(it) }.getOrNull() else null }
+        val user = root?.optJSONObject("user") ?: root?.optJSONObject("response")?.optJSONObject("user") ?: root
+        val userId = pick(user, listOf("userId", "user_id", "telegramId", "telegram_id", "tgId", "id")).ifBlank { token }
+        val login = pick(user, listOf("login", "username", "name")).ifBlank {
+            title.takeIf { it.isNotBlank() && !it.contains("://") && !it.contains('.') } ?: ""
+        }
+        val days = daysLeft(userInfo)
+        val tariff = pick(user, listOf("tariff", "plan", "planName", "rank", "squad")).ifBlank {
+            when {
+                days != null -> "Активна · $days дн."
+                title.isNotBlank() -> title
+                else -> ""
+            }
+        }
+        var balance = pick(user, listOf("balance", "balanceRub", "rub", "money"))
+        if (balance.isNotBlank() && balance.all { it.isDigit() || it == '.' || it == ',' || it == '-' }) balance = "$balance ₽"
+        val password = pick(user, listOf("password", "pass")).takeIf { it.length in 1..48 } ?: ""
+        val arr = user?.optJSONArray("devices") ?: user?.optJSONArray("hwidDevices") ?: root?.optJSONArray("devices")
+        val devices = buildList {
+            if (arr != null) for (i in 0 until arr.length()) {
+                val d = arr.optJSONObject(i) ?: continue
+                val name = pick(d, listOf("deviceModel", "model", "name", "platform")).ifBlank { "Устройство" }
+                val detail = listOf(pick(d, listOf("platform", "os")), pick(d, listOf("osVersion", "lastSeen")))
+                    .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "панель" }
+                add(DeviceRow(name, detail))
+            }
+        }
+        return Account(userId, login, tariff, balance, password, devices)
     }
 
     fun parse(body: String): List<Server> {

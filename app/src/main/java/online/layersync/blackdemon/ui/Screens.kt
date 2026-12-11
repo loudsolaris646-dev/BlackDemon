@@ -31,7 +31,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +47,6 @@ import online.layersync.blackdemon.MainViewModel
 import online.layersync.blackdemon.R
 import online.layersync.blackdemon.data.Config
 import online.layersync.blackdemon.data.CountryGroup
-import online.layersync.blackdemon.data.PLANS
 import online.layersync.blackdemon.data.Server
 import online.layersync.blackdemon.data.daysLeft
 import online.layersync.blackdemon.data.formatBytes
@@ -88,9 +89,9 @@ fun BlackDemonApp(vm: MainViewModel, onToggle: () -> Unit, onBot: () -> Unit) {
                         openApps = { overTo(Overlay.BYPASS) }, openSettings = { overTo(Overlay.SETTINGS) },
                         openNews = { tabTo(Tab.NEWS) })
                     Tab.KEYS -> KeysScreen(vm)
-                    Tab.SUPPORT -> SupportScreen(open, onBot)
-                    Tab.NEWS -> NewsScreen(vm, onBot)
-                    Tab.CABINET -> CabinetScreen(vm, open, onBot)
+                    Tab.SUPPORT -> SupportScreen { open(Config.SUPPORT_URL) }
+                    Tab.NEWS -> NewsScreen { open(Config.NEWS_URL) }
+                    Tab.CABINET -> CabinetScreen(vm)
                 }
             }
             if (overlay == Overlay.NONE) BottomMenu(tab, Modifier.align(Alignment.BottomCenter), ::tabTo)
@@ -253,27 +254,28 @@ private fun PowerRing(status: Status, onClick: () -> Unit) {
     val spin by rememberInfiniteTransition(label = "spin").animateFloat(
         0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "spin")
     val scale = press * if (on) pulse else 1f
-    Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(176.dp), Alignment.Center) {
-        Box(Modifier.size(158.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+    Box(Modifier.padding(top = 2.dp).fillMaxWidth().height(188.dp), Alignment.Center) {
+        Canvas(Modifier.size(176.dp)) {
+            drawCircle(BD.ember.copy(alpha = if (on || connecting) 0.10f * breathe else 0.04f), radius = size.minDimension * 0.5f)
+        }
+        Box(Modifier.size(150.dp).graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = pressSource, indication = null,
                 onClickLabel = if (on || connecting) "Отключить" else "Подключить", role = Role.Button, onClick = onClick),
             Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round)
-                if (on || connecting) {
-                    drawCircle(BD.ember.copy(alpha = 0.18f * breathe), radius = size.minDimension * 0.58f)
-                }
-                drawArc(Color.White.copy(alpha = .08f), 0f, 360f, false, style = stroke)
+                val stroke = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(Color(0xFF121214), radius = size.minDimension * 0.36f)
+                drawArc(Color.White.copy(alpha = .07f), 0f, 360f, false, style = stroke)
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(BD.emberHot, BD.ember, BD.emberDeep.copy(alpha = .05f), Color.Transparent, BD.emberHot)),
+                    brush = Brush.sweepGradient(listOf(BD.emberHot, BD.ember, Color.Transparent, BD.emberDeep.copy(alpha = .2f), BD.emberHot)),
                     startAngle = if (connecting) spin else -100f,
-                    sweepAngle = if (connecting) 100f else if (on) 330f else 250f,
+                    sweepAngle = if (connecting) 110f else if (on) 340f else 248f,
                     useCenter = false,
                     style = stroke,
                 )
             }
             Icon(painterResource(R.drawable.ic_power), if (on || connecting) "Отключить" else "Подключить",
-                Modifier.size(32.dp).graphicsLayer { if (connecting) rotationZ = spin * 0.15f }, tint = Color.White)
+                Modifier.size(30.dp).graphicsLayer { if (connecting) rotationZ = spin * 0.12f }, tint = Color.White)
         }
     }
 }
@@ -410,151 +412,163 @@ private fun KeysScreen(vm: MainViewModel) {
     val sub by vm.subUrl.collectAsState()
     val busy by vm.busy.collectAsState()
     val msg by vm.message.collectAsState()
+    val account by vm.account.collectAsState()
     var text by remember(sub) { mutableStateOf("") }
+    val phone = remember { android.os.Build.MODEL ?: "Это устройство" }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
         Text("Ключи", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
-        Text("Только с сайта подписки sub.layersync.online", color = BD.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ vm.refresh() }, Modifier.weight(1f).height(44.dp), enabled = sub.isNotBlank() && !busy,
+                shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = BD.ember, contentColor = Color.White)) {
+                Text(if (busy) "Обновляю…" else "Обновить", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Box(Modifier.weight(1f).height(44.dp).tile(RoundedCornerShape(14.dp))
+                .clickable(enabled = sub.isNotBlank(), role = Role.Button) { vm.clear() }, Alignment.Center) {
+                Text("Удалить", color = BD.ember, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+        }
+        Text("Ваши устройства", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+        DeviceLine(phone, "Это устройство · Android")
+        account.devices.forEach { DeviceLine(it.title, it.detail) }
+        if (account.devices.isEmpty()) Text("Остальные появятся, когда зайдут с панели.", color = BD.muted, fontSize = 12.sp)
+        Text("Ключи подписки", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
         servers.forEachIndexed { i, s ->
             val place = placeOf(s.name)
             val on = i == sel
-            Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().tile(RoundedCornerShape(18.dp))
-                .clickable(role = Role.Button) { vm.select(i, byUser = true) }.padding(14.dp),
+            Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().tile(RoundedCornerShape(16.dp))
+                .clickable(role = Role.Button) { vm.select(i, byUser = true) }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(place.flag, fontSize = 22.sp)
+                Text(place.flag, fontSize = 20.sp)
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(s.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(transportOf(s.link), color = BD.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(transportOf(s.link), color = BD.muted, fontSize = 12.sp, maxLines = 1)
                 }
                 if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(BD.ember))
                 Text(pings[i]?.let { "  $it" } ?: "", color = pingColor(pings[i]), fontSize = 13.sp)
             }
         }
-        if (servers.isEmpty()) Text("Ключей нет. Вставь токен с сайта подписки.", color = BD.muted, fontSize = 14.sp)
+        if (servers.isEmpty()) Text("Ключей нет. Вставь токен с сайта подписки.", color = BD.muted, fontSize = 13.sp)
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
-            placeholder = { Text("Токен или ссылка sub.layersync.online", color = BD.muted, fontSize = 13.sp) },
+            placeholder = { Text("Токен sub.layersync.online", color = BD.muted, fontSize = 13.sp) },
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = BD.ember, unfocusedBorderColor = Color.White.copy(alpha = .12f),
                 focusedTextColor = BD.text, unfocusedTextColor = BD.text, cursorColor = BD.ember))
-        Button({ vm.addSubscription(text) }, Modifier.padding(top = 10.dp).fillMaxWidth().height(48.dp), enabled = !busy,
-            shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = BD.ember, contentColor = Color.White)) {
-            Text(if (busy) "Загрузка…" else "Добавить ключ", fontWeight = FontWeight.Bold)
+        Button({ vm.addSubscription(text) }, Modifier.padding(top = 10.dp).fillMaxWidth().height(46.dp), enabled = !busy,
+            shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .1f), contentColor = Color.White)) {
+            Text(if (busy) "Загрузка…" else "Добавить ключ", fontWeight = FontWeight.SemiBold)
         }
         if (msg.isNotBlank()) Text(msg, color = BD.emberSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
 @Composable
-private fun SupportScreen(open: (String) -> Unit, onBot: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 88.dp)) {
-        Text("Поддержка", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
-        Text("Оплата, продление и помощь — в боте. Панель — на сайте.", color = BD.soft, fontSize = 14.sp,
-            modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
-        LinkCard("Telegram-бот", "@BlackDemonkvn_bot", onBot)
-        LinkCard("Панель", "layersync.online", { open(Config.SHOP_URL) })
-        LinkCard("Сайт подписки", "sub.layersync.online", { open(Config.SUB_HOST) })
+private fun DeviceLine(title: String, detail: String) {
+    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().tile(RoundedCornerShape(16.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(BD.good))
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(detail, color = BD.muted, fontSize = 12.sp, maxLines = 1)
+        }
     }
 }
 
 @Composable
-private fun NewsScreen(vm: MainViewModel, onBot: () -> Unit) {
-    val info by vm.userInfo.collectAsState()
-    val subAt by vm.subAt.collectAsState()
-    val provider by vm.provider.collectAsState()
-    val days = daysLeft(info)
+private fun SupportScreen(open: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Поддержка", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+        Text("Вопросы и продление — в сообществе Telegram.", color = BD.soft, fontSize = 14.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp))
+        Column(Modifier.fillMaxWidth().tile(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = open).padding(18.dp)) {
+            Text("Сообщество", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Открыть чат поддержки", color = BD.emberSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun NewsScreen(open: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 88.dp)) {
         Text("Новости", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
-        Text("События кабинета. Анонсы — в боте, отдельных лент нет.", color = BD.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-        NewsCard("Подписка", when {
-            days != null -> "${provider.ifBlank { "BlackDemon" }} · ещё $days дн."
-            else -> "Срок появится после синхронизации с панелью"
-        })
-        NewsCard("Обновление ключей", subAge(subAt))
-        NewsCard("Обход сайтов РФ", "Яндекс, VK, Mail, Avito и .ru идут с телефона, не с узла")
-        Button(onBot, Modifier.padding(top = 8.dp).fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .1f), contentColor = Color.White)) {
-            Text("Открыть бота", fontWeight = FontWeight.SemiBold)
+        Text("Лента сообщества, топик 1.", color = BD.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+        Column(Modifier.fillMaxWidth().tile(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = open).padding(18.dp)) {
+            Text("Сообщество", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Открыть топик новостей", color = BD.emberSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
 
 @Composable
-private fun NewsCard(title: String, body: String) {
-    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().tile().padding(14.dp)) {
-        Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text(body, color = BD.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-    }
-}
-
-@Composable
-private fun CabinetScreen(vm: MainViewModel, open: (String) -> Unit, onBot: () -> Unit) {
+private fun CabinetScreen(vm: MainViewModel) {
     val sub by vm.subUrl.collectAsState()
     val subAt by vm.subAt.collectAsState()
-    val busy by vm.busy.collectAsState()
-    val msg by vm.message.collectAsState()
     val info by vm.userInfo.collectAsState()
-    val provider by vm.provider.collectAsState()
+    val account by vm.account.collectAsState()
+    val clip = LocalClipboardManager.current
     val days = daysLeft(info)
     val traffic = trafficOf(info)
+    val token = sub.trimEnd('/').substringAfterLast('/').substringBefore('?')
+    val userId = account.userId.ifBlank { token }
+    val login = account.login.ifBlank { "—" }
+    val tariff = account.tariff.ifBlank { if (days != null) "Активна · $days дн." else "—" }
+    val balance = account.balance.ifBlank { "—" }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
         Text("Кабинет", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp))
-        Row(Modifier.padding(top = 14.dp).fillMaxWidth().tile().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_demon), null, Modifier.size(44.dp), tint = BD.ember)
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(provider.ifBlank { "BlackDemon" }, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text(when {
-                    days != null -> "С панелью синхронизировано · ещё $days дн."
-                    sub.isBlank() -> "Подписка не привязана"
-                    else -> "Срок панель не прислала"
-                }, color = BD.emberSoft, fontSize = 13.sp)
+        Row(Modifier.padding(top = 14.dp).fillMaxWidth().tile(RoundedCornerShape(22.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_demon), null, Modifier.size(40.dp), tint = BD.ember)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(login.takeIf { it != "—" } ?: "BlackDemon", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(if (sub.isBlank()) "Подписка не привязана" else subAge(subAt), color = BD.muted, fontSize = 12.sp)
             }
         }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("Баланс", balance, Modifier.weight(1f))
+            StatTile("Тариф", tariff, Modifier.weight(1f))
+        }
+        Text("Данные для входа", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+        CopyRow("Логин", login) { clip.setText(AnnotatedString(login)) }
+        CopyRow("User ID", userId.ifBlank { "—" }) { if (userId.isNotBlank()) clip.setText(AnnotatedString(userId)) }
+        if (account.password.isNotBlank()) CopyRow("Пароль", account.password) { clip.setText(AnnotatedString(account.password)) }
         if (traffic != null) {
             val used = traffic[0] + traffic[1]
             val total = traffic[2]
-            Column(Modifier.padding(top = 10.dp).fillMaxWidth().tile().padding(16.dp)) {
-                Text("Трафик с панели", color = BD.muted, fontSize = 12.sp)
+            Column(Modifier.padding(top = 8.dp).fillMaxWidth().tile().padding(14.dp)) {
+                Text("Трафик", color = BD.muted, fontSize = 12.sp)
                 Text(if (total > 0) "${formatBytes(used)} из ${formatBytes(total)}" else formatBytes(used),
                     color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
                 if (total > 0) LinearProgressIndicator(
                     { (used.toFloat() / total).coerceIn(0f, 1f) },
-                    Modifier.padding(top = 10.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
+                    Modifier.padding(top = 10.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(6.dp)),
                     color = BD.ember, trackColor = Color.White.copy(alpha = .08f))
             }
         }
-        Button({ vm.refresh() }, Modifier.padding(top = 12.dp).fillMaxWidth().height(50.dp), enabled = sub.isNotBlank() && !busy,
-            shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = BD.ember, contentColor = Color.White)) {
-            Text(if (busy) "Синхронизация…" else "Синхронизировать с панелью", fontWeight = FontWeight.Bold)
-        }
-        Text(subAge(subAt), color = BD.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
-        LinkCard("Бот · оплата и кабинет", "@BlackDemonkvn_bot", onBot)
-        LinkCard("Панель", "layersync.online", { open(Config.SHOP_URL) })
-        LinkCard("Сайт подписки", "sub.layersync.online", { open(Config.SUB_HOST) })
-        Text("Ранг берётся в боте, затем синхронизация подтянет срок с панели.", color = BD.muted, fontSize = 12.sp,
-            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
-        PLANS.forEach { p ->
-            Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().tile().padding(14.dp)) {
-                Text(p.name, color = if (p.gold) BD.gold else Color.White, fontWeight = FontWeight.Bold)
-                Text(p.terms, color = BD.muted, fontSize = 13.sp)
-            }
-        }
-        if (msg.isNotBlank()) Text(msg, color = BD.emberSoft, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
-        Text("Удалить подписку", color = BD.ember, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clickable(role = Role.Button) { vm.clear() }.padding(vertical = 10.dp))
     }
 }
 
 @Composable
-private fun LinkCard(title: String, sub: String, onClick: () -> Unit) {
-    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().tile(RoundedCornerShape(18.dp))
-        .clickable(role = Role.Button, onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(sub, color = BD.muted, fontSize = 12.sp)
-        }
-        Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp), tint = BD.muted)
+private fun StatTile(label: String, value: String, modifier: Modifier) {
+    Column(modifier.tile(RoundedCornerShape(18.dp)).padding(14.dp)) {
+        Text(label, color = BD.muted, fontSize = 12.sp)
+        Text(value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
+@Composable
+private fun CopyRow(label: String, value: String, copy: () -> Unit) {
+    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().tile(RoundedCornerShape(16.dp))
+        .clickable(role = Role.Button, onClick = copy).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = BD.muted, fontSize = 11.sp)
+            Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("копировать", color = BD.emberSoft, fontSize = 11.sp)
+    }
+}
 private fun subAge(at: Long): String {
     if (at <= 0L) return "Подписка обновится при открытии"
     val min = ((System.currentTimeMillis() - at) / 60_000L).toInt().coerceAtLeast(0)
@@ -563,7 +577,7 @@ private fun subAge(at: Long): String {
         min < 60 -> "$min мин назад"
         else -> "${min / 60} ч назад"
     }
-    return "Синхронизация с панелью · $whenText"
+    return "Обновлено · $whenText"
 }
 
 /* ───────────── настройки и приложения ───────────── */

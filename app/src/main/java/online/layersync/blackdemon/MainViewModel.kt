@@ -2,6 +2,7 @@ package online.layersync.blackdemon
 
 import android.app.Application
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -28,6 +29,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val manual = MutableStateFlow(store.manual)
     val provider = MutableStateFlow(store.provider)
     val userInfo = MutableStateFlow(store.userInfo)
+    val account = MutableStateFlow(decodeAccount(store.account))
     val subUrl = MutableStateFlow(store.subUrl)
     val subAt = MutableStateFlow(store.subAt)
     val latency = MutableStateFlow<Int?>(null)
@@ -59,7 +61,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshIfStale() {
         if (subUrl.value.isBlank() || busy.value) return
         val at = subAt.value
-        if (at != 0L && System.currentTimeMillis() - at < 30 * 60_000L) return
+        if (at != 0L && System.currentTimeMillis() - at < 2 * 60_000L) return
         refresh(silent = at != 0L && servers.value.isNotEmpty())
     }
 
@@ -79,11 +81,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (silent && busy.value) return
         if (!silent) { busy.value = true; message.value = "" }
         try {
-            val r = SubscriptionRepo.fetch(url)
+            val r = SubscriptionRepo.fetch(url, hwid())
             val prev = servers.value.getOrNull(selected.value)?.link
             servers.value = r.servers; store.links = r.servers.map { it.link }
             provider.value = r.title; store.provider = r.title
             userInfo.value = r.userInfo; store.userInfo = r.userInfo
+            account.value = r.account; store.account = r.account.encode()
             val now = System.currentTimeMillis()
             subAt.value = now; store.subAt = now
             if (reset) { manual.value = false; store.manual = false }
@@ -173,7 +176,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clear() {
         store.clear(); servers.value = emptyList(); provider.value = ""; userInfo.value = ""
-        subUrl.value = ""; subAt.value = 0L; latency.value = null; pings.value = emptyMap()
+        account.value = Account(); subUrl.value = ""; subAt.value = 0L; latency.value = null; pings.value = emptyMap()
         manual.value = false; message.value = "Подписка удалена"
+    }
+
+    private fun hwid(): String {
+        val id = Settings.Secure.getString(getApplication<Application>().contentResolver, Settings.Secure.ANDROID_ID) ?: "blackdemon"
+        val clean = id.filter { it.isLetterOrDigit() }
+        return ("BD$clean").take(32).padEnd(12, 'X')
     }
 }
