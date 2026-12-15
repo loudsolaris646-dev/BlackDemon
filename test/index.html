@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlackDemon — прототип</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="brand">BlackDemon</div>
+      <div class="tag">SHADOW NETWORK</div>
+    </div>
+    <div class="badge" id="badge">Не защищено</div>
+  </header>
+
+  <main class="stage">
+    <section class="phone">
+      <div class="statusbar"><span>9:41</span><span>5G ▰</span></div>
+
+      <div class="connect-wrap">
+        <button class="connect" id="connect" aria-label="Подключить VPN">
+          <span class="ring r1"></span>
+          <span class="ring r2"></span>
+          <span class="ring r3"></span>
+          <span class="core">D</span>
+        </button>
+      </div>
+
+      <h1 id="stateTitle">Не защищено</h1>
+      <p id="stateSub">Нажмите, чтобы подключиться</p>
+
+      <div class="stats">
+        <div class="card"><span>Скорость</span><strong id="speed">—</strong><small>Мбит/с</small></div>
+        <div class="card"><span>Пинг</span><strong id="ping">—</strong><small>мс</small></div>
+      </div>
+
+      <div class="server">
+        <div><span>Локация</span><b id="server">Автовыбор</b></div>
+        <i>›</i>
+      </div>
+
+      <button class="cta" id="cta">ПОДКЛЮЧИТЬСЯ</button>
+
+      <nav class="nav">
+        <span class="active">Главная</span><span>Серверы</span><span>Настройки</span>
+      </nav>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
