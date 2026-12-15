@@ -29,7 +29,6 @@ object XrayConfig {
         }
         rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:private")).put("outboundTag", "direct"))
         if (ruDirect) {
-            // С телефона, не с польской ноды: иначе провайдер режет DNS и сайты .ru.
             rules.put(JSONObject().put("type", "field").put("domain", ruDomains()).put("outboundTag", "direct"))
             rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:ru")).put("outboundTag", "direct"))
         }
@@ -71,6 +70,8 @@ object XrayConfig {
     /** Домены, которые резолвятся и открываются с телефона, а не через узел. */
     private fun ruDomains(): JSONArray = JSONArray()
         .put("geosite:category-ru")
+        .put("geosite:category-gov-ru")
+        .put("geosite:category-media-ru")
         .put("regexp:\\.ru$")
         .put("regexp:\\.su$")
         .put("regexp:\\.xn--p1ai$")
@@ -78,17 +79,91 @@ object XrayConfig {
         .put("domain:yandex.net")
         .put("domain:yandex.com")
         .put("domain:ya.ru")
+        .put("domain:yastatic.net")
         .put("domain:vk.com")
         .put("domain:vk.ru")
         .put("domain:vk.me")
+        .put("domain:vkvideo.ru")
         .put("domain:userapi.com")
+        .put("domain:vk-cdn.net")
+        .put("domain:ok.ru")
         .put("domain:mail.ru")
+        .put("domain:ozon.ru")
+        .put("domain:ozon.com")
+        .put("domain:wildberries.ru")
+        .put("domain:wb.ru")
+        .put("domain:megamarket.ru")
+        .put("domain:market.yandex.ru")
         .put("domain:avito.ru")
         .put("domain:avito.st")
         .put("domain:gosuslugi.ru")
         .put("domain:gu-st.ru")
+        .put("domain:nalog.gov.ru")
+        .put("domain:nalog.ru")
+        .put("domain:mos.ru")
+        .put("domain:mosreg.ru")
+        .put("domain:gibdd.ru")
+        .put("domain:sudrf.ru")
+        .put("domain:cbr.ru")
+        .put("domain:sber.ru")
+        .put("domain:sberbank.ru")
+        .put("domain:sberbank.com")
+        .put("domain:tbank.ru")
+        .put("domain:tinkoff.ru")
+        .put("domain:alfabank.ru")
+        .put("domain:vtb.ru")
+        .put("domain:gazprombank.ru")
+        .put("domain:psbank.ru")
+        .put("domain:mts.ru")
+        .put("domain:megafon.ru")
+        .put("domain:beeline.ru")
+        .put("domain:tele2.ru")
+        .put("domain:t2.ru")
+        .put("domain:yota.ru")
+        .put("domain:rt.ru")
+        .put("domain:domru.ru")
+        .put("domain:kinopoisk.ru")
+        .put("domain:hd.kinopoisk.ru")
+        .put("domain:rutube.ru")
+        .put("domain:dzen.ru")
+        .put("domain:ivi.ru")
+        .put("domain:okko.tv")
+        .put("domain:more.tv")
+        .put("domain:wink.ru")
+        .put("domain:smotrim.ru")
+        .put("domain:kion.ru")
+        .put("domain:2gis.ru")
+        .put("domain:2gis.com")
+        .put("domain:hh.ru")
+        .put("domain:rabota.ru")
+        .put("domain:superjob.ru")
+        .put("domain:cian.ru")
+        .put("domain:domclick.ru")
+        .put("domain:auto.ru")
+        .put("domain:rzd.ru")
+        .put("domain:aeroflot.ru")
+        .put("domain:s7.ru")
+        .put("domain:utair.ru")
+        .put("domain:pobeda.aero")
+        .put("domain:pochta.ru")
+        .put("domain:cdek.ru")
+        .put("domain:boxberry.ru")
+        .put("domain:dpd.ru")
+        .put("domain:dns-shop.ru")
+        .put("domain:mvideo.ru")
+        .put("domain:citilink.ru")
+        .put("domain:detmir.ru")
+        .put("domain:lenta.com")
+        .put("domain:magnit.ru")
+        .put("domain:perekrestok.ru")
+        .put("domain:samokat.ru")
+        .put("domain:kuper.ru")
+        .put("domain:gismeteo.ru")
+        .put("domain:rbc.ru")
+        .put("domain:lenta.ru")
+        .put("domain:kommersant.ru")
+        .put("domain:vedomosti.ru")
 
-    /** До поднятия VPN подставляет IPv4 сервера, чтобы туннель не резолвил сам себя. */
     fun pinServer(link: String): String {
         if (link.startsWith("vmess://")) return link
         val host = try { Uri.parse(link).host } catch (_: Exception) { null } ?: return link
@@ -113,7 +188,6 @@ object XrayConfig {
         return p.size == 4 && p.all { (it.toIntOrNull() ?: -1) in 0..255 }
     }
 
-    /** В ссылке Reality нет ключа на 32 байта (часто панель пишет pbk=MISSING_KEY). */
     fun needsRealityRepair(link: String): Boolean {
         if (!(link.startsWith("vless://") || link.startsWith("trojan://"))) return false
         val q = query(link)
@@ -122,7 +196,6 @@ object XrayConfig {
         return reality && realityKey(q) == null
     }
 
-    /** Подставляет публичный ключ в параметр pbk, не трогая остальные. */
     fun withRealityKey(link: String, keyRaw: String): String {
         val key = normalizeKey(keyRaw) ?: return link
         val hash = link.indexOf('#')
@@ -145,7 +218,6 @@ object XrayConfig {
         return head + parts.joinToString("&") + frag
     }
 
-    /** Ищет публичные ключи Reality в теле подписки (vless, clash, sing-box, xray json). */
     fun harvestKeys(body: String): List<Harvested> {
         val texts = LinkedHashSet<String>()
         texts.add(body)
@@ -259,7 +331,6 @@ object XrayConfig {
         return stream
     }
 
-    /** Ручной разбор query: Android Uri превращает «+» в пробел и портит ключ. */
     private fun query(link: String): List<Pair<String, String>> {
         val bare = link.substringBefore('#')
         val qAt = bare.indexOf('?')
@@ -290,7 +361,6 @@ object XrayConfig {
         return String(bytes.toByteArray(), Charsets.UTF_8)
     }
 
-    /** Первый параметр, который декодируется в 32 байта. Заглушки пропускаются. */
     private fun realityKey(q: List<Pair<String, String>>): String? {
         val names = listOf("pbk", "publickey", "password", "pubkey")
         val ordered = names.flatMap { name -> q.filter { it.first.equals(name, true) }.map { it.second } } +
@@ -298,7 +368,6 @@ object XrayConfig {
         return ordered.firstNotNullOfOrNull { normalizeKey(it) }
     }
 
-    /** Публичный ключ Reality — 32 байта; mldsa65Verify — 1952. В конфиг пишем base64url без «=». */
     fun normalizeKey(raw: String?, size: Int = 32): String? {
         if (raw.isNullOrBlank()) return null
         var s = raw.trim().trim('"').trim('\'')
