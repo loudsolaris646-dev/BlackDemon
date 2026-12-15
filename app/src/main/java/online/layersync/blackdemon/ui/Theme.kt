@@ -22,25 +22,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import online.layersync.blackdemon.R
 
-/** Чёрное стекло BlackDemon: холодный блик сверху, один огненный акцент. */
+/** BlackDemon: обсидиановое стекло и раскалённый crimson-акцент. */
 object BD {
-    val bg = Color(0xFF000000)
-    val glowCool = Color(0xFF1A1420)
-    val glowWarm = Color(0xFF3A120C)
-    val glowMid = Color(0xFF100C10)
-    val ember = Color(0xFFFF3B1E)
-    val emberHot = Color(0xFFFF7A4D)
-    val emberDeep = Color(0xFF9E1A0A)
-    val emberSoft = Color(0xFFFFB39F)
-    val text = Color(0xFFF6F4F1)
-    val soft = Color(0xFFC4BDB6)
-    val muted = Color(0xFF8E8882)
-    val good = Color(0xFF3DDC84)
-    val gold = Color(0xFFE9C46A)
-    val glass = Color.White.copy(alpha = 0.07f)
-    val glassStroke = Color.White.copy(alpha = 0.22f)
-    val divider = Color.White.copy(alpha = 0.10f)
-    val card = Color(0xFF141416)
+    val bg = Color(0xFF060305)
+    val glowCool = Color(0xFF1B0710)
+    val glowWarm = Color(0xFF4A0B12)
+    val glowMid = Color(0xFF0D0508)
+    val ember = Color(0xFFE5173F)
+    val emberHot = Color(0xFFFF5A5F)
+    val emberDeep = Color(0xFF7A0A20)
+    val emberSoft = Color(0xFFFFB3BC)
+    val text = Color(0xFFFFF7F4)
+    val soft = Color(0xFFD8C8CA)
+    val muted = Color(0xFF937E82)
+    val good = Color(0xFF4ADE80)
+    val gold = Color(0xFFF4C25A)
+    val glass = Color.White.copy(alpha = 0.06f)
+    val glassStroke = Color.White.copy(alpha = 0.18f)
+    val divider = Color.White.copy(alpha = 0.09f)
+    val card = Color(0xFF12080C)
 }
 
 /** Один шрифт на всё приложение: Manrope, кириллица и латиница. */
@@ -61,27 +61,27 @@ fun Modifier.glass(
 ): Modifier {
     val rim = if (stroke == Color.White) {
         Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.45f),
-            0.45f to Color.White.copy(alpha = 0.08f),
-            1f to Color.White.copy(alpha = 0.22f),
+            0f to Color.White.copy(alpha = 0.40f),
+            0.45f to Color.White.copy(alpha = 0.07f),
+            1f to BD.ember.copy(alpha = 0.18f),
         )
     } else {
-        Brush.verticalGradient(listOf(stroke.copy(alpha = 0.95f), stroke.copy(alpha = 0.28f)))
+        Brush.verticalGradient(listOf(stroke.copy(alpha = 0.95f), stroke.copy(alpha = 0.24f)))
     }
     return this.clip(shape)
         .background(
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.16f),
+                0f to Color.White.copy(alpha = 0.13f),
                 0.22f to fill,
-                1f to Color.White.copy(alpha = 0.03f),
+                1f to BD.emberDeep.copy(alpha = 0.10f),
             )
         )
         .border(1.dp, rim, shape)
 }
 
-/** Плотная тёмная карточка главного экрана. */
+/** Плотная обсидиановая карточка с тонкой ember-кромкой. */
 fun Modifier.tile(shape: Shape = RoundedCornerShape(22.dp)): Modifier =
-    this.clip(shape).background(BD.card).border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+    this.clip(shape).background(BD.card).border(1.dp, BD.ember.copy(alpha = 0.14f), shape)
 
 @Composable
 fun BlackDemonTheme(content: @Composable () -> Unit) {
