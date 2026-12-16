@@ -1,0 +1,4 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_splash_static">
+    <target android:name="splash_mark" android:animation="@animator/splash_logo" />
+</animated-vector>
