@@ -1,2 +1,6 @@
-
 app/libs/
+build/
+.gradle/
+.kotlin/
+local.properties
+*.jks

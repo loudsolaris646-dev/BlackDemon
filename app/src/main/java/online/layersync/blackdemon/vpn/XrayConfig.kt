@@ -4,8 +4,6 @@ import android.net.Uri
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.Inet4Address
-import java.net.InetAddress
 
 /** Превращает ссылку подписки в конфиг Xray с TUN-входом. */
 object XrayConfig {
@@ -15,50 +13,37 @@ object XrayConfig {
         "your_public_key", "public_key", "publickey", "password",
     )
 
-    fun build(link: String, mtu: Int = 1280, blockQuic: Boolean = true, ruDirect: Boolean = false): String {
-        val ready = pinServer(link)
-        val proxy = when {
-            ready.startsWith("vmess://") -> vmess(ready)
-            ready.startsWith("ss://") -> shadowsocks(ready)
-            else -> vlessOrTrojan(ready)
-        }
+    /**
+     * @param ip адрес сервера, если он уже известен (ядро не ходит за ним в DNS через ещё не поднятый туннель)
+     * @param cellular мобильная сеть: меньший MTU, частые keepalive и более быстрая смена соединений
+     */
+    fun build(link: String, ip: String?, cellular: Boolean, ruDirect: Boolean, packetUp: Boolean = false): String {
+        val proxy = vlessOrTrojan(link, ip, cellular, packetUp)
         val rules = JSONArray()
-            .put(JSONObject().put("type", "field").put("inboundTag", JSONArray().put("tun")).put("port", 53).put("outboundTag", "dns-out"))
-        serverIp(ready)?.let { ip ->
-            rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("$ip/32")).put("outboundTag", "direct"))
-        }
-        rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:private")).put("outboundTag", "direct"))
+            .put(rule("dns-out").put("inboundTag", JSONArray().put("tun")).put("port", 53))
+        ip?.let { rules.put(rule("direct").put("ip", JSONArray().put("$it/32"))) }
+        rules.put(rule("direct").put("ip", JSONArray().put("geoip:private")))
         if (ruDirect) {
-            rules.put(JSONObject().put("type", "field").put("domain", ruDomains()).put("outboundTag", "direct"))
-            rules.put(JSONObject().put("type", "field").put("ip", JSONArray().put("geoip:ru")).put("outboundTag", "direct"))
+            rules.put(rule("direct").put("domain", ruDomains()))
+            rules.put(rule("direct").put("ip", JSONArray().put("geoip:ru")))
         }
-        if (blockQuic) {
-            rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", 443).put("outboundTag", "block"))
-        }
-        val dnsServers = JSONArray()
-        if (ruDirect) {
-            dnsServers.put(JSONObject()
-                .put("address", "77.88.8.8")
-                .put("port", 53)
-                .put("detour", "direct")
-                .put("skipFallback", true)
-                .put("domains", ruDomains()))
-        }
-        dnsServers
-            .put(JSONObject().put("address", "https://1.1.1.1/dns-query").put("detour", "proxy"))
-            .put(JSONObject().put("address", "tcp://8.8.8.8").put("port", 53).put("detour", "proxy"))
+        // QUIC в мобильной сети теряется первым: приложения сразу переходят на TCP
+        if (cellular) rules.put(rule("block").put("network", "udp").put("port", 443))
+        val dns = JSONArray()
+        if (ruDirect) dns.put(JSONObject().put("address", "77.88.8.8").put("port", 53).put("skipFallback", true).put("domains", ruDomains()))
+        dns.put("https://1.1.1.1/dns-query").put("tcp://8.8.8.8")
         return JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
-            .put("dns", JSONObject()
-                .put("queryStrategy", "UseIPv4")
-                .put("servers", dnsServers))
+            .put("dns", JSONObject().put("queryStrategy", "UseIPv4").put("servers", dns))
+            .put("policy", JSONObject().put("levels", JSONObject().put("0", JSONObject()
+                .put("handshake", 8).put("connIdle", 300).put("uplinkOnly", 2).put("downlinkOnly", 5))))
             .put("inbounds", JSONArray().put(JSONObject().put("tag", "tun").put("protocol", "tun")
-                .put("settings", JSONObject().put("name", "xray0").put("mtu", mtu))
+                .put("settings", JSONObject().put("name", "xray0").put("mtu", mtu(cellular)))
                 .put("sniffing", JSONObject().put("enabled", true).put("routeOnly", !ruDirect)
                     .put("destOverride", JSONArray().put("http").put("tls").put("quic")))))
             .put("outbounds", JSONArray().put(proxy)
                 .put(JSONObject().put("tag", "direct").put("protocol", "freedom")
-                    .put("settings", JSONObject().put("domainStrategy", "UseIPv4")))
+                    .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("domainStrategy", "UseIPv4"))))
                 .put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
                 .put(JSONObject().put("tag", "dns-out").put("protocol", "dns")))
             .put("routing", JSONObject()
@@ -66,6 +51,10 @@ object XrayConfig {
                 .put("rules", rules))
             .toString()
     }
+
+    fun mtu(cellular: Boolean) = if (cellular) 1280 else 1420
+
+    private fun rule(out: String) = JSONObject().put("type", "field").put("outboundTag", out)
 
     /** Домены, которые резолвятся и открываются с телефона, а не через узел. */
     private fun ruDomains(): JSONArray = JSONArray()
@@ -164,144 +153,39 @@ object XrayConfig {
         .put("domain:kommersant.ru")
         .put("domain:vedomosti.ru")
 
-    fun pinServer(link: String): String {
-        if (link.startsWith("vmess://")) return link
-        val host = try { Uri.parse(link).host } catch (_: Exception) { null } ?: return link
-        if (isIp(host)) return link
-        val ip = try {
-            InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }?.hostAddress
-        } catch (_: Exception) { null } ?: return link
-        val at = link.indexOf('@')
-        if (at < 0 || !link.startsWith(host, at + 1)) return link
-        val cut = at + 1 + host.length
-        return link.substring(0, at + 1) + ip + link.substring(cut)
-    }
-
-    fun serverIp(link: String): String? {
-        val host = try { Uri.parse(link).host } catch (_: Exception) { null } ?: return null
-        return if (isIp(host) && !host.contains(':')) host else null
-    }
-
-    private fun isIp(host: String): Boolean {
-        if (host.contains(':')) return true
-        val p = host.split('.')
-        return p.size == 4 && p.all { (it.toIntOrNull() ?: -1) in 0..255 }
-    }
-
-    fun needsRealityRepair(link: String): Boolean {
-        if (!(link.startsWith("vless://") || link.startsWith("trojan://"))) return false
-        val q = query(link)
-        val sec = q.firstOrNull { it.first.equals("security", true) }?.second?.lowercase()
-        val reality = sec == "reality" || q.any { it.first.equals("pbk", true) || it.first.equals("publickey", true) }
-        return reality && realityKey(q) == null
-    }
-
-    fun withRealityKey(link: String, keyRaw: String): String {
-        val key = normalizeKey(keyRaw) ?: return link
-        val hash = link.indexOf('#')
-        val base = if (hash >= 0) link.substring(0, hash) else link
-        val frag = if (hash >= 0) link.substring(hash) else ""
-        val qAt = base.indexOf('?')
-        if (qAt < 0) return "$base?pbk=$key$frag"
-        val head = base.substring(0, qAt + 1)
-        val parts = base.substring(qAt + 1).split('&').toMutableList()
-        var replaced = false
-        for (i in parts.indices) {
-            val eq = parts[i].indexOf('=')
-            val name = if (eq >= 0) parts[i].substring(0, eq) else parts[i]
-            if (name.equals("pbk", true)) {
-                parts[i] = "pbk=$key"
-                replaced = true
-            }
-        }
-        if (!replaced) parts.add("pbk=$key")
-        return head + parts.joinToString("&") + frag
-    }
-
-    fun harvestKeys(body: String): List<Harvested> {
-        val texts = LinkedHashSet<String>()
-        texts.add(body)
-        decodeText(body)?.let { texts.add(it) }
-        val re = Regex("""(?i)(?:public[-_]?key|"publicKey"|pbk)["']?\s*[:=]\s*["']?([A-Za-z0-9_\-+/=]{40,120})""")
-        val found = LinkedHashMap<String, String>()
-        for (text in texts) {
-            for (m in re.findAll(text)) {
-                val key = normalizeKey(m.groupValues[1]) ?: continue
-                val from = (m.range.first - 1500).coerceAtLeast(0)
-                val ctx = text.substring(from, m.range.first)
-                found.putIfAbsent(key, ctx)
-            }
-        }
-        return found.map { Harvested(it.key, it.value) }
-    }
-
-    data class Harvested(val key: String, val context: String)
-
-    private fun vlessOrTrojan(link: String): JSONObject {
+    private fun vlessOrTrojan(link: String, ip: String?, cellular: Boolean, packetUp: Boolean): JSONObject {
         val u = Uri.parse(link)
         val q = query(link)
         fun qv(k: String) = q.firstOrNull { it.first.equals(k, true) }?.second?.ifBlank { null }
-        val net = qv("type") ?: "tcp"
         val sec = qv("security") ?: "none"
         val port = if (u.port > 0) u.port else 443
         val key = if (sec.equals("reality", true)) realityKey(q) else null
-        if (sec.equals("reality", true) && key == null) {
-            val got = qv("pbk") ?: qv("publicKey") ?: qv("password")
-            val shown = when {
-                got.isNullOrBlank() -> "пусто"
-                got.length > 28 -> got.take(12) + "…"
-                else -> got
-            }
-            error("В подписке вместо ключа Reality заглушка «$shown». Сеть не отключаю. В панели ноды открой профиль Xray → realitySettings, удали publicKey и вставь privateKey из команды xray x25519, сохрани и обнови подписку в профиле.")
-        }
+        if (sec.equals("reality", true) && key == null) error("Ключ сервера повреждён. Обновите подписку или напишите в поддержку")
         val stream = stream(
-            net, sec, qv("sni") ?: u.host ?: "", qv("fp"), key, qv("sid"), qv("spx"),
-            qv("alpn"), qv("path"), qv("host"), qv("serviceName"), qv("mode"), qv("pqv"),
+            qv("type") ?: "raw", sec, qv("sni") ?: u.host ?: "", qv("fp"), key, qv("sid"), qv("spx"),
+            qv("alpn"), qv("path"), qv("host"), qv("serviceName"), if (packetUp) "packet-up" else qv("mode"), qv("pqv"), cellular,
         )
+        val address = ip ?: u.host
         val proxy = JSONObject().put("tag", "proxy").put("streamSettings", stream)
         if (link.startsWith("vless://")) {
-            val user = JSONObject().put("id", u.userInfo).put("encryption", qv("encryption") ?: "none")
-            qv("flow")?.let { user.put("flow", it) }
-            proxy.put("protocol", "vless").put("settings", JSONObject().put("vnext", JSONArray().put(
-                JSONObject().put("address", u.host).put("port", port).put("users", JSONArray().put(user)))))
+            // Плоский формат: ядро 26.12 отказалось от списков vnext и servers
+            val s = JSONObject().put("address", address).put("port", port).put("id", u.userInfo).put("encryption", qv("encryption") ?: "none")
+            qv("flow")?.let { s.put("flow", it) }
+            proxy.put("protocol", "vless").put("settings", s)
         } else {
-            proxy.put("protocol", "trojan").put("settings", JSONObject().put("servers", JSONArray().put(
-                JSONObject().put("address", u.host).put("port", port).put("password", Uri.decode(u.userInfo ?: "")))))
+            proxy.put("protocol", "trojan").put("settings", JSONObject()
+                .put("address", address).put("port", port).put("password", Uri.decode(u.userInfo ?: "")))
         }
         return proxy
     }
 
-    private fun vmess(link: String): JSONObject {
-        val raw = link.removePrefix("vmess://")
-        val json = JSONObject(String(Base64.decode(raw, Base64.DEFAULT)))
-        val host = json.optString("add")
-        val port = json.optString("port").toIntOrNull() ?: 443
-        val net = json.optString("net", "tcp")
-        val tls = json.optString("tls")
-        val sec = if (tls == "tls") "tls" else "none"
-        val stream = stream(net, sec, json.optString("sni", host), json.optString("fp"), null, null, null,
-            json.optString("alpn").ifBlank { null }, json.optString("path").ifBlank { "/" },
-            json.optString("host").ifBlank { null }, json.optString("path"), null, null)
-        val user = JSONObject().put("id", json.optString("id")).put("security", json.optString("scy", "auto"))
-        return JSONObject().put("tag", "proxy").put("protocol", "vmess").put("streamSettings", stream)
-            .put("settings", JSONObject().put("vnext", JSONArray().put(
-                JSONObject().put("address", host).put("port", port).put("users", JSONArray().put(user)))))
-    }
-
-    private fun shadowsocks(link: String): JSONObject {
-        val parsed = parseSs(link)
-        return JSONObject().put("tag", "proxy").put("protocol", "shadowsocks")
-            .put("settings", JSONObject().put("servers", JSONArray().put(
-                JSONObject().put("address", parsed.host).put("port", parsed.port)
-                    .put("method", parsed.method).put("password", parsed.password))))
-    }
-
     private fun stream(
         net: String, sec: String, sni: String, fp: String?, pbk: String?, sid: String?, spx: String?,
-        alpn: String?, path: String?, host: String?, service: String?, mode: String?, pqv: String?,
+        alpn: String?, path: String?, host: String?, service: String?, mode: String?, pqv: String?, cellular: Boolean,
     ): JSONObject {
         val network = when (net) {
             "splithttp" -> "xhttp"
+            "tcp" -> "raw"
             else -> net
         }
         val stream = JSONObject().put("network", network).put("security", sec)
@@ -322,12 +206,21 @@ object XrayConfig {
         }
         when (network) {
             "ws" -> stream.put("wsSettings", JSONObject().put("path", path ?: "/")
-                .put("headers", JSONObject().put("Host", host ?: "")))
-            "grpc" -> stream.put("grpcSettings", JSONObject().put("serviceName", service ?: ""))
+                .put("host", host ?: ""))
+            "grpc" -> stream.put("grpcSettings", JSONObject().put("serviceName", service ?: "")
+                .put("idle_timeout", if (cellular) 20 else 60).put("health_check_timeout", 10))
             "xhttp" -> stream.put("xhttpSettings", JSONObject()
-                .put("path", path ?: "/").put("host", host ?: "").put("mode", mode ?: "auto"))
+                .put("path", path ?: "/").put("host", host ?: "").put("mode", mode ?: "auto")
+                // NAT оператора забывает молчащие соединения: пингуем каждые 20 с и регулярно открываем новые
+                .put("extra", JSONObject().put("xmux", JSONObject()
+                    .put("maxConcurrency", "8-16").put("hMaxRequestTimes", "600-900")
+                    .put("hMaxReusableSecs", if (cellular) "300-600" else "1800-3000")
+                    .put("hKeepAlivePeriod", if (cellular) 20 else 45))))
         }
-        stream.put("sockopt", JSONObject().put("domainStrategy", "UseIPv4"))
+        // Мёртвое соединение закрывается за 15–30 с, а не висит до системного таймаута
+        stream.put("sockopt", JSONObject().put("domainStrategy", "UseIPv4")
+            .put("tcpKeepAliveIdle", if (cellular) 20 else 45).put("tcpKeepAliveInterval", 10)
+            .put("tcpUserTimeout", if (cellular) 15_000 else 30_000))
         return stream
     }
 
@@ -404,41 +297,5 @@ object XrayConfig {
     private fun validSpider(spx: String?): String {
         val s = spx?.trim().orEmpty()
         return if (s.startsWith("/")) s else "/"
-    }
-
-    private data class Ss(val host: String, val port: Int, val method: String, val password: String)
-
-    private fun parseSs(link: String): Ss {
-        val bare = link.removePrefix("ss://").substringBefore("#")
-        val decoded = if (bare.contains("@")) {
-            val user = bare.substringBefore("@")
-            val rest = bare.substringAfter("@")
-            val creds = decode(user).ifBlank { user }
-            "$creds@$rest"
-        } else decode(bare)
-        val at = decoded.lastIndexOf('@')
-        require(at > 0) { "битая ссылка ss" }
-        val method = decoded.substring(0, at).substringBefore(":")
-        val password = decoded.substring(0, at).substringAfter(":")
-        val hp = decoded.substring(at + 1)
-        val host = hp.substringBeforeLast(":")
-        val port = hp.substringAfterLast(":").toIntOrNull() ?: 443
-        return Ss(host, port, method, password)
-    }
-
-    private fun decode(value: String): String = decodeText(value) ?: ""
-
-    private fun decodeText(value: String): String? {
-        val compact = value.trim().replace("\n", "").replace("\r", "")
-        if (compact.length < 16) return null
-        return try {
-            String(Base64.decode(compact, Base64.DEFAULT))
-        } catch (_: Exception) {
-            try {
-                String(Base64.decode(compact, Base64.URL_SAFE))
-            } catch (_: Exception) {
-                null
-            }
-        }
     }
 }
