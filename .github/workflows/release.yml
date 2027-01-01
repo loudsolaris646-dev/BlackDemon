@@ -6,8 +6,11 @@ name: Release APK
 # Нужные секреты (Settings → Secrets and variables → Actions):
 #   KEYSTORE_BASE64   — release-keystore (.jks) в base64
 #   KEYSTORE_PASSWORD — пароль хранилища
-#   KEY_ALIAS         — алиас ключа
-#   KEY_PASSWORD      — пароль ключа
+#   KEY_ALIAS         — необязательно: по умолчанию первый ключ в хранилище
+#   KEY_PASSWORD      — необязательно: по умолчанию пароль хранилища
+#
+# Сборка остановится, если ключ не тот, которым подписана опубликованная версия 28.5.0:
+# с другим ключом обновление не встанет поверх установленного приложения.
 
 on:
   push:
@@ -32,13 +35,13 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      # Ядро Xray (не хранится в репозитории) — последний релиз AndroidLibXrayLite
+      # Ядро Xray (не хранится в репозитории) — версия закреплена вместе с форматом XrayConfig
       - name: Download libv2ray.aar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p app/libs
-          gh release download -R 2dust/AndroidLibXrayLite -p 'libv2ray.aar' -D app/libs
+          gh release download v26.12.22 -R 2dust/AndroidLibXrayLite -p 'libv2ray.aar' -D app/libs --clobber
           ls -la app/libs
 
       - name: Decode keystore
@@ -51,12 +54,34 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
+      - name: Check signing key
+        id: key
+        env:
+          STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          LIVE_CERT: c0d7be94a3d6cfb9282e2fd91261910d16488bc68c056b5f63608cd8b5ea53ea
+          LC_ALL: C
+        run: |
+          ks="$RUNNER_TEMP/release.jks"
+          list=$(keytool -J-Duser.language=en -list -v -keystore "$ks" -storepass:env STORE_PASS) || { echo "::error::Пароль KEYSTORE_PASSWORD не подходит к хранилищу"; exit 1; }
+          alias=${KEY_ALIAS:-$(sed -n 's/^Alias name: //p' <<<"$list" | head -1)}
+          cert=$(keytool -J-Duser.language=en -exportcert -keystore "$ks" -storepass:env STORE_PASS -alias "$alias" | sha256sum | cut -d' ' -f1)
+          echo "SHA-256 сертификата: $cert"
+          if [ "$cert" != "$LIVE_CERT" ]; then
+            echo "::error::Ключ не совпадает с ключом версии 28.5.0 — обновление не установится поверх"
+            exit 1
+          fi
+          echo "alias=$alias" >> "$GITHUB_OUTPUT"
+
+      - name: Tests
+        run: gradle :app:testDebugUnitTest --no-daemon
+
       - name: Build release APK
         env:
           BD_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           BD_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          BD_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          BD_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BD_KEY_ALIAS: ${{ steps.key.outputs.alias }}
+          BD_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon
 
       - name: Rename APK
@@ -66,6 +91,8 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "BlackDemon-$VERSION.apk"
           echo "file=BlackDemon-$VERSION.apk" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "::error::В CHANGELOG.md нет раздела $VERSION"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -78,9 +105,4 @@ jobs:
         with:
           name: BlackDemon ${{ steps.apk.outputs.version }}
           files: ${{ steps.apk.outputs.file }}
-          body: |
-            Новый дизайн: чёрное стекло и огненный акцент.
-            • Главный экран: пинг, скорость загрузки, время в сети
-            • «Круги»: пинг всех серверов, автовыбор самого быстрого
-            • «Мимо демона»: приложения без VPN
-            • «Ранги» и профиль с подпиской
+          body_path: notes.md

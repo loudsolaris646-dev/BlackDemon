@@ -28,13 +28,33 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      # Версия закреплена: новые ядра меняют формат конфига, обновлять её нужно вместе с XrayConfig
       - name: Download Xray core
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p app/libs
-          gh release download -R 2dust/AndroidLibXrayLite -p 'libv2ray.aar' -D app/libs --clobber
+          gh release download v26.12.22 -R 2dust/AndroidLibXrayLite -p 'libv2ray.aar' -D app/libs --clobber
           ls -lh app/libs
+
+      - name: Unit and screen tests
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Check generated configs with real Xray core
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v26.12.31 -R XTLS/Xray-core -p 'Xray-linux-64.zip' -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/Xray-linux-64.zip" -d "$RUNNER_TEMP/xray"
+          scripts/check-configs.sh "$RUNNER_TEMP/xray"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackDemon-screens
+          path: app/build/shots
+          retention-days: 30
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon
